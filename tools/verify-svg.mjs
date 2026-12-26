@@ -1,6 +1,7 @@
 // tools/verify-svg.mjs — Run with: bun tools/verify-svg.mjs [--scope=people|props|rooms|all] [--include-base]
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { resolve, join } from "node:path";
+import S_LANDSCAPE from "../mods/studio-office/scene-data.js";
 
 const ROOT = resolve(import.meta.dir, "..");
 const args = new Set(process.argv.slice(2));
@@ -22,16 +23,13 @@ const ALLOWED_TAGS = new Set([
   "g", "path", "rect", "circle", "ellipse", "polygon", "polyline", "line",
 ]);
 
-const PROP_SPECS = {
-  "drink-tap": { viewBox: "-16 -55 55 83", width: "110", height: "166" },
-  "snack-shelf": { viewBox: "-14 -72 94 105", width: "188", height: "210" },
-  "bar-table": { viewBox: "-35 -74 70 96", width: "140", height: "192" },
-  "coffee-table": { viewBox: "-34 -52 68 74", width: "136", height: "148" },
-  "parcels": { viewBox: "-18 -36 66 69", width: "132", height: "138" },
-  "skateboard": { viewBox: "-10 -13 53 33", width: "106", height: "66" },
-  "help-desk": { viewBox: "-21 -70 149 122", width: "298", height: "244" },
-  "lamp": { viewBox: "-50 -124 100 136", width: "200", height: "272" },
-};
+const PROP_SPECS = Object.fromEntries(
+  Object.entries(S_LANDSCAPE.sprites).map(([name, [x0, y0, x1, y1]]) => {
+    const w = x1 - x0;
+    const h = y1 - y0;
+    return [name, { viewBox: `${x0} ${y0} ${w} ${h}`, width: String(w * 2), height: String(h * 2) }];
+  }),
+);
 
 const errors = [];
 const checked = new Set();

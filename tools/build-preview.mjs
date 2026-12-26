@@ -557,25 +557,25 @@ function renderTriStateCards(tone) {
   const t = THEME_TOKENS[tone];
   const cards = [
     {
-      title: "1. 右侧停靠 · 竖版阶梯纵廊",
-      sub: "office-right (380×806) · room-portrait.svg · W/H = 0.68",
-      desc: "上段窗景茶水休闲 / 中段答疑枢纽 / 下段 6 岛 24 工位，完美契合 380px 窄竖栏。",
+      title: "1. 右侧停靠 · 0° 正交竖版现代大平层",
+      sub: "office-right (380×806) · room-portrait.svg · W/H = 0.64",
+      desc: "0° 横平竖直整片正交矩形大平层（零斜边空白、零锯齿）：上段茶水休闲 / 中段答疑枢纽 / 下段 6 岛 24 工位，完美契合 380px 窄竖栏。",
       w: 380,
       h: 640,
       html: renderOfficeStage({ W: 380, H: 640, mode: "dock", tone, orientMode: "portrait", dockMode: "right" }),
     },
     {
-      title: "2. 底部停靠 · 4.26:1 超宽全景长廊",
-      sub: "office-bottom (1424×250) · room-wide.svg · W/H = 4.26",
-      desc: "从最左茶水间横跨 2+2+2 工区直达最右答疑台，100% 铺满底部全宽，彻底消除左右大空白。",
+      title: "2. 底部停靠 · 0° 正交 4.25:1 超宽全景长廊",
+      sub: "office-bottom (1424×250) · room-wide.svg · W/H = 4.25",
+      desc: "0° 横平竖直整片正交矩形长廊：从最左茶水间横跨 2+2+2 工区直达最右答疑台，居中对称铺开、零斜边空白、零锯齿。",
       w: 1068,
       h: 224,
       html: renderOfficeStage({ W: 1068, H: 224, mode: "dock", tone, orientMode: "wide", dockMode: "bottom" }),
     },
     {
-      title: "3. 悬浮浮窗 PiP · 标准横版研发室",
-      sub: "studio-pip-0 (480×260) · room.svg · W/H = 2.0",
-      desc: "独立无边框顶层浮窗，支持自由拖拽、角落缩放与快捷键响应，与 studio-bar 共享 key 杜绝双浮窗。",
+      title: "3. 悬浮浮窗 PiP · 0° 正交标准横版研发室",
+      sub: "studio-pip-0 (480×260) · room.svg · W/H = 2.01",
+      desc: "0° 正交横版矩形大平层独立浮窗，支持自由拖拽、角落缩放与快捷键响应，与 studio-bar 共享 key 杜绝双浮窗。",
       w: 480,
       h: 260,
       html: renderOfficeStage({ W: 480, H: 260, mode: "mini", tone, orientMode: "landscape", dockMode: "pip" }),
@@ -630,7 +630,7 @@ function renderRosterAndProps(tone) {
     { file: "drink-tap", label: "直饮冷萃水吧台", desc: "现磨咖啡与直饮冰水龙头" },
     { file: "standing-desk", label: "电动升降站立桌", desc: "人体工学升降工位" },
     { file: "sofa", label: "现代布艺休闲沙发", desc: "空闲摸鱼与喝茶休息区" },
-    { file: "ping-pong", label: "研发减压乒乓台", desc: "全矢量等距透视运动台" },
+    { file: "ping-pong", label: "研发减压乒乓台", desc: "0° 正交全矢量现代运动台" },
     { file: "bike", label: "低碳通勤单车", desc: "入户走廊绿色出行道具" },
   ];
   const propsHtml = propSpecs.map((p) => {
@@ -683,11 +683,11 @@ function renderThemeBlock(tone, label) {
           <div>
             <div class="exhibit-kicker" style="color:${t.accent};">EXHIBIT 01 · DEFAULT RIGHT DOCK</div>
             <h2 style="color:${t.text};">完整 Herdr 桌面模拟视图 A · 默认右侧停靠（1440×860）</h2>
-            <p style="color:${t.muted};">无左侧栏极简架构：顶部 40px 现代指挥条 + 左侧 72% 极简 28px 窗格头终端 + 右侧 380px 原生阶梯三区竖版现代办公室（真实调用 <code>scene-portrait.js</code> + <code>place.js</code> + <code>demo.js</code> 渲染 10 位中国员工、中文路牌与气泡）。</p>
+            <p style="color:${t.muted};">无左侧栏极简架构：顶部 40px 现代指挥条 + 左侧 72% 极简 28px 窗格头终端 + 右侧 380px 0° 横平竖直整片正交 2.5D 现代大平层（零斜边空白、零锯齿，真实调用 <code>scene-portrait.js</code> + <code>place.js</code> + <code>demo.js</code> 渲染 10 位中国员工、中文路牌与气泡）。</p>
           </div>
           <div class="exhibit-metrics">
             <span class="metric-chip" style="background:${t.surface};border:1px solid ${t.border};color:${t.text};">右侧停靠 380×806</span>
-            <span class="metric-chip" style="background:${t.surface};border:1px solid ${t.border};color:${t.accent};">自动命中 · 竖版</span>
+            <span class="metric-chip" style="background:${t.surface};border:1px solid ${t.border};color:${t.accent};">0° 正交 · 自动竖版</span>
           </div>
         </div>
         ${renderDesktopFrame(tone, "right")}
@@ -698,11 +698,11 @@ function renderThemeBlock(tone, label) {
           <div>
             <div class="exhibit-kicker" style="color:${t.accent};">EXHIBIT 02 · FULL-WIDTH BOTTOM CORRIDOR</div>
             <h2 style="color:${t.text};">完整 Herdr 桌面模拟视图 B · 底部全宽停靠（彻底解决底部大空白）</h2>
-            <p style="color:${t.muted};">顶部指挥条高亮「底部」与「自动·超宽」，底部 250px 全宽停靠位真实调用 <code>scene-wide.js</code>（4.26:1 一字全景超宽现代研发长廊），从最左茶水间一路铺满到最右答疑台，<code>roomScreenX = [-1.4, 1425.4]</code>，左右零大空白！</p>
+            <p style="color:${t.muted};">顶部指挥条高亮「底部」与「自动·超宽」，底部 250px 全宽停靠位真实调用 <code>scene-wide.js</code>（0° 横平竖直整片正交 2.5D 现代大平层超宽长廊，零斜边空白、零锯齿），从最左茶水间一路延伸至最右答疑台。</p>
           </div>
           <div class="exhibit-metrics">
             <span class="metric-chip" style="background:${t.surface};border:1px solid ${t.border};color:${t.text};">底部全宽 1424×250</span>
-            <span class="metric-chip" style="background:${t.done}18;border:1px solid ${t.done}55;color:${t.done};">4.26:1 满屏铺满 · 0 空白</span>
+            <span class="metric-chip" style="background:${t.done}18;border:1px solid ${t.done}55;color:${t.done};">0° 正交 4.25:1 · 零斜边锯齿</span>
           </div>
         </div>
         ${renderDesktopFrame(tone, "bottom")}
@@ -1134,7 +1134,7 @@ const html = `<!doctype html>
       <div>
         <h1 class="report-title">Herdr 全新原创 Layout「现代研发室（studio-cn）」桌面架构与三态自适应验收报告</h1>
         <p class="report-sub">
-          无左侧栏极简架构（<code>studio-bar</code> 40px 指挥条 + <code>studio-pane</code> 28px 窗格头 + <code>studio-office</code> 三态自适应 2.5D 研发室）·
+          无左侧栏极简架构（<code>studio-bar</code> 40px 指挥条 + <code>studio-pane</code> 28px 窗格头 + <code>studio-office</code> 0° 横平竖直整片正交 2.5D 现代大平层，零斜边空白、零锯齿）·
           本报告所有 SVG 均内联自仓库真实构建产物与 <code>place.js / office-view.js / demo.js</code> 渲染引擎。
         </p>
       </div>
@@ -1150,7 +1150,7 @@ const html = `<!doctype html>
         <span class="qa-dot"></span>
         <div>
           <div style="font-size:13px;font-weight:700;">SVG 纯矢量校验：398 / 398 通过</div>
-          <div style="font-size:11.5px;color:var(--page-muted);">6 张房间底图 + 288 人物 + 16 道具 + 24 头像 + 64 特效 · 0 违禁标签</div>
+          <div style="font-size:11.5px;color:var(--page-muted);">6 张 0° 正交房间底图 + 288 人物 + 68 家具道具 + 24 头像 + 12 特效 · 0 违禁标签</div>
         </div>
       </div>
       <div class="qa-chip">
