@@ -21,6 +21,7 @@ import json
 import math
 import os
 import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -131,8 +132,8 @@ def _theme_hex(h: str, theme: str) -> str:
     return dark_palette_hex(h) if theme == "dark" else h
 
 
-def make_mat_clay(name, hex_col, roughness=0.52, spec=0.42, sss=0.0, coat=0.0,
-                  coat_rough=0.1, metallic=0.0, bump_scale=42.0, bump_strength=0.025,
+def make_mat_clay(name, hex_col, roughness=0.74, spec=0.12, sss=0.0, coat=0.0,
+                  coat_rough=0.1, metallic=0.0, bump_scale=42.0, bump_strength=0.020,
                   theme="light"):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
@@ -180,13 +181,13 @@ def make_mat_skin_with_blush(name, skin_dict, theme="light", head_center=(0, 0, 
     base_col = hex_to_rgba_lin(_theme_hex(skin_dict["base"], theme))
     blush_col = hex_to_rgba_lin(_theme_hex(skin_dict["blush"], theme))
 
-    bsdf.inputs["Roughness"].default_value = 0.50 if theme == "light" else 0.54
-    bsdf.inputs["Specular IOR Level"].default_value = 0.38
-    bsdf.inputs["Subsurface Weight"].default_value = 0.18 if theme == "light" else 0.14
-    bsdf.inputs["Subsurface Scale"].default_value = 0.16
+    bsdf.inputs["Roughness"].default_value = 0.64 if theme == "light" else 0.66
+    bsdf.inputs["Specular IOR Level"].default_value = 0.10
+    bsdf.inputs["Subsurface Weight"].default_value = 0.14 if theme == "light" else 0.12
+    bsdf.inputs["Subsurface Scale"].default_value = 0.14
     bsdf.inputs["Subsurface Radius"].default_value = (1.0, 0.45, 0.28)
-    bsdf.inputs["Coat Weight"].default_value = 0.06
-    bsdf.inputs["Coat Roughness"].default_value = 0.38
+    bsdf.inputs["Coat Weight"].default_value = 0.0
+    bsdf.inputs["Coat Roughness"].default_value = 0.50
 
     if show_blush:
         tc = nt.nodes.new("ShaderNodeTexCoord")
@@ -345,8 +346,8 @@ def make_mat_plaid(name, base_hex, theme="light"):
     nt.links.new(s_mul.outputs[0], mix3.inputs["Factor"])
 
     nt.links.new(mix3.outputs["Result"], bsdf.inputs["Base Color"])
-    bsdf.inputs["Roughness"].default_value = 0.76
-    bsdf.inputs["Specular IOR Level"].default_value = 0.30
+    bsdf.inputs["Roughness"].default_value = 0.84
+    bsdf.inputs["Specular IOR Level"].default_value = 0.10
 
     noise = nt.nodes.new("ShaderNodeTexNoise")
     noise.inputs["Scale"].default_value = 120.0
@@ -412,7 +413,7 @@ def make_mat_glass(name, tint_hex="#FFFFFF", alpha=0.22, rough=0.06, theme="ligh
 
 
 def make_mat_hair(name, hair_dict, theme="light"):
-    """柔和绸缎哑光头发材质，带顶光丝滑柔光带与微发丝质感。"""
+    """高级丝绒哑光软陶头发材质：彻底消除油亮塑料白光斑，只靠漫反射柔和过渡体现立体体积！"""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -429,10 +430,10 @@ def make_mat_hair(name, hair_dict, theme="light"):
     else:
         col = hex_to_rgba_lin(base_h)
     bsdf.inputs["Base Color"].default_value = col
-    bsdf.inputs["Roughness"].default_value = 0.36
-    bsdf.inputs["Specular IOR Level"].default_value = 0.52
-    bsdf.inputs["Coat Weight"].default_value = 0.22
-    bsdf.inputs["Coat Roughness"].default_value = 0.30
+    bsdf.inputs["Roughness"].default_value = 0.80
+    bsdf.inputs["Specular IOR Level"].default_value = 0.07
+    bsdf.inputs["Coat Weight"].default_value = 0.0
+    bsdf.inputs["Coat Roughness"].default_value = 0.60
 
     tc = nt.nodes.new("ShaderNodeTexCoord")
     mp = nt.nodes.new("ShaderNodeMapping")
@@ -441,8 +442,8 @@ def make_mat_hair(name, hair_dict, theme="light"):
     noise.inputs["Scale"].default_value = 8.0
     noise.inputs["Detail"].default_value = 3.0
     bump = nt.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.045
-    bump.inputs["Distance"].default_value = 0.015
+    bump.inputs["Strength"].default_value = 0.025
+    bump.inputs["Distance"].default_value = 0.012
     nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
     nt.links.new(mp.outputs["Vector"], noise.inputs["Vector"])
     nt.links.new(noise.outputs["Fac"], bump.inputs["Height"])
@@ -1143,9 +1144,9 @@ def make_front_bang_sheet(name, col, parent, mat, head_z, deg_min=-54, deg_max=5
 def build_hair(col, parent, person, hair_dict, theme, head_z):
     style = person["hair"]
     h_mat = make_mat_hair("MatHair", hair_dict, theme=theme)
-    lan_mat = make_mat_clay("MatHairAcc", person["lanyard"], roughness=0.28, spec=0.60, coat=0.45, theme=theme)
+    lan_mat = make_mat_clay("MatHairAcc", person["lanyard"], roughness=0.62, spec=0.14, coat=0.0, theme=theme)
     lan_hi_mat = make_mat_clay("MatHairAccHi", mix_hex(person["lanyard"], "#FFFFFF", 0.35),
-                               roughness=0.20, spec=0.65, coat=0.6, theme=theme)
+                               roughness=0.56, spec=0.16, coat=0.0, theme=theme)
 
     if style == "buzz":
         # 利落短寸头：贴合圆润，双耳全露，阳光清爽
@@ -1267,15 +1268,15 @@ def build_hair(col, parent, person, hair_dict, theme, head_z):
         make_front_bang_sheet("LongBangSheet", col, parent, h_mat, head_z,
                               deg_min=-66, deg_max=66, top_z=1.18, bot_z=0.32,
                               notch_fn=_mid_part, r_scale=(1.35, 1.21), thickness=0.14)
-        # 两侧贴肩垂顺纤柔发片（收窄贴合，温婉黑长直！）
+    # 两侧贴肩垂顺纤柔发片（稍微收薄柔化自然融进后发帘）
         for side in (-1, 1):
             make_hair_strand(
                 f"LongSide_{side}", col, parent, h_mat,
-                [(side * 1.16, -0.14, head_z + 0.36),
-                 (side * 1.32, -0.20, head_z - 0.65),
-                 (side * 1.28, -0.18, head_z - 1.66),
-                 (side * 1.18, -0.10, head_z - 2.32)],
-                [0.26, 0.28, 0.24, 0.14], [0.20, 0.21, 0.18, 0.10], segs=12,
+                [(side * 1.14, -0.10, head_z + 0.36),
+                 (side * 1.28, -0.14, head_z - 0.62),
+                 (side * 1.26, -0.10, head_z - 1.56),
+                 (side * 1.18, -0.02, head_z - 2.18)],
+                [0.24, 0.26, 0.22, 0.14], [0.18, 0.20, 0.17, 0.10], segs=12,
             )
         make_hair_curtain("LongCurtain", col, parent, h_mat, head_z,
                           deg_min=-96, deg_max=96, u_segs=36, v_segs=12,
@@ -1376,9 +1377,10 @@ def build_torso(col, parent, person, top_mat, theme):
         (1.74, 1.06, 0.65),
         (2.35, 1.05, 0.68),
         (3.15, 0.99, 0.66),
-        (3.85, 0.92, 0.61),
-        (4.18, 0.78, 0.52),
-        (4.32, 0.50, 0.38),
+        (3.80, 0.94, 0.61),
+        (4.06, 0.86, 0.56),
+        (4.24, 0.68, 0.46),
+        (4.34, 0.48, 0.36),
     ]
     segs = 28
     rings = []
@@ -1398,10 +1400,10 @@ def build_torso(col, parent, person, top_mat, theme):
 def build_top_details(col, parent, person, top_mat, theme):
     style = person["topStyle"]
     top_hex = person["top"]
-    deep_mat = make_mat_clay("MatTopDeep", shift_lum_hex(top_hex, 0.72), roughness=0.76, spec=0.25, theme=theme)
-    white_mat = make_mat_clay("MatClothWhite", "#F8F6F2", roughness=0.72, spec=0.25, theme=theme)
-    metal_mat = make_mat_clay("MatClothMetal", "#D4D8E0", roughness=0.24, metallic=0.88, spec=0.85, theme=theme)
-    rib_mat = make_mat_clay("MatTopRib", shift_lum_hex(top_hex, 0.86), roughness=0.80, spec=0.20, theme=theme)
+    deep_mat = make_mat_clay("MatTopDeep", shift_lum_hex(top_hex, 0.72), roughness=0.82, spec=0.10, theme=theme)
+    white_mat = make_mat_clay("MatClothWhite", "#EAE6DE", roughness=0.82, spec=0.10, theme=theme)
+    metal_mat = make_mat_clay("MatClothMetal", "#D4D8E0", roughness=0.28, metallic=0.82, spec=0.65, theme=theme)
+    rib_mat = make_mat_clay("MatTopRib", shift_lum_hex(top_hex, 0.86), roughness=0.86, spec=0.08, theme=theme)
 
     # 下摆柔和罗纹环
     make_torus("HemRib", col, parent, rib_mat, major_r=1.0, minor_r=0.10,
@@ -1525,8 +1527,13 @@ def build_lanyard(col, parent, person, theme):
                      loc=(0.0, -0.785, 2.68))
 
 
-def build_arm(name, col, parent, top_mat, cuff_mat, skin_mat, pts, cuff_at_idx=-1, hand_radius=0.31):
-    """带自然袖口罗纹环与圆嘟嘟软陶小手的立体手臂。"""
+def build_arm(name, col, parent, top_mat, cuff_mat, skin_mat, pts, cuff_at_idx=-1,
+              hand_radius=0.31, shoulder_pos=None):
+    """带圆润无缝球肩、袖口罗纹环与圆嘟嘟软陶小手的立体手臂（零硬台阶！）。"""
+    if shoulder_pos is not None:
+        make_ellipsoid(f"{name}_Shoulder", col, parent, top_mat,
+                       loc=shoulder_pos, scale=(0.30, 0.30, 0.30),
+                       segs=18, rings=12, subsurf=1)
     make_tube_curve(name, col, parent, top_mat, pts, bevel_depth=0.285, res_u=16, bevel_res=8)
     end_p = Vector(pts[cuff_at_idx])
     prev_p = Vector(pts[cuff_at_idx - 1])
@@ -1548,43 +1555,50 @@ def build_arm(name, col, parent, top_mat, cuff_mat, skin_mat, pts, cuff_at_idx=-
 
 
 def build_arms_for_pose(col, parent, pose, person, top_mat, skin_mat, theme):
-    cuff_mat = make_mat_clay("MatCuff", shift_lum_hex(person["top"], 0.85), roughness=0.78, theme=theme)
+    cuff_mat = make_mat_clay("MatCuff", shift_lum_hex(person["top"], 0.85), roughness=0.84, spec=0.10, theme=theme)
 
     if pose == "stand":
         build_arm("ArmL", col, parent, top_mat, cuff_mat, skin_mat,
-                  [(-0.88, 0.0, 3.84), (-1.18, 0.02, 3.24), (-1.26, -0.02, 2.38)])
+                  [(-0.62, 0.0, 3.74), (-0.98, 0.0, 3.60), (-1.18, 0.02, 3.16), (-1.24, -0.02, 2.38)],
+                  shoulder_pos=(-0.78, 0.0, 3.72))
         build_arm("ArmR", col, parent, top_mat, cuff_mat, skin_mat,
-                  [(0.88, 0.0, 3.84), (1.18, 0.02, 3.24), (1.26, -0.02, 2.38)])
+                  [(0.62, 0.0, 3.74), (0.98, 0.0, 3.60), (1.18, 0.02, 3.16), (1.24, -0.02, 2.38)],
+                  shoulder_pos=(0.78, 0.0, 3.72))
     elif pose == "back":
-        # 背面双臂自然微垂（随角色旋转 180° 后自动成为背面）
         build_arm("ArmL", col, parent, top_mat, cuff_mat, skin_mat,
-                  [(-0.88, 0.0, 3.84), (-1.14, -0.04, 3.28), (-1.08, -0.10, 2.66)])
+                  [(-0.62, 0.0, 3.74), (-0.96, -0.02, 3.58), (-1.12, -0.05, 3.20), (-1.08, -0.10, 2.66)],
+                  shoulder_pos=(-0.78, 0.0, 3.72))
         build_arm("ArmR", col, parent, top_mat, cuff_mat, skin_mat,
-                  [(0.88, 0.0, 3.84), (1.14, -0.04, 3.28), (1.08, -0.10, 2.66)])
+                  [(0.62, 0.0, 3.74), (0.96, -0.02, 3.58), (1.12, -0.05, 3.20), (1.08, -0.10, 2.66)],
+                  shoulder_pos=(0.78, 0.0, 3.72))
     elif pose == "sit":
-        # 双臂前屈肘搭键盘状
         build_arm("ArmL", col, parent, top_mat, cuff_mat, skin_mat,
-                  [(-0.88, 0.0, 3.82), (-1.12, -0.34, 3.16), (-0.64, -0.92, 2.62)])
+                  [(-0.62, 0.0, 3.74), (-0.96, -0.08, 3.56), (-1.12, -0.34, 3.14), (-0.64, -0.92, 2.62)],
+                  shoulder_pos=(-0.78, 0.0, 3.72))
         build_arm("ArmR", col, parent, top_mat, cuff_mat, skin_mat,
-                  [(0.88, 0.0, 3.82), (1.12, -0.34, 3.16), (0.64, -0.92, 2.62)])
+                  [(0.62, 0.0, 3.74), (0.96, -0.08, 3.56), (1.12, -0.34, 3.14), (0.64, -0.92, 2.62)],
+                  shoulder_pos=(0.78, 0.0, 3.72))
     elif pose == "wave":
-        # 左臂自然垂，右臂高举挥手（严格保持在 X<=2.9, Z<=7.4 画幅安全区！）
         build_arm("ArmL", col, parent, top_mat, cuff_mat, skin_mat,
-                  [(-0.88, 0.0, 3.82), (-1.24, 0.0, 3.18), (-1.42, -0.08, 2.38)])
+                  [(-0.62, 0.0, 3.74), (-1.02, 0.0, 3.58), (-1.24, 0.0, 3.16), (-1.40, -0.08, 2.38)],
+                  shoulder_pos=(-0.78, 0.0, 3.72))
         build_arm("ArmR", col, parent, top_mat, cuff_mat, skin_mat,
-                  [(0.88, -0.04, 3.84), (1.50, -0.22, 4.30), (1.84, -0.32, 5.42)])
+                  [(0.64, -0.02, 3.74), (1.12, -0.10, 3.92), (1.52, -0.22, 4.34), (1.84, -0.32, 5.42)],
+                  shoulder_pos=(0.80, -0.02, 3.74))
     elif pose == "cheer":
-        # 双手欢呼高举微 V 字（左右严格控制在 X in [-2.4, +2.6] 安全区！）
         build_arm("ArmL", col, parent, top_mat, cuff_mat, skin_mat,
-                  [(-0.88, -0.04, 3.84), (-1.50, -0.20, 4.44), (-1.82, -0.28, 5.76)])
+                  [(-0.64, -0.02, 3.74), (-1.12, -0.10, 3.96), (-1.52, -0.20, 4.46), (-1.82, -0.28, 5.76)],
+                  shoulder_pos=(-0.80, -0.02, 3.74))
         build_arm("ArmR", col, parent, top_mat, cuff_mat, skin_mat,
-                  [(0.88, -0.04, 3.84), (1.50, -0.20, 4.44), (1.82, -0.28, 5.76)])
+                  [(0.64, -0.02, 3.74), (1.12, -0.10, 3.96), (1.52, -0.20, 4.46), (1.82, -0.28, 5.76)],
+                  shoulder_pos=(0.80, -0.02, 3.74))
     elif pose == "cup":
-        # 右臂自然垂下，左臂微曲前伸端 3D 饮品杯
         build_arm("ArmR", col, parent, top_mat, cuff_mat, skin_mat,
-                  [(0.88, 0.0, 3.82), (1.18, 0.0, 3.20), (1.20, -0.06, 2.40)])
+                  [(0.62, 0.0, 3.74), (0.98, 0.0, 3.58), (1.18, 0.0, 3.18), (1.20, -0.06, 2.40)],
+                  shoulder_pos=(0.78, 0.0, 3.72))
         build_arm("ArmL", col, parent, top_mat, cuff_mat, skin_mat,
-                  [(-0.88, -0.02, 3.82), (-1.24, -0.38, 3.28), (-0.72, -1.04, 2.98)])
+                  [(-0.62, 0.0, 3.74), (-0.98, -0.12, 3.56), (-1.22, -0.38, 3.26), (-0.72, -1.04, 2.98)],
+                  shoulder_pos=(-0.78, 0.0, 3.72))
 
 
 def build_cup(col, parent, person, theme):
@@ -1746,14 +1760,14 @@ def build_character(person, skin_tones, hair_colors, pant_shoe_map, pose, theme)
     head_z = 5.312
 
     skin_mat = make_mat_skin_with_blush("MatSkinFace", skin_dict, theme=theme, show_blush=(pose != "back"))
-    body_skin_mat = make_mat_clay("MatSkinBody", skin_dict["base"], roughness=0.52, sss=0.16, theme=theme)
+    body_skin_mat = make_mat_clay("MatSkinBody", skin_dict["base"], roughness=0.64, spec=0.10, sss=0.14, theme=theme)
     ear_blush_mat = make_mat_clay("MatEarBlush", mix_hex(skin_dict["base"], skin_dict["blush"], 0.42),
-                                  roughness=0.54, sss=0.18, theme=theme)
+                                  roughness=0.64, spec=0.10, sss=0.14, theme=theme)
     if person["topStyle"] == "plaid":
         top_mat = make_mat_plaid("MatTop", person["top"], theme=theme)
     else:
-        top_mat = make_mat_clay("MatTop", person["top"], roughness=0.72, spec=0.28, bump_scale=88.0,
-                                bump_strength=0.032, theme=theme)
+        top_mat = make_mat_clay("MatTop", person["top"], roughness=0.82, spec=0.10, bump_scale=88.0,
+                                bump_strength=0.022, theme=theme)
 
     # 腿脚（sit/back 跳过）
     build_legs_and_shoes(col, root, pose, person, pant_shoe_map, theme)
@@ -1881,23 +1895,22 @@ def setup_lighting(theme):
 
     target = (0.0, 0.0, 4.0)
     if theme == "light":
-        # 亮色影棚：奶润暖白主光 + 清冷补光 + 顶部发丝轮廓光（不爆白！）
-        bg.inputs["Color"].default_value = (0.85, 0.89, 0.94, 1.0)
-        bg.inputs["Strength"].default_value = 0.36
-        _area("Key", (-6.0, -7.8, 9.8), target, 590.0, (1.0, 0.95, 0.89), 6.4)
-        _area("Fill", (7.4, -6.2, 5.2), target, 290.0, (0.91, 0.95, 1.0), 7.5)
-        _area("Rim", (1.0, 5.8, 10.6), (0.0, 0.0, 5.4), 520.0, (1.0, 1.0, 1.0), 4.6)
-        _area("FrontSoft", (0.0, -10.5, 4.0), target, 105.0, (1.0, 0.98, 0.96), 8.2)
-        scene.view_settings.exposure = -0.36
+        # 亮色哑光软陶影棚：巨幅低角度柔光箱 + 温和环境光，彻底杜绝头顶/额头任何纯白高光斑！
+        bg.inputs["Color"].default_value = (0.94, 0.96, 0.99, 1.0)
+        bg.inputs["Strength"].default_value = 0.68
+        _area("KeySoft", (-7.6, -9.8, 5.8), target, 245.0, (1.0, 0.97, 0.93), 12.0)
+        _area("FillSoft", (8.2, -8.8, 4.2), target, 155.0, (0.92, 0.96, 1.0), 12.0)
+        _area("BackGentle", (0.0, 8.8, 4.0), (0.0, 0.0, 4.2), 95.0, (1.0, 1.0, 1.0), 11.0)
+        scene.view_settings.exposure = -0.10
     else:
-        # 暗色夜景影棚：深曜石蓝灰环境天光 + 暖脸补光 + 清亮双边轮廓光！
-        bg.inputs["Color"].default_value = (0.14, 0.21, 0.36, 1.0)
-        bg.inputs["Strength"].default_value = 0.44
-        _area("Key", (-6.2, -7.8, 9.4), target, 550.0, (0.96, 0.95, 1.0), 6.6)
-        _area("FillWarm", (6.8, -6.6, 4.8), target, 340.0, (1.0, 0.91, 0.82), 7.0)
-        _area("RimLeft", (-5.2, 5.0, 8.8), (0.0, 0.0, 4.8), 490.0, (0.68, 0.82, 1.0), 3.8)
-        _area("RimRight", (5.4, 4.8, 8.6), (0.0, 0.0, 4.8), 460.0, (1.0, 0.91, 0.82), 3.8)
-        scene.view_settings.exposure = -0.26
+        # 暗色夜景哑光影棚：温和深雾蓝灰环境光 + 暖脸柔光（保持健康暖润肤色不发紫灰，0 油光斑！）
+        bg.inputs["Color"].default_value = (0.24, 0.26, 0.35, 1.0)
+        bg.inputs["Strength"].default_value = 0.48
+        _area("KeySoft", (-7.6, -9.2, 5.4), target, 230.0, (1.0, 0.95, 0.92), 12.0)
+        _area("FillWarm", (8.2, -8.6, 4.0), target, 175.0, (1.0, 0.91, 0.81), 12.0)
+        _area("RimSoftL", (-7.6, 6.6, 4.4), (0.0, 0.0, 4.3), 115.0, (0.76, 0.86, 1.0), 9.0)
+        _area("RimSoftR", (7.8, 6.4, 4.4), (0.0, 0.0, 4.3), 110.0, (1.0, 0.92, 0.84), 9.0)
+        scene.view_settings.exposure = -0.10
 
 
 def setup_camera(mode="sprite", face_center_z=5.32, ortho_scale_face=4.06):
@@ -2000,19 +2013,47 @@ def main():
 
     if not args.skip_faces:
         setup_lighting("light")
+        face_jobs = []
         for pid in ids:
             person = roster[pid]
             is_bun = person["hair"] == "half_bun"
-            face_cz = 5.36 if is_bun else 5.14
-            ortho_face = 4.84
+            face_cz = 5.34 if is_bun else 5.10
+            ortho_face = 4.62 if is_bun else 4.38
             setup_camera(mode="face", face_center_z=face_cz, ortho_scale_face=ortho_face)
-            col, _ = build_character(person, skin_tones, hair_colors, pant_shoe_map, "stand", "light")
-            add_face_bg_card(col, person["faceBg"], face_cz)
+            # 纯透明渲染 3D 人物特写（彻底移除易过曝的 3D 背景卡片网格！）
+            build_character(person, skin_tones, hair_colors, pant_shoe_map, "stand", "light")
             out_path = out_faces / f"{pid}.png"
             bpy.context.scene.render.filepath = str(out_path)
             bpy.ops.render.render(write_still=True)
+            face_jobs.append({"path": str(out_path), "bg": person["faceBg"]})
             total += 1
-        print(f"[faces] 完成 {len(ids)} 张 3D 头像 累计={total} 耗时={time.time()-t0:.1f}s", flush=True)
+        # 用系统 python3/Pillow 4× 超采样合成 100% 精准均匀莫兰迪圆角卡片（r=26/128，四角透明）
+        comp_code = r'''
+import json, sys
+from PIL import Image, ImageDraw
+jobs = json.loads(sys.argv[1])
+sz = 128
+scale = 4
+mask_hi = Image.new("L", (sz * scale, sz * scale), 0)
+ImageDraw.Draw(mask_hi).rounded_rectangle(
+    [0, 0, sz * scale - 1, sz * scale - 1],
+    radius=26 * scale,
+    fill=255,
+)
+mask = mask_hi.resize((sz, sz), Image.LANCZOS)
+for j in jobs:
+    h = j["bg"].lstrip("#")
+    rgb = (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), 255)
+    bg = Image.new("RGBA", (sz, sz), rgb)
+    fg = Image.open(j["path"]).convert("RGBA")
+    if fg.size != (sz, sz):
+        fg = fg.resize((sz, sz), Image.LANCZOS)
+    comp = Image.alpha_composite(bg, fg)
+    comp.putalpha(mask)
+    comp.save(j["path"], "PNG")
+'''
+        subprocess.run(["python3", "-c", comp_code, json.dumps(face_jobs)], check=True)
+        print(f"[faces] 完成 {len(ids)} 张纯平莫兰迪圆角 3D 头像 累计={total} 耗时={time.time()-t0:.1f}s", flush=True)
 
     dt = time.time() - t0
     print(f"ALL_DONE count={total} elapsed={dt:.2f}s avg={dt/max(1,total):.3f}s/img", flush=True)
