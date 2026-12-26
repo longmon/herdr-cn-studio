@@ -1,5 +1,6 @@
 {
   "layout:studio-cn": {
+    "ctrl-alt-s": "studio-bar.spaces_toggle",
     "ctrl-alt-p": "studio-bar.toggle",
     "ctrl-alt-d": "studio-bar.dock_next",
     "ctrl-alt-o": "studio-bar.orient_next",

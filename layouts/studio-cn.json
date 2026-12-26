@@ -49,6 +49,22 @@
       },
       "children": [
         {
+          "id": "studio-spaces",
+          "type": "block",
+          "hidden": true,
+          "size": {
+            "px": 216
+          },
+          "min": 170,
+          "max": 320,
+          "content": {
+            "mod": "studio-bar",
+            "props": {
+              "role": "spaces-rail"
+            }
+          }
+        },
+        {
           "id": "studio-main-col",
           "type": "column",
           "resizable": true,

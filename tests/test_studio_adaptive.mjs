@@ -262,6 +262,11 @@ describe("pip.js 与顶栏/Memo 自适应契约", () => {
     const areaPip = pipArea({ width: 1440, height: 900 }, pipTree, 1);
     expect(areaPip.x + areaPip.w).toBe(1440 - (8 + 8));
 
+    const spacesOpenTree = structuredClone(pipTree);
+    findNode(spacesOpenTree, "studio-spaces").hidden = false;
+    const areaSpacesOpen = pipArea({ width: 1440, height: 900 }, spacesOpenTree, 1);
+    expect(areaSpacesOpen.x).toBe(8 + 216 + 8 + 8);
+
     const clamped = clampPlace({ x: 9999, y: -200 }, { w: 360, h: 196 }, areaPip, 1);
     expect(clamped.x + 360).toBeLessThanOrEqual(areaPip.x + areaPip.w);
     expect(clamped.y).toBeGreaterThanOrEqual(areaPip.y);
@@ -344,11 +349,23 @@ describe("pip.js 与顶栏/Memo 自适应契约", () => {
 });
 
 describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
-  test("布局无左侧栏且默认右侧展开、底部隐藏", () => {
+  test("布局无旧 rail、配备默认折叠的 studio-spaces 且默认右侧展开、底部隐藏", () => {
     expect(findNode(LAYOUT, "rail")).toBeNull();
     const topbar = findNode(LAYOUT, "studio-topbar");
     expect(topbar?.size?.px).toBe(40);
     expect(topbar?.content?.mod).toBe("studio-bar");
+
+    const body = findNode(LAYOUT, "studio-body");
+    expect(body?.padding).toEqual([6, 8]);
+    expect(body?.children?.[0]?.id).toBe("studio-spaces");
+    const spacesRail = findNode(LAYOUT, "studio-spaces");
+    expect(spacesRail).not.toBeNull();
+    expect(spacesRail.hidden).toBe(true);
+    expect(spacesRail.size?.px).toBe(216);
+    expect(spacesRail.min).toBe(170);
+    expect(spacesRail.max).toBe(320);
+    expect(spacesRail.content?.mod).toBe("studio-bar");
+    expect(spacesRail.content?.props?.role).toBe("spaces-rail");
 
     const officeRight = findNode(LAYOUT, "office-right");
     expect(officeRight).not.toBeNull();
@@ -369,6 +386,7 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
   test("keys.json 绑定 layout:studio-cn 核心快捷键", () => {
     const map = KEYS["layout:studio-cn"];
     expect(map).toBeDefined();
+    expect(map["ctrl-alt-s"]).toBe("studio-bar.spaces_toggle");
     expect(map["ctrl-alt-p"]).toBe("studio-bar.toggle");
     expect(map["ctrl-alt-d"]).toBe("studio-bar.dock_next");
     expect(map["ctrl-alt-o"]).toBe("studio-bar.orient_next");
@@ -378,6 +396,22 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     expect(map["cmd-0"]).toBe("studio-bar.font_reset");
     expect(map["cmd-["]).toBe("studio-bar.prev");
     expect(map["cmd-]"]).toBe("studio-bar.next");
+  });
+
+  test("studio-bar/main.js 支持全量空间查看（无 max_w 锁死、含侧栏与下拉弹窗）", () => {
+    const barSrc = readText("mods/studio-bar/main.js");
+    expect(barSrc).not.toContain("max_w(460)");
+    expect(barSrc).toContain("sb-spaces-rail-btn");
+    expect(barSrc).toContain("sb-spaces-all-btn");
+    expect(barSrc).toContain("spaces-popup");
+    expect(barSrc).toContain("spaces-rail");
+    expect(barSrc).toContain("spaces_toggle");
+    expect(barSrc).toContain("studio-cn.spaces-rail");
+    expect(barSrc).not.toContain("cozy-");
+    expect(barSrc).not.toContain("cn-office");
+    expect(barSrc).not.toContain("cn-accounts");
+    expect(barSrc).not.toContain("cn-rail");
+    expect(barSrc).not.toContain("cn-tabs");
   });
 
   test("studio-office/main.js 移除 strip 与 scan.sh 轮询并对接共享总线", () => {

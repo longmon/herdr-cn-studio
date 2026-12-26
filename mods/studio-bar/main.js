@@ -35,6 +35,7 @@ import {
 export const DOCK_KEY = "studio-cn.dock";
 export const DOCK_LAST_KEY = "studio-cn.dock-last";
 export const ORIENT_KEY = "studio-cn.orient";
+export const SPACES_RAIL_KEY = "studio-cn.spaces-rail";
 export const PIP_FLAG_KEY = "studio-cn.pip";
 export const PIP_PLACE_KEY = "studio-cn.pip-place";
 export const PIP_SIZE_KEY = "studio-cn.pip-size";
@@ -79,6 +80,8 @@ const PIP_MARGIN = 10;
 const TOPBAR_H = 40;
 const POPUP_W = 280;
 const POPUP_H = 340;
+const SPACES_POPUP_W = 280;
+const SPACES_POPUP_H = 420;
 const ACCOUNT_NAME_RE = /^[A-Za-z0-9_-]+$/;
 const RESERVED_NAMES = new Set(["ls", "add", "share", "use", "current", "launch", "shell-init", "help"]);
 const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
@@ -208,6 +211,50 @@ function savePref(key, value) {
   try {
     localStorage.setItem(key, value);
   } catch {}
+}
+
+export function readSpacesRail() {
+  const fromShared = shared(SPACES_RAIL_KEY);
+  if (typeof fromShared === "boolean") return fromShared;
+  try {
+    const stored = localStorage.getItem(SPACES_RAIL_KEY);
+    if (stored === "true" || stored === "1") return true;
+    if (stored === "false" || stored === "0") return false;
+  } catch {}
+  return false;
+}
+
+function saveSpacesRail(open) {
+  const next = Boolean(open);
+  setShared(SPACES_RAIL_KEY, next);
+  try {
+    localStorage.setItem(SPACES_RAIL_KEY, next ? "true" : "false");
+  } catch {}
+  return next;
+}
+
+function spaceMetaOf(space, paneList, termState) {
+  const tabs = Array.isArray(space?.tabs) ? space.tabs : [];
+  const tabIds = new Set(tabs.map((tab) => tab.id));
+  let hasNeeds = false;
+  let hasWorking = false;
+  let hasDone = false;
+  for (const pane of paneList) {
+    if (!pane.terminal || !tabIds.has(pane.tab)) continue;
+    const st = termState.get(pane.terminal);
+    if (st === "needs") hasNeeds = true;
+    else if (st === "working") hasWorking = true;
+    else if (st === "done") hasDone = true;
+  }
+  const alert = space?.status === "blocked" || hasNeeds;
+  const working = !alert && (space?.status === "working" || hasWorking);
+  const done = !alert && !working && (space?.status === "done" || hasDone);
+  return { alert, working, done, tabCount: tabs.length };
+}
+
+function readSharedScanSessions() {
+  const snap = shared(SCAN_SHARED_KEY);
+  return Array.isArray(snap?.sessions) ? snap.sessions : [];
 }
 
 function zoomOf(s = settings()) {
@@ -573,6 +620,11 @@ function plusIcon(color) {
     .child(div().absolute().left(4).top(0).w(1.5).h(10).rounded(1).bg(color));
 }
 
+function sidebarIcon(color) {
+  return div().relative().w(13).h(11).flex_none().rounded(2.5).border(1.5).border_color(color)
+    .child(div().absolute().left(3.5).top(0).bottom(0).w(1.5).bg(color));
+}
+
 function refreshIcon(color) {
   return div().size(11).flex_none().rounded(5.5).border(1.5).border_color(color)
     .relative()
@@ -594,29 +646,51 @@ function stopDrag(_event, cx) {
 export default class StudioBar extends View {
   init(_props, cx) {
     const p = props() ?? {};
-    this.role = p.role === "popup" ? "popup" : "bar";
+    const role = p.role;
+    this.role = role === "popup" || role === "spaces-popup" || role === "spaces-rail" ? role : "bar";
     this.isCheck = Boolean(checking());
 
     if (this.role === "popup") {
       this.initPopup(p, cx);
       return;
     }
+    if (this.role === "spaces-popup") {
+      this.initSpacesPopup(cx);
+      return;
+    }
+    if (this.role === "spaces-rail") {
+      this.initSpacesRail();
+      return;
+    }
 
     this.initBar(cx);
+  }
+
+  initSpacesPopup(cx) {
+    this.spacesPopupHandle = cx.focus_handle();
+    if (this.isCheck) return;
+    this.spacesPopupHandle.focus();
+  }
+
+  initSpacesRail() {
+    // 轻量只读视图：绝不启动 scan.sh、账号轮询或 nextCommand()
   }
 
   initBar(cx) {
     const initialDock = readDockMode();
     const initialLast = readDockLast();
     const initialOrient = readOrientMode();
+    const initialSpacesRail = readSpacesRail();
 
     this.appliedDock = initialDock;
+    this.appliedSpacesRail = initialSpacesRail;
     this.pipOverlayId = null;
     this.pipOpenedAt = 0;
 
     savePref(DOCK_KEY, initialDock);
     savePref(DOCK_LAST_KEY, initialDock === "hidden" ? initialLast : initialDock);
     savePref(ORIENT_KEY, initialOrient);
+    saveSpacesRail(initialSpacesRail);
     setShared(PIP_FLAG_KEY, initialDock === "pip");
 
     const existingScan = shared(SCAN_SHARED_KEY);
@@ -649,6 +723,7 @@ export default class StudioBar extends View {
     if (this.isCheck) return;
 
     this.applyDockLayout(initialDock);
+    this.applySpacesRailLayout(initialSpacesRail);
 
     cx.spawn(async (later) => {
       for (;;) {
@@ -789,11 +864,42 @@ export default class StudioBar extends View {
     cx?.notify?.();
   }
 
+  applySpacesRailLayout(open) {
+    if (this.isCheck) return;
+    run(open ? "layout.show" : "layout.hide", { id: "studio-spaces" });
+  }
+
+  setSpacesRail(open, cx) {
+    const next = saveSpacesRail(open);
+    this.appliedSpacesRail = next;
+    this.applySpacesRailLayout(next);
+    cx?.notify?.();
+  }
+
+  toggleSpacesRail(cx) {
+    this.setSpacesRail(!readSpacesRail(), cx);
+  }
+
+  openSpacesPopup() {
+    if (this.isCheck) return;
+    openOverlay({
+      mod: "studio-bar",
+      kind: "popup",
+      width: SPACES_POPUP_W,
+      height: SPACES_POPUP_H,
+      props: { role: "spaces-popup" },
+    });
+  }
+
   // ---- 全局快捷键与焦点历史 ----
 
   async handleCommand(raw, cx) {
     const cmd = normalizeCommand(raw);
     if (!cmd) return;
+    if (cmd === "spaces_toggle") {
+      this.toggleSpacesRail(cx);
+      return;
+    }
     if (cmd === "toggle") {
       const cur = readDockMode();
       this.setDockMode(cur === "hidden" ? readDockLast() : "hidden", cx);
@@ -874,6 +980,13 @@ export default class StudioBar extends View {
       if (dock !== "hidden") savePref(DOCK_LAST_KEY, dock);
       this.applyDockLayout(dock);
       if (wasHidden && dock !== "hidden") this.pollScan(cx, true);
+      cx.notify();
+    }
+
+    const railOpen = readSpacesRail();
+    if (railOpen !== this.appliedSpacesRail) {
+      this.appliedSpacesRail = railOpen;
+      this.applySpacesRailLayout(railOpen);
       cx.notify();
     }
 
@@ -1345,11 +1458,9 @@ export default class StudioBar extends View {
 
     if (summary.total === 0) {
       return h_flex()
-        .flex_1()
-        .min_w(16)
+        .flex_none()
         .h_full()
         .items_center()
-        .justify_center()
         .gap(6)
         .when(Boolean(noticePill), (el) => el.child(noticePill))
         .when(!noticePill, (el) => el.child(
@@ -1409,11 +1520,9 @@ export default class StudioBar extends View {
     };
 
     return h_flex()
-      .flex_1()
-      .min_w(16)
+      .flex_none()
       .h_full()
       .items_center()
-      .justify_center()
       .gap(6)
       .when(Boolean(noticePill), (el) => el.child(noticePill))
       .when(!noticePill, (el) => el
@@ -1615,11 +1724,61 @@ export default class StudioBar extends View {
     const activeSpace = spaceList.find((s) => s.active) ?? spaceList[0] ?? null;
     const paneList = panes();
     const summary = summarizeStatus(this.scanSessions, agents(), terminals());
-    const hasAlert = summary.needs > 0 || spaceList.some((s) => s.status === "blocked");
-    this.hasPulseTarget = hasAlert || summary.working > 0;
+    const anyAlert = summary.needs > 0 || spaceList.some((s) => s.status === "blocked");
+    this.hasPulseTarget = anyAlert || summary.working > 0;
+    const railOpen = readSpacesRail();
 
     const isMac = (appWindow()?.platform ?? "macos") === "macos";
     const leftPad = isMac ? 76 : 12;
+
+    // 极简空间侧栏开关按钮（位于红黄绿交通灯右侧第一颗）
+    const railBtn = h_flex()
+      .id("sb-spaces-rail-btn")
+      .size(24)
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .rounded(7)
+      .cursor_pointer()
+      .role("button")
+      .aria_selected(railOpen)
+      .accessibility_label(railOpen ? "收起空间侧栏" : "展开空间侧栏")
+      .tooltip(railOpen ? "收起空间侧栏（Ctrl+Option+S）" : "展开空间侧栏（Ctrl+Option+S）")
+      .when(railOpen, (el) => el.bg(t.selected).border(1).border_color(t.accent))
+      .when(!railOpen, (el) => el.border(1).border_color(CLEAR).hover((h) => h.bg(t.hover)))
+      .on_mouse_down("left", stopDrag)
+      .on_click((_e, cx) => this.toggleSpacesRail(cx))
+      .child(sidebarIcon(railOpen ? t.accent : t.muted));
+
+    // 常驻可见「全部 N ▾」空间总览下拉按钮（绝不被横向滚动挤掉）
+    const allSpacesBtn = h_flex()
+      .id("sb-spaces-all-btn")
+      .h(24)
+      .px(8)
+      .gap(4)
+      .flex_none()
+      .items_center()
+      .rounded(7)
+      .cursor_pointer()
+      .bg(t.surface)
+      .border(1)
+      .border_color(t.border)
+      .hover((h) => h.bg(t.hoverSoft))
+      .role("button")
+      .accessibility_label(`查看全部 ${spaceList.length} 个空间`)
+      .tooltip("查看并切换全部空间")
+      .on_mouse_down("left", stopDrag)
+      .on_click(() => this.openSpacesPopup())
+      .when(anyAlert, (el) => el.child(
+        div()
+          .size(6)
+          .flex_none()
+          .rounded_full()
+          .bg(t.dark ? t.warn : t.blocked)
+          .opacity(this.pulseOn ? 1 : 0.42),
+      ))
+      .child(div().whitespace_nowrap().text_size(11).font_weight(600).text_color(t.text).child(`全部 ${spaceList.length}`))
+      .child(div().whitespace_nowrap().text_size(10).text_color(t.muted).child("▾"));
 
     return h_flex()
       .id("studio-bar-root")
@@ -1632,11 +1791,12 @@ export default class StudioBar extends View {
       .bg(t.chrome)
       .border_b(1)
       .border_color(t.border)
+      .child(railBtn)
       .child(
         h_flex()
           .id("sb-left-cluster")
+          .flex_1()
           .min_w(0)
-          .max_w(460)
           .h_full()
           .items_center()
           .gap(6)
@@ -1645,8 +1805,443 @@ export default class StudioBar extends View {
           .when(Boolean(activeSpace && activeSpace.tabs?.length > 1), (el) =>
             el.child(this.renderTabPills(t, activeSpace, paneList))),
       )
+      .child(allSpacesBtn)
       .child(this.renderStatusCluster(t, summary))
       .child(this.renderRightControls(t));
+  }
+
+  // ---- 全量空间下拉弹窗（role: "spaces-popup"，280×420） ----
+
+  renderSpacesPopup() {
+    const t = tokens();
+    const spaceList = spaces();
+    const paneList = panes();
+    const summary = summarizeStatus(readSharedScanSessions(), agents(), terminals());
+    const overlayId = props()?.overlay;
+
+    const closeSelf = () => {
+      if (overlayId) {
+        try {
+          closeOverlay(overlayId);
+        } catch {}
+      }
+    };
+
+    const rowOf = (space) => {
+      const active = Boolean(space.active);
+      const meta = spaceMetaOf(space, paneList, summary.termState);
+      const label = spaceDisplayName(space);
+      const dotColor = meta.alert
+        ? (t.dark ? t.warn : t.blocked)
+        : meta.working
+          ? t.working
+          : meta.done
+            ? t.done
+            : t.idle;
+      const stateWord = meta.alert ? "等你回" : meta.working ? "开发中" : meta.done ? "已完成" : "";
+
+      return h_flex()
+        .id(`sb-sp-pop-${space.id}`)
+        .relative()
+        .w_full()
+        .h(34)
+        .px(10)
+        .gap(8)
+        .flex_none()
+        .items_center()
+        .rounded(8)
+        .cursor_pointer()
+        .role("button")
+        .aria_selected(active)
+        .bg(active ? t.selected : t.surface)
+        .border(1)
+        .border_color(active ? t.accent : t.border)
+        .when(!active, (el) => el.hover((h) => h.bg(t.hoverSoft)))
+        .on_click(() => {
+          run("space.select", { id: space.id });
+          closeSelf();
+        })
+        .on_mouse_down("right", (_e, cx) => {
+          cx.stop_propagation();
+          if (!this.isCheck) {
+            openOverlay({
+              mod: "menu",
+              kind: "popup",
+              width: 200,
+              height: 260,
+              props: { tab: "space", target: { id: space.id } },
+            });
+          }
+        })
+        .child(div().size(6).flex_none().rounded_full().bg(dotColor))
+        .child(
+          div()
+            .flex_1()
+            .min_w(0)
+            .truncate()
+            .text_size(12)
+            .font_weight(active ? 600 : 500)
+            .text_color(active ? t.accent : t.text)
+            .child(label),
+        )
+        .when(Boolean(stateWord), (el) => el.child(
+          div()
+            .flex_none()
+            .px(5)
+            .py(1)
+            .rounded(4)
+            .bg(t.raised)
+            .text_size(10)
+            .font_weight(600)
+            .text_color(dotColor)
+            .child(stateWord),
+        ))
+        .when(meta.tabCount > 1, (el) => el.child(
+          div()
+            .flex_none()
+            .text_size(10)
+            .font_family(MONO)
+            .text_color(t.dim)
+            .child(`${meta.tabCount} 标签`),
+        ));
+    };
+
+    return v_flex()
+      .id("studio-spaces-popup")
+      .size_full()
+      .bg(t.raised)
+      .border(1)
+      .border_color(t.border)
+      .rounded(12)
+      .overflow_hidden()
+      .track_focus(this.spacesPopupHandle)
+      .tab_index(0)
+      .on_key_down((e) => {
+        if (e.key === "escape") closeSelf();
+      })
+      .child(
+        h_flex()
+          .h(38)
+          .flex_none()
+          .px(12)
+          .items_center()
+          .justify_between()
+          .bg(t.surface)
+          .border_b(1)
+          .border_color(t.border)
+          .child(div().text_size(13).font_weight(700).text_color(t.text).child(`全部空间（${spaceList.length}）`))
+          .child(
+            h_flex()
+              .id("sb-sp-pop-add")
+              .h(22)
+              .px(8)
+              .gap(4)
+              .flex_none()
+              .items_center()
+              .rounded(6)
+              .cursor_pointer()
+              .bg(t.raised)
+              .border(1)
+              .border_color(t.border)
+              .hover((h) => h.bg(t.hoverSoft))
+              .tooltip("新建空间或标签（右键直接新建空间）")
+              .on_click(() => {
+                closeSelf();
+                this.openNewMenu();
+              })
+              .on_mouse_down("right", (_e, cx) => {
+                cx.stop_propagation();
+                run("space.new");
+                closeSelf();
+              })
+              .child(plusIcon(t.muted))
+              .child(div().text_size(10).font_weight(600).text_color(t.text).child("新建")),
+          ),
+      )
+      .child(
+        v_flex()
+          .flex_1()
+          .min_h(0)
+          .p(8)
+          .gap(4)
+          .overflow_y_scrollbar()
+          .when(spaceList.length > 0, (el) => el.children(spaceList.map(rowOf)))
+          .when(spaceList.length === 0, (el) => el.child(
+            div()
+              .py(24)
+              .flex()
+              .items_center()
+              .justify_center()
+              .text_size(11)
+              .text_color(t.muted)
+              .child("暂无空间，点击右上角新建"),
+          )),
+      )
+      .child(
+        h_flex()
+          .h(28)
+          .flex_none()
+          .px(12)
+          .items_center()
+          .justify_between()
+          .bg(t.surface)
+          .border_t(1)
+          .border_color(t.border)
+          .child(div().text_size(10).text_color(t.dim).child("点击切换 · 右键空间菜单"))
+          .child(div().text_size(10).text_color(t.dim).child("按 Esc 关闭")),
+      );
+  }
+
+  // ---- 极简现代竖排空间侧栏（role: "spaces-rail"） ----
+
+  renderSpacesRail() {
+    const t = tokens();
+    if (!readSpacesRail()) {
+      return div().size_full().bg(t.chrome);
+    }
+    const spaceList = spaces();
+    const paneList = panes();
+    const summary = summarizeStatus(readSharedScanSessions(), agents(), terminals());
+
+    const spaceRow = (space) => {
+      const active = Boolean(space.active);
+      const meta = spaceMetaOf(space, paneList, summary.termState);
+      const label = spaceDisplayName(space);
+      const dotColor = meta.alert
+        ? (t.dark ? t.warn : t.blocked)
+        : meta.working
+          ? t.working
+          : meta.done
+            ? t.done
+            : t.idle;
+      const tabs = Array.isArray(space.tabs) ? space.tabs : [];
+
+      return v_flex()
+        .w_full()
+        .flex_none()
+        .gap(2)
+        .child(
+          h_flex()
+            .id(`sb-rail-sp-${space.id}`)
+            .relative()
+            .w_full()
+            .h(30)
+            .pl(10)
+            .pr(8)
+            .gap(7)
+            .flex_none()
+            .items_center()
+            .rounded(8)
+            .cursor_pointer()
+            .role("row")
+            .aria_selected(active)
+            .tooltip(meta.alert ? `${label} · 有会话等待你回复` : label)
+            .bg(active ? t.selected : CLEAR)
+            .when(active, (el) => el.border(1).border_color(t.accent))
+            .when(!active, (el) => el.border(1).border_color(CLEAR).hover((h) => h.bg(t.hoverSoft)))
+            .on_click(() => run("space.select", { id: space.id }))
+            .on_mouse_down("right", (_e, cx) => {
+              cx.stop_propagation();
+              if (!this.isCheck) {
+                openOverlay({
+                  mod: "menu",
+                  kind: "popup",
+                  width: 200,
+                  height: 260,
+                  props: { tab: "space", target: { id: space.id } },
+                });
+              }
+            })
+            .child(div().size(6).flex_none().rounded_full().bg(dotColor))
+            .child(
+              div()
+                .flex_1()
+                .min_w(0)
+                .truncate()
+                .text_size(12)
+                .font_weight(active ? 600 : 500)
+                .text_color(active ? t.accent : t.text)
+                .child(label),
+            )
+            .when(meta.alert, (el) => el.child(
+              div()
+                .flex_none()
+                .px(4)
+                .py(1)
+                .rounded(4)
+                .bg(t.dark ? "#3B1D27" : "#FEF2F2")
+                .text_size(9)
+                .font_weight(600)
+                .text_color(dotColor)
+                .child("等你回"),
+            ))
+            .when(!meta.alert && meta.tabCount > 1, (el) => el.child(
+              div()
+                .flex_none()
+                .text_size(10)
+                .font_family(MONO)
+                .text_color(t.dim)
+                .child(String(meta.tabCount)),
+            )),
+        )
+        .when(active && tabs.length > 1, (el) => el.child(
+          v_flex()
+            .w_full()
+            .pl(18)
+            .pr(4)
+            .gap(1)
+            .children(tabs.map((tab) => {
+              const tabActive = Boolean(tab.active);
+              const tabName = tabDisplayName(tab, paneList, space);
+              const tabDot = tab.status === "blocked"
+                ? (t.dark ? t.warn : t.blocked)
+                : tab.status === "working"
+                  ? t.working
+                  : tab.status === "done"
+                    ? t.done
+                    : t.dim;
+              return h_flex()
+                .id(`sb-rail-tab-${tab.id}`)
+                .w_full()
+                .h(24)
+                .px(7)
+                .gap(6)
+                .flex_none()
+                .items_center()
+                .rounded(6)
+                .cursor_pointer()
+                .role("tab")
+                .aria_selected(tabActive)
+                .bg(tabActive ? t.raised : CLEAR)
+                .when(!tabActive, (el2) => el2.hover((h) => h.bg(t.hoverSoft)))
+                .on_click(() => run("tab.select", { id: tab.id }))
+                .on_mouse_down("right", (_e, cx) => {
+                  cx.stop_propagation();
+                  if (!this.isCheck) {
+                    openOverlay({
+                      mod: "menu",
+                      kind: "popup",
+                      width: 200,
+                      props: { tab: "tab", target: { id: tab.id, space: space.id } },
+                    });
+                  }
+                })
+                .child(div().w(1).h(12).flex_none().bg(tabActive ? t.accent : t.border))
+                .child(div().size(4).flex_none().rounded_full().bg(tabDot))
+                .child(
+                  div()
+                    .flex_1()
+                    .min_w(0)
+                    .truncate()
+                    .text_size(11)
+                    .font_weight(tabActive ? 600 : 400)
+                    .text_color(tabActive ? t.text : t.muted)
+                    .child(tabName),
+                );
+            })),
+        ));
+    };
+
+    return v_flex()
+      .id("studio-spaces-rail")
+      .size_full()
+      .bg(t.surface)
+      .border(1)
+      .border_color(t.border)
+      .rounded(10)
+      .overflow_hidden()
+      .child(
+        h_flex()
+          .h(32)
+          .flex_none()
+          .pl(10)
+          .pr(6)
+          .items_center()
+          .justify_between()
+          .border_b(1)
+          .border_color(t.border)
+          .child(
+            h_flex()
+              .items_center()
+              .gap(5)
+              .child(div().text_size(12).font_weight(700).text_color(t.text).child("空间"))
+              .child(
+                div()
+                  .px(5)
+                  .py(1)
+                  .rounded(4)
+                  .bg(t.raised)
+                  .text_size(10)
+                  .font_family(MONO)
+                  .font_weight(600)
+                  .text_color(t.muted)
+                  .child(String(spaceList.length)),
+              ),
+          )
+          .child(
+            h_flex()
+              .items_center()
+              .gap(2)
+              .child(
+                h_flex()
+                  .id("sb-rail-add")
+                  .size(22)
+                  .flex_none()
+                  .items_center()
+                  .justify_center()
+                  .rounded(6)
+                  .cursor_pointer()
+                  .role("button")
+                  .accessibility_label("新建空间")
+                  .tooltip("新建空间或标签（右键直接新建空间）")
+                  .hover((h) => h.bg(t.hoverSoft))
+                  .on_click(() => this.openNewMenu())
+                  .on_mouse_down("right", (_e, cx) => {
+                    cx.stop_propagation();
+                    run("space.new");
+                  })
+                  .child(plusIcon(t.muted)),
+              )
+              .child(
+                h_flex()
+                  .id("sb-rail-close")
+                  .size(22)
+                  .flex_none()
+                  .items_center()
+                  .justify_center()
+                  .rounded(6)
+                  .cursor_pointer()
+                  .role("button")
+                  .accessibility_label("收起空间侧栏")
+                  .tooltip("收起空间侧栏（Ctrl+Option+S）")
+                  .hover((h) => h.bg(t.hoverSoft))
+                  .on_click(() => {
+                    saveSpacesRail(false);
+                    if (!this.isCheck) run("layout.hide", { id: "studio-spaces" });
+                  })
+                  .child(div().text_size(12).font_weight(600).text_color(t.muted).child("«")),
+              ),
+          ),
+      )
+      .child(
+        v_flex()
+          .flex_1()
+          .min_h(0)
+          .p(6)
+          .gap(2)
+          .overflow_y_scrollbar()
+          .when(spaceList.length > 0, (el) => el.children(spaceList.map(spaceRow)))
+          .when(spaceList.length === 0, (el) => el.child(
+            div()
+              .py(20)
+              .flex()
+              .items_center()
+              .justify_center()
+              .text_size(11)
+              .text_color(t.muted)
+              .child("暂无空间"),
+          )),
+      );
   }
 
   // ---- 280×340 轻量账号切换与额度弹窗 ----
@@ -1924,6 +2519,8 @@ export default class StudioBar extends View {
 
   render() {
     if (this.role === "popup") return this.renderPopup();
+    if (this.role === "spaces-popup") return this.renderSpacesPopup();
+    if (this.role === "spaces-rail") return this.renderSpacesRail();
     return this.renderBar();
   }
 }
