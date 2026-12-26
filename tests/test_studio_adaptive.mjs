@@ -14,6 +14,21 @@ mock.module("herdr", () => ({
   setShared: (key, val) => { sharedStore.set(key, val); return null; },
   agents: () => [],
   spaces: () => [],
+  terminals: () => [],
+  panes: () => [],
+  focused: () => null,
+  run: () => null,
+  exec: async () => ({ code: 0, stdout: "", stderr: "" }),
+  appHome: () => "/tmp",
+  checking: () => true,
+  readTextFile: async () => null,
+  writeTextFile: async () => null,
+  openOverlay: () => "ov-test",
+  closeOverlay: () => null,
+  props: () => ({}),
+  nextCommand: async () => new Promise(() => {}),
+  layout: () => null,
+  window: () => ({ platform: "macos", visible: true }),
   theme: () => ({ background: mockThemeBg }),
   settings: () => ({ zoom: 1 }),
 }));
@@ -31,12 +46,27 @@ mock.module("gpui-kit", () => {
     View: class {},
   };
 });
+mock.module("gpui-base", () => {
+  const makeEl = () => new Proxy({}, {
+    get: (_t, prop) => {
+      if (prop === "when") return (cond, fn) => (cond ? fn(makeEl()) : makeEl());
+      return () => makeEl();
+    },
+  });
+  return {
+    h_flex: makeEl,
+    v_flex: makeEl,
+    InputState: { new: () => ({ focus() {}, on() {}, value() { return ""; }, release() {} }) },
+    Input: { new: makeEl },
+  };
+});
 
 import S_LANDSCAPE from "../mods/studio-office/scene-data.js";
 import S_PORTRAIT from "../mods/studio-office/scene-portrait.js";
 import S_WIDE from "../mods/studio-office/scene-wide.js";
 import {
   resolveScene,
+  lookIndex,
   charEm,
   measureEm,
   layout as sceneLayout,
@@ -45,6 +75,11 @@ import {
   keepView,
   roomView,
 } from "../mods/studio-office/place.js";
+const {
+  faceIndex,
+  buildSpaceSessionTree,
+  readSpacesRail,
+} = await import("../mods/studio-bar/main.js");
 import { LOOK, zoomRange, zoomAt, panBy, panStep, lookCamera } from "../mods/studio-office/zoom.js";
 const {
   PIP_SIZE,
@@ -251,21 +286,23 @@ describe("pip.js 与顶栏/Memo 自适应契约", () => {
     expect(stepSize(PIP_SIZE, 0, "landscape")).toEqual({ w: PIP_SIZE.w, h: PIP_SIZE.h });
   });
 
-  test("pipArea 在 studio-cn.json 树下避让顶栏 40px 与右侧停靠栏", () => {
+  test("pipArea 在 studio-cn.json 树下避让顶栏 40px 与左右停靠栏", () => {
     const areaRightOpen = pipArea({ width: 1440, height: 900 }, LAYOUT, 1);
     expect(areaRightOpen.y).toBe(40 + 6 + 8);
-    expect(areaRightOpen.x).toBe(8 + 8);
+    expect(areaRightOpen.x).toBe(8 + 236 + 8 + 8);
     expect(areaRightOpen.x + areaRightOpen.w).toBe(1440 - (8 + 380 + 8 + 8));
 
     const pipTree = structuredClone(LAYOUT);
     findNode(pipTree, "office-right").hidden = true;
+    findNode(pipTree, "studio-spaces").hidden = true;
     const areaPip = pipArea({ width: 1440, height: 900 }, pipTree, 1);
+    expect(areaPip.x).toBe(8 + 8);
     expect(areaPip.x + areaPip.w).toBe(1440 - (8 + 8));
 
     const spacesOpenTree = structuredClone(pipTree);
     findNode(spacesOpenTree, "studio-spaces").hidden = false;
     const areaSpacesOpen = pipArea({ width: 1440, height: 900 }, spacesOpenTree, 1);
-    expect(areaSpacesOpen.x).toBe(8 + 216 + 8 + 8);
+    expect(areaSpacesOpen.x).toBe(8 + 236 + 8 + 8);
 
     const clamped = clampPlace({ x: 9999, y: -200 }, { w: 360, h: 196 }, areaPip, 1);
     expect(clamped.x + 360).toBeLessThanOrEqual(areaPip.x + areaPip.w);
@@ -349,7 +386,7 @@ describe("pip.js 与顶栏/Memo 自适应契约", () => {
 });
 
 describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
-  test("布局无旧 rail、配备默认折叠的 studio-spaces 且默认右侧展开、底部隐藏", () => {
+  test("布局无旧 rail、配备默认展开的 studio-spaces 且默认右侧展开、底部隐藏", () => {
     expect(findNode(LAYOUT, "rail")).toBeNull();
     const topbar = findNode(LAYOUT, "studio-topbar");
     expect(topbar?.size?.px).toBe(40);
@@ -360,10 +397,10 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     expect(body?.children?.[0]?.id).toBe("studio-spaces");
     const spacesRail = findNode(LAYOUT, "studio-spaces");
     expect(spacesRail).not.toBeNull();
-    expect(spacesRail.hidden).toBe(true);
-    expect(spacesRail.size?.px).toBe(216);
-    expect(spacesRail.min).toBe(170);
-    expect(spacesRail.max).toBe(320);
+    expect(spacesRail.hidden).toBe(false);
+    expect(spacesRail.size?.px).toBe(236);
+    expect(spacesRail.min).toBe(180);
+    expect(spacesRail.max).toBe(360);
     expect(spacesRail.content?.mod).toBe("studio-bar");
     expect(spacesRail.content?.props?.role).toBe("spaces-rail");
 
@@ -398,7 +435,7 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     expect(map["cmd-]"]).toBe("studio-bar.next");
   });
 
-  test("studio-bar/main.js 支持全量空间查看（无 max_w 锁死、含侧栏与下拉弹窗）", () => {
+  test("studio-bar/main.js 支持全量空间分组会话树与默认展开", () => {
     const barSrc = readText("mods/studio-bar/main.js");
     expect(barSrc).not.toContain("max_w(460)");
     expect(barSrc).toContain("sb-spaces-rail-btn");
@@ -406,12 +443,103 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     expect(barSrc).toContain("spaces-popup");
     expect(barSrc).toContain("spaces-rail");
     expect(barSrc).toContain("spaces_toggle");
-    expect(barSrc).toContain("studio-cn.spaces-rail");
+    expect(barSrc).toContain("studio-cn.spaces-rail-v2");
+    expect(barSrc).toContain("buildSpaceSessionTree");
+    expect(barSrc).toContain("mods/studio-bar/faces/");
     expect(barSrc).not.toContain("cozy-");
     expect(barSrc).not.toContain("cn-office");
     expect(barSrc).not.toContain("cn-accounts");
     expect(barSrc).not.toContain("cn-rail");
     expect(barSrc).not.toContain("cn-tabs");
+  });
+
+  test("faceIndex 与 place.js lookIndex 完全一致", () => {
+    const keys = ["t1", "term-abc", "sess-kimi-9", "space:alpha", "中文会话名", "codex-42"];
+    for (const key of keys) {
+      expect(faceIndex(key)).toBe(lookIndex(key, S_LANDSCAPE));
+      expect(faceIndex(key)).toBeGreaterThanOrEqual(0);
+      expect(faceIndex(key)).toBeLessThan(24);
+    }
+    sharedStore.delete("studio-cn.spaces-rail-v2");
+    expect(readSpacesRail()).toBe(true);
+  });
+
+  test("buildSpaceSessionTree 完整分组五路 Agent 与普通终端并按严重度排序", () => {
+    const now = Date.now();
+    const spaceList = [
+      {
+        id: "sp1",
+        index: 1,
+        name: "核心引擎",
+        folder: "/repo/core",
+        active: true,
+        status: "blocked",
+        tabs: [
+          { id: "tb1", index: 1, name: "主线", named: true, active: true, status: "working" },
+          { id: "tb2", index: 2, name: "2", named: false, active: false, status: null },
+        ],
+      },
+      {
+        id: "sp2",
+        index: 2,
+        name: "移动端",
+        folder: "/repo/app",
+        active: false,
+        status: "done",
+        tabs: [{ id: "tb3", index: 1, name: "页面", named: true, active: true, status: "done" }],
+      },
+    ];
+    const paneList = [
+      { pane: "p1", tab: "tb1", terminal: "t1", title: "zsh", name: null, focused: true, program: { key: "claude", name: "Claude Code", agent: true } },
+      { pane: "p2", tab: "tb1", terminal: "t2", title: "kimi", name: null, focused: false, program: { key: "kimi", name: "Kimi", agent: true } },
+      { pane: "p3", tab: "tb2", terminal: "t3", title: "zsh", name: "日志监控", focused: false, program: { key: "shell", name: "zsh", shell: true } },
+      { pane: "p4", tab: "tb3", terminal: "t4", title: "gemini", name: null, focused: false, program: { key: "gemini", name: "Gemini", agent: true } },
+    ];
+    const termList = [
+      { address: "t1", state: "live", cwd: "/repo/core", foreground: { pid: 101, cwd: "/repo/core" }, program: { key: "claude", name: "Claude Code" } },
+      { address: "t2", state: "live", cwd: "/repo/core", foreground: { pid: 102, cwd: "/repo/core" }, program: { key: "kimi", name: "Kimi" } },
+      { address: "t3", state: "live", cwd: "/repo/core", foreground: { pid: 103, cwd: "/repo/core" }, program: { key: "shell", name: "zsh" } },
+      { address: "t4", state: "live", cwd: "/repo/app", foreground: { pid: 104, cwd: "/repo/app" }, program: { key: "gemini", name: "Gemini" } },
+    ];
+    const agentList = [
+      { address: "t1", pane: "p1", space: "sp1", tab: "tb1", status: "working", app: "claude-code", since: now - 120000, title: "重构调度", program: { key: "claude", name: "Claude Code", agent: true } },
+      { address: "t2", pane: "p2", space: "sp1", tab: "tb1", status: "blocked", app: "kimi", since: now - 60000, title: "修权限", program: { key: "kimi", name: "Kimi", agent: true } },
+      { address: "t4", pane: "p4", space: "sp2", tab: "tb3", status: "done", app: "gemini", since: now - 180000, title: "补单测", program: { key: "gemini", name: "Gemini", agent: true } },
+    ];
+    const scanSessions = [
+      { sessionId: "s-claude", pid: 101, agent: "claude", status: "busy", cwd: "/repo/core", customTitle: "重构调度器", statusUpdatedAt: now - 120000 },
+      { sessionId: "s-kimi", pid: 102, agent: "kimi", status: "waiting", cwd: "/repo/core", identity: { firstPrompt: "修复空间栏折叠问题" }, statusUpdatedAt: now - 60000 },
+      { sessionId: "s-codex", pid: 205, agent: "codex", status: "idle", cwd: "/repo/app/sub", customTitle: "Codex 审查", statusUpdatedAt: now - 300000 },
+      { sessionId: "s-orphan", pid: 999, agent: "codex", status: "approve", cwd: "/outside/place", customTitle: "游离任务", statusUpdatedAt: now - 30000 },
+    ];
+    const places = { t4: { topic: "Gemini 覆盖率验证" } };
+
+    const groups = buildSpaceSessionTree(spaceList, agentList, termList, paneList, scanSessions, places, { now, focusedTerminal: "t1" });
+    expect(groups.length).toBe(3);
+
+    // Space 1：needs (Kimi) -> working (Claude) -> shell (日志监控)
+    expect(groups[0].id).toBe("sp1");
+    expect(groups[0].alertCount).toBe(1);
+    expect(groups[0].sessions.map((s) => `${s.badge}:${s.state}`)).toEqual([
+      "Kimi:needs",
+      "Claude:working",
+      "终端:shell",
+    ]);
+    expect(groups[0].sessions[0].avatar).toBe(`mods/studio-bar/faces/${lookIndex("t2", S_LANDSCAPE)}.svg`);
+    expect(groups[0].sessions[1].active).toBe(true);
+    expect(groups[0].sessions[1].jumpTarget).toEqual({ spaceId: "sp1", tabId: "tb1", paneId: "p1", terminalAddress: "t1" });
+    expect(groups[0].sessions[2].title).toBe("日志监控");
+
+    // Space 2：按 cwd 前缀归入的 Codex + Gemini
+    expect(groups[1].id).toBe("sp2");
+    expect(groups[1].sessions.length).toBe(2);
+    expect(groups[1].sessions.map((s) => s.badge).sort()).toEqual(["Codex", "Gemini"]);
+    expect(groups[1].sessions.find((s) => s.badge === "Gemini")?.title).toBe("Gemini 覆盖率验证");
+
+    // 游离会话不丢数据，落入「其他会话」
+    expect(groups[2].other).toBe(true);
+    expect(groups[2].name).toBe("其他会话");
+    expect(groups[2].sessions[0].state).toBe("approve");
   });
 
   test("studio-office/main.js 移除 strip 与 scan.sh 轮询并对接共享总线", () => {

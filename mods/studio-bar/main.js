@@ -5,7 +5,7 @@
 //   四态停靠协调、PiP 浮窗生命周期、全局快捷键响应与最近终端焦点历史。
 // - "popup"：280×340 轻量账号切换与额度弹窗（读取 mods/studio-bar/cca --porcelain）。
 
-import { View, div } from "gpui-kit";
+import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import {
   spaces,
@@ -35,7 +35,8 @@ import {
 export const DOCK_KEY = "studio-cn.dock";
 export const DOCK_LAST_KEY = "studio-cn.dock-last";
 export const ORIENT_KEY = "studio-cn.orient";
-export const SPACES_RAIL_KEY = "studio-cn.spaces-rail";
+export const SPACES_RAIL_KEY = "studio-cn.spaces-rail-v2";
+export const PLACES_KEY = "studio-cn.places";
 export const PIP_FLAG_KEY = "studio-cn.pip";
 export const PIP_PLACE_KEY = "studio-cn.pip-place";
 export const PIP_SIZE_KEY = "studio-cn.pip-size";
@@ -81,7 +82,7 @@ const TOPBAR_H = 40;
 const POPUP_W = 280;
 const POPUP_H = 340;
 const SPACES_POPUP_W = 280;
-const SPACES_POPUP_H = 420;
+const SPACES_POPUP_H = 440;
 const ACCOUNT_NAME_RE = /^[A-Za-z0-9_-]+$/;
 const RESERVED_NAMES = new Set(["ls", "add", "share", "use", "current", "launch", "shell-init", "help"]);
 const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
@@ -221,7 +222,436 @@ export function readSpacesRail() {
     if (stored === "true" || stored === "1") return true;
     if (stored === "false" || stored === "0") return false;
   } catch {}
-  return false;
+  return true;
+}
+
+export function faceIndex(key, count = 24) {
+  let h = 2166136261;
+  for (const ch of String(key ?? "")) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) % count;
+}
+
+const SESSION_STATE_RANK = {
+  needs: 0,
+  approve: 1,
+  working: 2,
+  done: 3,
+  idle: 4,
+  shell: 5,
+};
+
+const SESSION_STATE_WORD = {
+  needs: "等你回",
+  approve: "待确认",
+  working: "开发中",
+  done: "已完成",
+  idle: "空闲",
+  shell: "终端",
+};
+
+function normPath(p) {
+  return String(p ?? "").replace(/\/+$/, "");
+}
+
+function cleanSnippet(value, limit = 44) {
+  const text = String(value ?? "")
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text) return "";
+  return text.length > limit ? `${text.slice(0, limit)}…` : text;
+}
+
+function cleanLiveTitle(raw, programName = "") {
+  const text = String(raw ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
+  if (!text || /^[~/]/.test(text) || text.includes("@") || text === programName) return "";
+  if (/^(zsh|bash|fish|sh|nu)$/i.test(text)) return "";
+  return text;
+}
+
+function detectBadge(raw, agent, term, pane) {
+  const hints = [
+    raw?.agent,
+    agent?.app,
+    agent?.program?.key,
+    term?.program?.key,
+    pane?.program?.key,
+    raw?.program,
+  ].filter(Boolean).map((v) => String(v).toLowerCase());
+  if (hints.some((h) => h.includes("kimi"))) return "Kimi";
+  if (hints.some((h) => h.includes("codex"))) return "Codex";
+  if (hints.some((h) => h.includes("gemini"))) return "Gemini";
+  if (hints.some((h) => h.includes("claude"))) return "Claude";
+  if (agent?.program?.agent || pane?.program?.agent || term?.program?.agent) {
+    return agent?.program?.name || pane?.program?.name || term?.program?.name || "智能体";
+  }
+  return "终端";
+}
+
+function formatElapsed(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return "";
+  const min = Math.floor(ms / 60000);
+  if (min < 1) return "刚刚";
+  if (min < 60) return `${min}分`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}时`;
+  return `${Math.floor(hr / 24)}天`;
+}
+
+function matchSpaceByCwd(cwd, spaceList) {
+  const target = normPath(cwd);
+  if (!target) return null;
+  let best = null;
+  let bestLen = 0;
+  for (const space of spaceList) {
+    const folder = normPath(space?.folder);
+    if (!folder) continue;
+    if (target === folder || target.startsWith(`${folder}/`)) {
+      if (folder.length > bestLen) {
+        best = space;
+        bestLen = folder.length;
+      }
+    }
+  }
+  return best;
+}
+
+export function buildSpaceSessionTree(
+  spaceList,
+  agentList,
+  termList,
+  paneList,
+  scanSessions,
+  places = {},
+  options = {},
+) {
+  const sList = Array.isArray(spaceList) ? spaceList : [];
+  const aList = Array.isArray(agentList) ? agentList : [];
+  const tList = Array.isArray(termList) ? termList : [];
+  const pList = Array.isArray(paneList) ? paneList : [];
+  const scList = foldHandoffs(Array.isArray(scanSessions) ? scanSessions : []);
+  const placeMap = places && typeof places === "object" ? places : {};
+  const now = Number.isFinite(options.now) ? options.now : Date.now();
+  const focusedTerm = options.focusedTerminal ?? null;
+
+  const groups = sList.map((space) => ({
+    id: space.id,
+    name: spaceDisplayName(space),
+    active: Boolean(space.active),
+    other: false,
+    space,
+    sessions: [],
+    alertCount: 0,
+    workingCount: 0,
+    doneCount: 0,
+  }));
+  const groupById = new Map(groups.map((g) => [g.id, g]));
+  const otherGroup = {
+    id: "__other__",
+    name: "其他会话",
+    active: false,
+    other: true,
+    space: null,
+    sessions: [],
+    alertCount: 0,
+    workingCount: 0,
+    doneCount: 0,
+  };
+
+  const tabInfo = new Map();
+  for (const space of sList) {
+    for (const tab of space.tabs ?? []) {
+      tabInfo.set(tab.id, { space, tab });
+    }
+  }
+
+  const termByAddr = new Map(tList.filter((t) => t?.address).map((t) => [t.address, t]));
+  const liveTerms = tList.filter((t) => t?.state === "live" && !String(t.address ?? "").includes("/"));
+  const agentByAddr = new Map(aList.filter((a) => a?.address).map((a) => [a.address, a]));
+  const paneById = new Map(pList.filter((p) => p?.pane).map((p) => [p.pane, p]));
+  const paneByTerm = new Map();
+  const termLocation = new Map();
+
+  for (const pane of pList) {
+    if (!pane?.terminal) continue;
+    if (!paneByTerm.has(pane.terminal)) paneByTerm.set(pane.terminal, pane);
+    const info = tabInfo.get(pane.tab);
+    if (info && !termLocation.has(pane.terminal)) {
+      termLocation.set(pane.terminal, { space: info.space, tab: info.tab, pane });
+    }
+  }
+  for (const agent of aList) {
+    if (!agent?.address || termLocation.has(agent.address)) continue;
+    const grp = groupById.get(agent.space);
+    if (grp) {
+      const tab = (grp.space.tabs ?? []).find((t) => t.id === agent.tab) ?? null;
+      const pane = agent.pane ? paneById.get(agent.pane) ?? null : null;
+      termLocation.set(agent.address, { space: grp.space, tab, pane });
+    }
+  }
+
+  const claimedTerms = new Set();
+  const coveredTabs = new Set();
+  const pushSession = (targetSpaceId, session) => {
+    const grp = (targetSpaceId && groupById.get(targetSpaceId)) || otherGroup;
+    grp.sessions.push(session);
+    if (session.jumpTarget?.tabId) coveredTabs.add(session.jumpTarget.tabId);
+  };
+
+  // 1. 扫描会话（五路 Agent：Claude / Codex / Gemini / Kimi 等）
+  for (const raw of scList) {
+    let term = liveTerms.find((t) => Number(t.foreground?.pid) === Number(raw.pid)) ?? null;
+    let pane = null;
+    if (!term && raw.where?.paneId && paneById.has(raw.where.paneId)) {
+      pane = paneById.get(raw.where.paneId);
+      if (pane?.terminal) term = termByAddr.get(pane.terminal) ?? null;
+    }
+    if (!term && raw.where?.terminalId) {
+      const cand = termByAddr.get(raw.where.terminalId);
+      if (cand) {
+        const normCwd = normPath(raw.cwd);
+        const here = [cand.foreground?.cwd, cand.cwd].filter(Boolean).map(normPath);
+        if (!normCwd || !here.length || here.includes(normCwd)) term = cand;
+      }
+    }
+
+    const addr = term?.address ?? null;
+    if (addr) {
+      claimedTerms.add(addr);
+      if (!pane) pane = paneByTerm.get(addr) ?? null;
+    }
+    const loc = addr ? termLocation.get(addr) : null;
+    const agent = addr ? agentByAddr.get(addr) : null;
+    let space = loc?.space ?? matchSpaceByCwd(raw.cwd, sList);
+    if (!space && raw.location) {
+      const locName = String(raw.location).toLowerCase();
+      space = sList.find((s) => String(s.name ?? "").toLowerCase().includes(locName)) ?? null;
+    }
+    const tab = loc?.tab ?? (pane?.tab ? tabInfo.get(pane.tab)?.tab ?? null : null);
+
+    const deadhd = raw.deadhd ?? null;
+    const hasChecklist = Boolean(deadhd && !deadhd.off && deadhd.counts && (deadhd.total ?? 0) > 0);
+    const counts = hasChecklist ? deadhd.counts : null;
+    const bgTotal = raw.background?.total ?? 0;
+
+    let state;
+    if (raw.status === "waiting" || raw.status === "blocked" || raw.status === "needs") {
+      state = "needs";
+    } else if (raw.status === "approve" || raw.status === "approval") {
+      state = "approve";
+    } else if (raw.status === "busy" || raw.status === "working") {
+      state = bgTotal <= 0 && raw.lastMeaningfulAt && now - raw.lastMeaningfulAt > STALL_MS ? "needs" : "working";
+    } else if (raw.status === "shell") {
+      state = (counts?.blocked ?? 0) > 0 ? "needs" : "shell";
+    } else if (raw.status === "idle" || raw.status === "done") {
+      state = agent?.status === "idle" ? "idle" : "done";
+    } else {
+      state = "working";
+    }
+
+    if (raw.agent && raw.agent !== "claude" && agent) {
+      if (agent.status === "blocked" || agent.status === "needs") state = "needs";
+      else if (agent.status === "approve" || agent.status === "approval") state = "approve";
+    }
+
+    const key = addr || raw.sessionId || tab?.id || `${raw.agent ?? "s"}-${raw.pid ?? Math.random()}`;
+    const face = faceIndex(key);
+    const placeTopic = addr ? placeMap[addr]?.topic : null;
+    const title = cleanSnippet(
+      placeTopic
+        || raw.customTitle
+        || (hasChecklist ? deadhd.title : "")
+        || raw.identity?.firstPrompt
+        || cleanLiveTitle(agent?.title, agent?.program?.name)
+        || pane?.name
+        || (tab?.named ? tab.name : "")
+        || raw.agentName
+        || raw.name
+        || term?.program?.name
+        || "会话",
+      40,
+    ) || "会话";
+    const since = raw.statusUpdatedAt ?? raw.lastMeaningfulAt ?? raw.startedAt ?? agent?.since ?? null;
+    const updatedAt = Math.max(raw.statusUpdatedAt ?? 0, raw.lastMeaningfulAt ?? 0, agent?.since ?? 0) || 0;
+    const isActive = Boolean(
+      focusedTerm ? addr && addr === focusedTerm : (space?.active && tab?.active && pane?.focused),
+    );
+
+    pushSession(space?.id ?? null, {
+      key,
+      face,
+      avatar: `mods/studio-bar/faces/${face}.svg`,
+      state,
+      stateWord: SESSION_STATE_WORD[state] ?? "会话",
+      title,
+      badge: detectBadge(raw, agent, term, pane),
+      elapsed: since ? formatElapsed(now - since) : "",
+      updatedAt,
+      active: isActive,
+      jumpTarget: {
+        spaceId: space?.id ?? null,
+        tabId: tab?.id ?? pane?.tab ?? null,
+        paneId: pane?.pane ?? agent?.pane ?? null,
+        terminalAddress: addr,
+      },
+    });
+  }
+
+  // 2. Herdr 上报但未被扫描会话认领的 Agent
+  for (const agent of aList) {
+    if (!agent?.address || claimedTerms.has(agent.address)) continue;
+    claimedTerms.add(agent.address);
+    const term = termByAddr.get(agent.address) ?? null;
+    const pane = paneByTerm.get(agent.address) ?? (agent.pane ? paneById.get(agent.pane) ?? null : null);
+    const loc = termLocation.get(agent.address);
+    const space = loc?.space ?? groupById.get(agent.space)?.space ?? null;
+    const tab = loc?.tab ?? (pane?.tab ? tabInfo.get(pane.tab)?.tab ?? null : null);
+
+    let state = "idle";
+    if (agent.status === "blocked" || agent.status === "needs") state = "needs";
+    else if (agent.status === "approve" || agent.status === "approval") state = "approve";
+    else if (agent.status === "working" || agent.status === "busy") state = "working";
+    else if (agent.status === "done") state = "done";
+
+    const key = agent.address;
+    const face = faceIndex(key);
+    const title = cleanSnippet(
+      placeMap[key]?.topic
+        || cleanLiveTitle(agent.title, agent.program?.name)
+        || pane?.name
+        || agent.pane_name
+        || (tab?.named ? tab.name : "")
+        || (agent.tab_name && !/^\d+$/.test(agent.tab_name) ? agent.tab_name : "")
+        || agent.program?.name
+        || "智能体",
+      40,
+    ) || "智能体";
+    const since = agent.since ?? null;
+    const isActive = Boolean(
+      focusedTerm ? key === focusedTerm : (agent.focused || (space?.active && tab?.active && pane?.focused)),
+    );
+
+    pushSession(space?.id ?? null, {
+      key,
+      face,
+      avatar: `mods/studio-bar/faces/${face}.svg`,
+      state,
+      stateWord: SESSION_STATE_WORD[state] ?? "智能体",
+      title,
+      badge: detectBadge(null, agent, term, pane),
+      elapsed: since ? formatElapsed(now - since) : "",
+      updatedAt: since ?? 0,
+      active: isActive,
+      jumpTarget: {
+        spaceId: space?.id ?? null,
+        tabId: tab?.id ?? agent.tab ?? null,
+        paneId: pane?.pane ?? agent.pane ?? null,
+        terminalAddress: key,
+      },
+    });
+  }
+
+  // 3. 普通终端与无会话占位 Tab（确保每个 Space 下一个都不漏）
+  for (const space of sList) {
+    for (const tab of space.tabs ?? []) {
+      const tabPanes = pList.filter((p) => p.tab === tab.id);
+      let addedForTab = coveredTabs.has(tab.id);
+      for (const pane of tabPanes) {
+        if (!pane?.terminal || claimedTerms.has(pane.terminal)) continue;
+        claimedTerms.add(pane.terminal);
+        addedForTab = true;
+        const term = termByAddr.get(pane.terminal) ?? null;
+        const key = pane.terminal;
+        const face = faceIndex(key);
+        const liveTitle = cleanLiveTitle(pane.title || term?.title, pane.program?.name || term?.program?.name);
+        const title = cleanSnippet(
+          placeMap[key]?.topic
+            || pane.name
+            || liveTitle
+            || (tab.named && !/^tb\d+$/.test(tab.name) ? tab.name : "")
+            || pane.program?.name
+            || term?.program?.name
+            || "终端",
+          40,
+        ) || "终端";
+        const isActive = Boolean(
+          focusedTerm ? key === focusedTerm : (space.active && tab.active && pane.focused),
+        );
+        pushSession(space.id, {
+          key,
+          face,
+          avatar: `mods/studio-bar/faces/${face}.svg`,
+          state: "shell",
+          stateWord: "终端",
+          title,
+          badge: detectBadge(null, null, term, pane),
+          elapsed: "",
+          updatedAt: 0,
+          active: isActive,
+          jumpTarget: {
+            spaceId: space.id,
+            tabId: tab.id,
+            paneId: pane.pane,
+            terminalAddress: key,
+          },
+        });
+      }
+      if (!addedForTab) {
+        const key = tab.id;
+        const face = faceIndex(key);
+        pushSession(space.id, {
+          key,
+          face,
+          avatar: `mods/studio-bar/faces/${face}.svg`,
+          state: "shell",
+          stateWord: "终端",
+          title: cleanSnippet(tabDisplayName(tab, pList, space) || "终端", 40) || "终端",
+          badge: "终端",
+          elapsed: "",
+          updatedAt: 0,
+          active: Boolean(space.active && tab.active && !focusedTerm),
+          jumpTarget: {
+            spaceId: space.id,
+            tabId: tab.id,
+            paneId: null,
+            terminalAddress: null,
+          },
+        });
+      }
+    }
+  }
+
+  const finalGroups = otherGroup.sessions.length > 0 ? [...groups, otherGroup] : groups;
+  for (const grp of finalGroups) {
+    grp.sessions.sort((a, b) => {
+      const ra = SESSION_STATE_RANK[a.state] ?? 9;
+      const rb = SESSION_STATE_RANK[b.state] ?? 9;
+      if (ra !== rb) return ra - rb;
+      if (a.active !== b.active) return a.active ? -1 : 1;
+      if (b.updatedAt !== a.updatedAt) return b.updatedAt - a.updatedAt;
+      return String(a.title).localeCompare(String(b.title));
+    });
+    grp.alertCount = grp.sessions.filter((s) => s.state === "needs" || s.state === "approve").length;
+    grp.workingCount = grp.sessions.filter((s) => s.state === "working").length;
+    grp.doneCount = grp.sessions.filter((s) => s.state === "done").length;
+  }
+
+  return finalGroups;
+}
+
+function jumpToSession(target, closeAfter) {
+  if (!target) return;
+  if (target.paneId) {
+    run("pane.focus", { pane: target.paneId });
+  } else {
+    if (target.spaceId) run("space.select", { id: target.spaceId });
+    if (target.tabId) run("tab.select", { id: target.tabId });
+    if (target.terminalAddress) run("pane.focus", { terminal: target.terminalAddress });
+  }
+  if (closeAfter) closeAfter();
 }
 
 function saveSpacesRail(open) {
@@ -667,13 +1097,15 @@ export default class StudioBar extends View {
   }
 
   initSpacesPopup(cx) {
+    this.collapsedSpaces = new Set();
     this.spacesPopupHandle = cx.focus_handle();
     if (this.isCheck) return;
     this.spacesPopupHandle.focus();
   }
 
   initSpacesRail() {
-    // 轻量只读视图：绝不启动 scan.sh、账号轮询或 nextCommand()
+    // 轻量只读视图：默认展开全部 Space 分组，绝不启动 scan.sh、账号轮询或 nextCommand()
+    this.collapsedSpaces = new Set();
   }
 
   initBar(cx) {
@@ -1810,13 +2242,228 @@ export default class StudioBar extends View {
       .child(this.renderRightControls(t));
   }
 
-  // ---- 全量空间下拉弹窗（role: "spaces-popup"，280×420） ----
+  // ---- 共用 Space → 会话两级分组树渲染 ----
+
+  renderSpaceSessionGroups(t, groups, mode, closeSelf = null) {
+    const prefix = mode === "popup" ? "sb-sp-pop" : "sb-rail";
+    const collapsed = this.collapsedSpaces ?? (this.collapsedSpaces = new Set());
+    const stateDotColor = (state) => {
+      if (state === "needs") return t.blocked;
+      if (state === "approve") return t.warn;
+      if (state === "working") return t.working;
+      if (state === "done") return t.done;
+      if (state === "idle") return t.idle;
+      return t.dim;
+    };
+
+    return groups.map((group) => {
+      const isCollapsed = collapsed.has(group.id);
+      const hasAlert = group.alertCount > 0;
+      const groupDot = hasAlert
+        ? (t.dark ? t.warn : t.blocked)
+        : group.workingCount > 0
+          ? t.working
+          : group.doneCount > 0
+            ? t.done
+            : t.idle;
+
+      const header = h_flex()
+        .id(`${prefix}-grp-${group.id}`)
+        .relative()
+        .w_full()
+        .h(26)
+        .pl(6)
+        .pr(7)
+        .gap(4)
+        .flex_none()
+        .items_center()
+        .rounded(7)
+        .cursor_pointer()
+        .role("row")
+        .aria_selected(group.active)
+        .bg(group.active ? t.selected : CLEAR)
+        .when(!group.active, (el) => el.hover((h) => h.bg(t.hoverSoft)))
+        .when(!group.other, (el) => el.on_click(() => {
+          run("space.select", { id: group.id });
+          if (closeSelf) closeSelf();
+        }))
+        .when(!group.other, (el) => el.on_mouse_down("right", (_e, cx) => {
+          cx.stop_propagation();
+          if (!this.isCheck) {
+            openOverlay({
+              mod: "menu",
+              kind: "popup",
+              width: 200,
+              height: 260,
+              props: { tab: "space", target: { id: group.id } },
+            });
+          }
+        }))
+        .when(group.active, (el) => el.child(
+          div().absolute().left(0).top(5).bottom(5).w(2.5).rounded(2).bg(t.accent),
+        ))
+        .child(
+          h_flex()
+            .id(`${prefix}-fold-${group.id}`)
+            .size(16)
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .rounded(4)
+            .hover((h) => h.bg(t.hover))
+            .on_click((_e, cx) => {
+              cx.stop_propagation();
+              if (collapsed.has(group.id)) collapsed.delete(group.id);
+              else collapsed.add(group.id);
+              cx.notify();
+            })
+            .child(div().text_size(9).text_color(t.muted).child(isCollapsed ? "▸" : "▾")),
+        )
+        .child(
+          div()
+            .flex_1()
+            .min_w(0)
+            .truncate()
+            .text_size(11)
+            .font_weight(group.active ? 700 : 600)
+            .text_color(group.active ? t.accent : t.text)
+            .child(group.name),
+        )
+        .when(hasAlert, (el) => el.child(
+          div().size(6).flex_none().rounded_full().bg(groupDot),
+        ))
+        .child(
+          div()
+            .flex_none()
+            .px(4)
+            .rounded(4)
+            .bg(group.active ? t.surface : t.raised)
+            .text_size(9)
+            .font_family(MONO)
+            .font_weight(600)
+            .text_color(hasAlert ? groupDot : t.muted)
+            .child(String(group.sessions.length)),
+        );
+
+      const sessionRows = group.sessions.map((s) => {
+        const dotColor = stateDotColor(s.state);
+        const isAlert = s.state === "needs" || s.state === "approve";
+        const showBadge = Boolean(s.badge && s.badge !== "终端");
+        const tip = [group.name, s.title, s.badge, s.stateWord, s.elapsed].filter(Boolean).join(" · ");
+
+        return h_flex()
+          .id(`${prefix}-s-${group.id}-${s.key}`)
+          .w_full()
+          .h(29)
+          .pl(18)
+          .pr(7)
+          .gap(7)
+          .flex_none()
+          .items_center()
+          .rounded(7)
+          .cursor_pointer()
+          .role("row")
+          .aria_selected(s.active)
+          .tooltip(tip)
+          .bg(s.active ? t.selected : CLEAR)
+          .when(!s.active, (el) => el.hover((h) => h.bg(t.hoverSoft)))
+          .on_click(() => jumpToSession(s.jumpTarget, closeSelf))
+          .child(
+            div()
+              .relative()
+              .size(18)
+              .flex_none()
+              .child(
+                div()
+                  .size(18)
+                  .rounded(5)
+                  .overflow_hidden()
+                  .bg(t.raised)
+                  .child(image(s.avatar).size_full()),
+              )
+              .child(
+                div()
+                  .absolute()
+                  .right(-1.5)
+                  .bottom(-1.5)
+                  .size(6.5)
+                  .rounded_full()
+                  .border(1.5)
+                  .border_color(s.active ? t.selected : (mode === "popup" ? t.raised : t.surface))
+                  .bg(dotColor),
+              ),
+          )
+          .child(
+            div()
+              .flex_1()
+              .min_w(0)
+              .truncate()
+              .text_size(11.5)
+              .font_weight(s.active || isAlert ? 600 : 400)
+              .text_color(isAlert ? dotColor : s.active ? t.text : t.text)
+              .child(s.title),
+          )
+          .when(showBadge, (el) => el.child(
+            div()
+              .flex_none()
+              .px(4)
+              .py(0.5)
+              .rounded(4)
+              .bg(t.raised)
+              .border(1)
+              .border_color(t.border)
+              .text_size(9)
+              .font_weight(500)
+              .text_color(t.muted)
+              .child(s.badge),
+          ))
+          .when(Boolean(s.elapsed), (el) => el.child(
+            div()
+              .flex_none()
+              .text_size(9)
+              .font_family(MONO)
+              .text_color(t.dim)
+              .child(s.elapsed),
+          ));
+      });
+
+      return v_flex()
+        .w_full()
+        .flex_none()
+        .gap(1)
+        .child(header)
+        .when(!isCollapsed && sessionRows.length > 0, (el) => el.child(
+          v_flex().w_full().gap(1).children(sessionRows),
+        ))
+        .when(!isCollapsed && sessionRows.length === 0, (el) => el.child(
+          div()
+            .h(24)
+            .pl(24)
+            .flex()
+            .items_center()
+            .text_size(10)
+            .text_color(t.dim)
+            .child("暂无会话"),
+        ));
+    });
+  }
+
+  // ---- 全量空间与会话下拉弹窗（role: "spaces-popup"，280×440） ----
 
   renderSpacesPopup() {
     const t = tokens();
     const spaceList = spaces();
-    const paneList = panes();
-    const summary = summarizeStatus(readSharedScanSessions(), agents(), terminals());
+    const rawPlaces = shared(PLACES_KEY);
+    const groups = buildSpaceSessionTree(
+      spaceList,
+      agents(),
+      terminals(),
+      panes(),
+      readSharedScanSessions(),
+      rawPlaces && typeof rawPlaces === "object" ? rawPlaces : {},
+      { focusedTerminal: focused()?.terminal ?? null },
+    );
+    const totalSessions = groups.reduce((sum, g) => sum + g.sessions.length, 0);
     const overlayId = props()?.overlay;
 
     const closeSelf = () => {
@@ -1825,85 +2472,6 @@ export default class StudioBar extends View {
           closeOverlay(overlayId);
         } catch {}
       }
-    };
-
-    const rowOf = (space) => {
-      const active = Boolean(space.active);
-      const meta = spaceMetaOf(space, paneList, summary.termState);
-      const label = spaceDisplayName(space);
-      const dotColor = meta.alert
-        ? (t.dark ? t.warn : t.blocked)
-        : meta.working
-          ? t.working
-          : meta.done
-            ? t.done
-            : t.idle;
-      const stateWord = meta.alert ? "等你回" : meta.working ? "开发中" : meta.done ? "已完成" : "";
-
-      return h_flex()
-        .id(`sb-sp-pop-${space.id}`)
-        .relative()
-        .w_full()
-        .h(34)
-        .px(10)
-        .gap(8)
-        .flex_none()
-        .items_center()
-        .rounded(8)
-        .cursor_pointer()
-        .role("button")
-        .aria_selected(active)
-        .bg(active ? t.selected : t.surface)
-        .border(1)
-        .border_color(active ? t.accent : t.border)
-        .when(!active, (el) => el.hover((h) => h.bg(t.hoverSoft)))
-        .on_click(() => {
-          run("space.select", { id: space.id });
-          closeSelf();
-        })
-        .on_mouse_down("right", (_e, cx) => {
-          cx.stop_propagation();
-          if (!this.isCheck) {
-            openOverlay({
-              mod: "menu",
-              kind: "popup",
-              width: 200,
-              height: 260,
-              props: { tab: "space", target: { id: space.id } },
-            });
-          }
-        })
-        .child(div().size(6).flex_none().rounded_full().bg(dotColor))
-        .child(
-          div()
-            .flex_1()
-            .min_w(0)
-            .truncate()
-            .text_size(12)
-            .font_weight(active ? 600 : 500)
-            .text_color(active ? t.accent : t.text)
-            .child(label),
-        )
-        .when(Boolean(stateWord), (el) => el.child(
-          div()
-            .flex_none()
-            .px(5)
-            .py(1)
-            .rounded(4)
-            .bg(t.raised)
-            .text_size(10)
-            .font_weight(600)
-            .text_color(dotColor)
-            .child(stateWord),
-        ))
-        .when(meta.tabCount > 1, (el) => el.child(
-          div()
-            .flex_none()
-            .text_size(10)
-            .font_family(MONO)
-            .text_color(t.dim)
-            .child(`${meta.tabCount} 标签`),
-        ));
     };
 
     return v_flex()
@@ -1929,7 +2497,24 @@ export default class StudioBar extends View {
           .bg(t.surface)
           .border_b(1)
           .border_color(t.border)
-          .child(div().text_size(13).font_weight(700).text_color(t.text).child(`全部空间（${spaceList.length}）`))
+          .child(
+            h_flex()
+              .items_center()
+              .gap(6)
+              .child(div().text_size(13).font_weight(700).text_color(t.text).child("空间与会话"))
+              .child(
+                div()
+                  .px(5)
+                  .py(1)
+                  .rounded(4)
+                  .bg(t.raised)
+                  .text_size(10)
+                  .font_family(MONO)
+                  .font_weight(600)
+                  .text_color(t.muted)
+                  .child(`${spaceList.length} / ${totalSessions}`),
+              ),
+          )
           .child(
             h_flex()
               .id("sb-sp-pop-add")
@@ -1962,11 +2547,11 @@ export default class StudioBar extends View {
         v_flex()
           .flex_1()
           .min_h(0)
-          .p(8)
-          .gap(4)
+          .p(6)
+          .gap(6)
           .overflow_y_scrollbar()
-          .when(spaceList.length > 0, (el) => el.children(spaceList.map(rowOf)))
-          .when(spaceList.length === 0, (el) => el.child(
+          .when(groups.length > 0, (el) => el.children(this.renderSpaceSessionGroups(t, groups, "popup", closeSelf)))
+          .when(groups.length === 0, (el) => el.child(
             div()
               .py(24)
               .flex()
@@ -1987,12 +2572,12 @@ export default class StudioBar extends View {
           .bg(t.surface)
           .border_t(1)
           .border_color(t.border)
-          .child(div().text_size(10).text_color(t.dim).child("点击切换 · 右键空间菜单"))
+          .child(div().text_size(10).text_color(t.dim).child("点击直达会话 · 右键空间菜单"))
           .child(div().text_size(10).text_color(t.dim).child("按 Esc 关闭")),
       );
   }
 
-  // ---- 极简现代竖排空间侧栏（role: "spaces-rail"） ----
+  // ---- 极简现代竖排空间与会话侧栏（role: "spaces-rail"） ----
 
   renderSpacesRail() {
     const t = tokens();
@@ -2000,147 +2585,17 @@ export default class StudioBar extends View {
       return div().size_full().bg(t.chrome);
     }
     const spaceList = spaces();
-    const paneList = panes();
-    const summary = summarizeStatus(readSharedScanSessions(), agents(), terminals());
-
-    const spaceRow = (space) => {
-      const active = Boolean(space.active);
-      const meta = spaceMetaOf(space, paneList, summary.termState);
-      const label = spaceDisplayName(space);
-      const dotColor = meta.alert
-        ? (t.dark ? t.warn : t.blocked)
-        : meta.working
-          ? t.working
-          : meta.done
-            ? t.done
-            : t.idle;
-      const tabs = Array.isArray(space.tabs) ? space.tabs : [];
-
-      return v_flex()
-        .w_full()
-        .flex_none()
-        .gap(2)
-        .child(
-          h_flex()
-            .id(`sb-rail-sp-${space.id}`)
-            .relative()
-            .w_full()
-            .h(30)
-            .pl(10)
-            .pr(8)
-            .gap(7)
-            .flex_none()
-            .items_center()
-            .rounded(8)
-            .cursor_pointer()
-            .role("row")
-            .aria_selected(active)
-            .tooltip(meta.alert ? `${label} · 有会话等待你回复` : label)
-            .bg(active ? t.selected : CLEAR)
-            .when(active, (el) => el.border(1).border_color(t.accent))
-            .when(!active, (el) => el.border(1).border_color(CLEAR).hover((h) => h.bg(t.hoverSoft)))
-            .on_click(() => run("space.select", { id: space.id }))
-            .on_mouse_down("right", (_e, cx) => {
-              cx.stop_propagation();
-              if (!this.isCheck) {
-                openOverlay({
-                  mod: "menu",
-                  kind: "popup",
-                  width: 200,
-                  height: 260,
-                  props: { tab: "space", target: { id: space.id } },
-                });
-              }
-            })
-            .child(div().size(6).flex_none().rounded_full().bg(dotColor))
-            .child(
-              div()
-                .flex_1()
-                .min_w(0)
-                .truncate()
-                .text_size(12)
-                .font_weight(active ? 600 : 500)
-                .text_color(active ? t.accent : t.text)
-                .child(label),
-            )
-            .when(meta.alert, (el) => el.child(
-              div()
-                .flex_none()
-                .px(4)
-                .py(1)
-                .rounded(4)
-                .bg(t.dark ? "#3B1D27" : "#FEF2F2")
-                .text_size(9)
-                .font_weight(600)
-                .text_color(dotColor)
-                .child("等你回"),
-            ))
-            .when(!meta.alert && meta.tabCount > 1, (el) => el.child(
-              div()
-                .flex_none()
-                .text_size(10)
-                .font_family(MONO)
-                .text_color(t.dim)
-                .child(String(meta.tabCount)),
-            )),
-        )
-        .when(active && tabs.length > 1, (el) => el.child(
-          v_flex()
-            .w_full()
-            .pl(18)
-            .pr(4)
-            .gap(1)
-            .children(tabs.map((tab) => {
-              const tabActive = Boolean(tab.active);
-              const tabName = tabDisplayName(tab, paneList, space);
-              const tabDot = tab.status === "blocked"
-                ? (t.dark ? t.warn : t.blocked)
-                : tab.status === "working"
-                  ? t.working
-                  : tab.status === "done"
-                    ? t.done
-                    : t.dim;
-              return h_flex()
-                .id(`sb-rail-tab-${tab.id}`)
-                .w_full()
-                .h(24)
-                .px(7)
-                .gap(6)
-                .flex_none()
-                .items_center()
-                .rounded(6)
-                .cursor_pointer()
-                .role("tab")
-                .aria_selected(tabActive)
-                .bg(tabActive ? t.raised : CLEAR)
-                .when(!tabActive, (el2) => el2.hover((h) => h.bg(t.hoverSoft)))
-                .on_click(() => run("tab.select", { id: tab.id }))
-                .on_mouse_down("right", (_e, cx) => {
-                  cx.stop_propagation();
-                  if (!this.isCheck) {
-                    openOverlay({
-                      mod: "menu",
-                      kind: "popup",
-                      width: 200,
-                      props: { tab: "tab", target: { id: tab.id, space: space.id } },
-                    });
-                  }
-                })
-                .child(div().w(1).h(12).flex_none().bg(tabActive ? t.accent : t.border))
-                .child(div().size(4).flex_none().rounded_full().bg(tabDot))
-                .child(
-                  div()
-                    .flex_1()
-                    .min_w(0)
-                    .truncate()
-                    .text_size(11)
-                    .font_weight(tabActive ? 600 : 400)
-                    .text_color(tabActive ? t.text : t.muted)
-                    .child(tabName),
-                );
-            })),
-        ));
-    };
+    const rawPlaces = shared(PLACES_KEY);
+    const groups = buildSpaceSessionTree(
+      spaceList,
+      agents(),
+      terminals(),
+      panes(),
+      readSharedScanSessions(),
+      rawPlaces && typeof rawPlaces === "object" ? rawPlaces : {},
+      { focusedTerminal: focused()?.terminal ?? null },
+    );
+    const totalSessions = groups.reduce((sum, g) => sum + g.sessions.length, 0);
 
     return v_flex()
       .id("studio-spaces-rail")
@@ -2152,7 +2607,7 @@ export default class StudioBar extends View {
       .overflow_hidden()
       .child(
         h_flex()
-          .h(32)
+          .h(34)
           .flex_none()
           .pl(10)
           .pr(6)
@@ -2164,7 +2619,7 @@ export default class StudioBar extends View {
             h_flex()
               .items_center()
               .gap(5)
-              .child(div().text_size(12).font_weight(700).text_color(t.text).child("空间"))
+              .child(div().text_size(12).font_weight(700).text_color(t.text).child("空间与会话"))
               .child(
                 div()
                   .px(5)
@@ -2175,7 +2630,7 @@ export default class StudioBar extends View {
                   .font_family(MONO)
                   .font_weight(600)
                   .text_color(t.muted)
-                  .child(String(spaceList.length)),
+                  .child(`${spaceList.length} / ${totalSessions}`),
               ),
           )
           .child(
@@ -2228,10 +2683,10 @@ export default class StudioBar extends View {
           .flex_1()
           .min_h(0)
           .p(6)
-          .gap(2)
+          .gap(6)
           .overflow_y_scrollbar()
-          .when(spaceList.length > 0, (el) => el.children(spaceList.map(spaceRow)))
-          .when(spaceList.length === 0, (el) => el.child(
+          .when(groups.length > 0, (el) => el.children(this.renderSpaceSessionGroups(t, groups, "rail")))
+          .when(groups.length === 0, (el) => el.child(
             div()
               .py(20)
               .flex()

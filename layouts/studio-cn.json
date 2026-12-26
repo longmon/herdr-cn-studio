@@ -51,12 +51,12 @@
         {
           "id": "studio-spaces",
           "type": "block",
-          "hidden": true,
+          "hidden": false,
           "size": {
-            "px": 216
+            "px": 236
           },
-          "min": 170,
-          "max": 320,
+          "min": 180,
+          "max": 360,
           "content": {
             "mod": "studio-bar",
             "props": {
