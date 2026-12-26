@@ -3,7 +3,8 @@
 
 import { View, div, svg, PathBuilder, Background } from "gpui-kit";
 import { v_flex, h_flex, h_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { officeView, pipOn, setPip, appearance, lookCommand } from "./office-view.js";
+import { officeView, pipOn, setPip, appearance, lookCommand, sceneInput } from "./office-view.js";
+import { resolveScene, stepStroll } from "./place.js";
 import S_LANDSCAPE from "./scene-data.js";
 import S_PORTRAIT from "./scene-portrait.js";
 import S_WIDE from "./scene-wide.js";
@@ -990,8 +991,55 @@ export default class StudioOffice extends View {
         }
       }
     });
+    this.stroll = null;
+    this.walks = new Map();
+    this.nextWalkEnd = null;
+    this.scheduledWalkEnd = null;
+    this.lastSessions = [];
     // 零重复轮询：仅监听 studio-bar 共享扫描快照与焦点变更。
     cx.timer.every(FOCUS_WATCH_MS, (cx) => this.watchFocus(cx));
+    // 活水日常漫步心跳（零子进程/IO）：驱动 idle/done 同事错峰散步，并准时收束到达步行动画。
+    if (!this.demo) {
+      cx.timer.every(1200, (cx) => this.strollTick(cx));
+    }
+  }
+
+  strollTick(cx, now = Date.now()) {
+    if (!this.isActiveDockMode()) return;
+    if (this.demo) return;
+    const sessions = this.lastSessions;
+    if (!Array.isArray(sessions) || !sessions.length) return;
+    const W = Math.max(1, this.stage?.w ?? 380);
+    const H = Math.max(1, this.stage?.h ?? 760);
+    const sceneData = resolveScene(this.orientMode(), W, H, SCENES);
+    const res = stepStroll(sessions, this.stroll, now, sceneData);
+    this.stroll = res.state;
+
+    const arrived = this.nextWalkEnd !== null && now >= this.nextWalkEnd;
+    if (arrived) {
+      this.nextWalkEnd = null;
+      this.scheduledWalkEnd = null;
+    }
+    if (res.moved || arrived) {
+      cx?.notify?.();
+    }
+    // 若下一次到达早于下一个 1200ms 周期，排程一次精确定时器准时切回目标姿势，杜绝原地空踏步。
+    if (
+      this.nextWalkEnd !== null
+      && this.nextWalkEnd > now
+      && this.nextWalkEnd - now < 1200
+      && this.scheduledWalkEnd !== this.nextWalkEnd
+    ) {
+      const targetAt = this.nextWalkEnd;
+      this.scheduledWalkEnd = targetAt;
+      cx?.timer?.after?.(Math.max(40, targetAt - now + 24), (later) => {
+        if (this.scheduledWalkEnd === targetAt) this.scheduledWalkEnd = null;
+        if (this.nextWalkEnd === targetAt) {
+          this.nextWalkEnd = null;
+          later?.notify?.();
+        }
+      });
+    }
   }
 
   // The block's height is the strip row's, so the strip and its text scale with it.
@@ -1569,6 +1617,11 @@ export default class StudioOffice extends View {
     this.followScene();
     if (this.role === "pip") this.pipTick(cx);
     if (!this.isActiveDockMode()) return;
+    if (this.nextWalkEnd !== null && Date.now() >= this.nextWalkEnd) {
+      this.nextWalkEnd = null;
+      this.scheduledWalkEnd = null;
+      cx.notify();
+    }
     if (this.syncScanSnapshot()) cx.notify();
     const aliasesSnap = JSON.stringify(shared(ALIASES_KEY) ?? null);
     if (aliasesSnap !== this.lastAliasesSnap) {
@@ -2983,6 +3036,7 @@ export default class StudioOffice extends View {
       approve: approveCount,
       done: data.model.done.length,
     };
+    this.lastSessions = sceneInput(data.allItems).sessions;
     this.drawnFocus = this.focusKey();
     this.followFocus(data);
     // 搜索仅用于定位高亮到匹配成员，绝不隐藏其余人物。

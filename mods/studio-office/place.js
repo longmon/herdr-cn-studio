@@ -74,15 +74,189 @@ const ON_CHAIR = new Set(["sit", "back", "cup"]);
 const SPOT_KIND = { needs: "help", approve: "help", done: "stand", idle: "seat" };
 const SPOT_KEY = /^(help|stand|seat):(\d+)$/;
 const SEAT_POSE = (d) => (d.side === "far" ? "sit" : "back");
+const STROLL_STATES = new Set(["idle", "done"]);
+const STROLL_MIN_DIST = 45;
+const STROLL_DEDUP_DIST = 28;
+const STROLL_FIRST_DELAY_MS = 1100;
+const STROLL_MIN_INTERVAL_MS = 4500;
+const STROLL_MAX_INTERVAL_MS = 9000;
+const STROLL_MAX_PER_TICK = 2;
+
+const CORRIDOR_POINTS = {
+  room: [
+    [1.8, 2.25], [3.6, 2.1], [5.6, 2.2], [7.6, 2.15],
+    [9.3, 2.25], [11.4, 4.3], [14.6, 4.6],
+  ],
+  "room-portrait": [
+    [2.4, 7.6], [4.5, 7.8], [6.7, 7.6], [3.4, 8.5],
+    [5.8, 8.5], [2.6, 12.6], [4.8, 12.6], [7.0, 12.6],
+  ],
+  "room-wide": [
+    [9.4, 2.25], [12.0, 2.35], [14.8, 2.25], [17.6, 2.35],
+    [20.4, 2.25], [23.2, 2.35], [26.0, 2.25], [28.0, 2.45],
+  ],
+};
+
+function hashSeed(text) {
+  let h = 2166136261;
+  for (const ch of String(text ?? "")) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) / 4294967296;
+}
+
+function insideIsland(c, i, scene) {
+  const iw = Number(scene?.IW) || 2.8;
+  const id = Number(scene?.ID) || 1.2;
+  for (const is of scene?.islands ?? []) {
+    if (c >= is.c - 0.35 && c <= is.c + iw + 0.35 && i >= is.i - 0.55 && i <= is.i + id + 0.65) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 基于场景安全走廊、答疑台前空地与茶水间区域生成不重叠的日常漫步点位列表。
+ * 返回 [{ c, i, z, pose, key?, x, y }]（x, y 为世界坐标）。
+ */
+export function strollSpots(scene = S) {
+  const keep = keepView(scene);
+  const sprite = scene?.roomSprite ?? "room";
+  const raw = [];
+  for (const sp of scene?.lounge?.stand ?? []) {
+    raw.push({ c: sp.c, i: sp.i, z: 0, pose: "stand" });
+  }
+  for (const [c, i] of CORRIDOR_POINTS[sprite] ?? []) {
+    raw.push({ c, i, z: 0, pose: "stand" });
+  }
+  for (const sp of scene?.help?.spots ?? []) {
+    raw.push({ c: sp.c, i: sp.i, z: 0, pose: "stand" });
+  }
+  for (const sp of scene?.lounge?.seats ?? []) {
+    raw.push({ c: sp.c, i: sp.i, z: sp.z ?? 0, pose: "cup", key: sp.key });
+  }
+
+  const out = [];
+  for (const pt of raw) {
+    if (!Number.isFinite(pt.c) || !Number.isFinite(pt.i)) continue;
+    if (insideIsland(pt.c, pt.i, scene)) continue;
+    const [x, y] = world(pt.c, pt.i, pt.z ?? 0, scene);
+    // 保证脚底及人物头顶气泡大致落在安全视野范围内，不越墙出框
+    if (x < keep[0] + 12 || x > keep[2] - 12 || y < keep[1] + 50 || y > keep[3] - 4) continue;
+    if (out.some((ex) => Math.hypot(ex.x - x, ex.y - y) < STROLL_DEDUP_DIST)) continue;
+    out.push({ ...pt, x, y });
+  }
+  return out;
+}
+
+/**
+ * 活水日常漫步状态机（纯函数）：
+ * - 仅驱动 idle / done 会话在安全走廊与茶水间点位之间错峰走动；
+ * - 绝不挪动 working / needs / approve 会话；
+ * - 返回 { state: { byId, nextWakeAt }, moved }。
+ */
+export function stepStroll(sessions, strollState = null, now = Date.now(), scene = S, rng = null) {
+  const spots = strollSpots(scene);
+  const prevById = strollState?.byId && typeof strollState.byId === "object" ? strollState.byId : {};
+  const list = Array.isArray(sessions) ? sessions : [];
+  const walkers = list.filter((s) => s && s.id != null && STROLL_STATES.has(s.state));
+  if (!walkers.length || spots.length < 2) {
+    return { state: { byId: {}, nextWakeAt: null }, moved: false };
+  }
+
+  const hadAny = Object.keys(prevById).length > 0;
+  const byId = {};
+  const used = new Set();
+  const walkerIds = new Set();
+
+  for (let idx = 0; idx < walkers.length; idx++) {
+    const id = String(walkers[idx].id);
+    walkerIds.add(id);
+    const old = prevById[id];
+    if (old && Number.isFinite(old.nextMoveAt)) {
+      const validIdx = Number.isInteger(old.targetIdx) && old.targetIdx >= 0 && old.targetIdx < spots.length
+        ? old.targetIdx
+        : null;
+      if (validIdx !== null && !used.has(validIdx)) {
+        byId[id] = { targetIdx: validIdx, nextMoveAt: old.nextMoveAt, stepCount: old.stepCount ?? 0 };
+        used.add(validIdx);
+      } else {
+        byId[id] = { targetIdx: null, nextMoveAt: old.nextMoveAt, stepCount: old.stepCount ?? 0 };
+      }
+    } else {
+      // 首次打开办公室约 1.1s 后即有第一位同事起身漫步，其余同事错开节奏陆续出发
+      const delay = !hadAny && idx === 0
+        ? STROLL_FIRST_DELAY_MS
+        : STROLL_FIRST_DELAY_MS + 1600 + idx * 1700;
+      byId[id] = { targetIdx: null, nextMoveAt: now + delay, stepCount: 0 };
+    }
+  }
+
+  let moved = false;
+  let launches = 0;
+  for (const id of walkerIds) {
+    const rec = byId[id];
+    if (launches >= STROLL_MAX_PER_TICK || now < rec.nextMoveAt) continue;
+
+    const curSpot = rec.targetIdx !== null ? spots[rec.targetIdx] : null;
+    let cands = [];
+    for (let i = 0; i < spots.length; i++) {
+      if (used.has(i) || i === rec.targetIdx) continue;
+      if (curSpot && Math.hypot(spots[i].x - curSpot.x, spots[i].y - curSpot.y) < STROLL_MIN_DIST) continue;
+      cands.push(i);
+    }
+    if (!cands.length) {
+      for (let i = 0; i < spots.length; i++) {
+        if (!used.has(i) && i !== rec.targetIdx) cands.push(i);
+      }
+    }
+    if (!cands.length) {
+      rec.nextMoveAt = now + STROLL_MIN_INTERVAL_MS;
+      continue;
+    }
+
+    const r1 = typeof rng === "function" ? rng() : hashSeed(`${id}:${rec.stepCount}:${now}`);
+    const r2 = typeof rng === "function" ? rng() : hashSeed(`${id}:t:${rec.stepCount}:${now}`);
+    const pick = cands[Math.floor(Math.abs(r1) % 1 * cands.length)] ?? cands[0];
+    if (curSpot !== null) used.delete(rec.targetIdx);
+    used.add(pick);
+    const interval = STROLL_MIN_INTERVAL_MS
+      + Math.round((Math.abs(r2) % 1) * (STROLL_MAX_INTERVAL_MS - STROLL_MIN_INTERVAL_MS));
+    byId[id] = { targetIdx: pick, nextMoveAt: now + interval, stepCount: (rec.stepCount ?? 0) + 1 };
+    moved = true;
+    launches++;
+  }
+
+  let nextWakeAt = null;
+  for (const rec of Object.values(byId)) {
+    if (nextWakeAt === null || rec.nextMoveAt < nextWakeAt) nextWakeAt = rec.nextMoveAt;
+  }
+  return { state: { byId, nextWakeAt }, moved };
+}
 
 /**
  * sessions: [{ id, space, state: needs|approve|working|done|idle, topic, since }]
  * prev: the previous assign() result, so a session keeps its desk and spot.
+ * opts.stroll: 可选日常漫步映射（{ byId: { [id]: { targetIdx } } } 或 { [id]: targetIdx }），仅作用于 idle/done。
  * Returns drawables sorted back to front, people by id, the two zone signs, the hidden count, the
  * world box an overview frames and the assignment it made.
  */
-export function layout(sessions, prev, scene = S) {
+export function layout(sessions, prev, scene = S, opts = {}) {
   const out = [], people = {};
+  const strollMap = opts?.stroll?.byId && typeof opts.stroll.byId === "object"
+    ? opts.stroll.byId
+    : opts?.stroll && typeof opts.stroll === "object"
+      ? opts.stroll
+      : null;
+  const strollList = strollMap ? strollSpots(scene) : null;
+  const strollSpotOf = (s) => {
+    if (!strollMap || !strollList || !STROLL_STATES.has(s.state)) return null;
+    const raw = strollMap[s.id];
+    const idx = typeof raw === "number" ? raw : raw?.targetIdx;
+    return Number.isInteger(idx) && idx >= 0 && idx < strollList.length ? strollList[idx] : null;
+  };
   const seats = assign(sessions, {
     desks: scene.desks, help: scene.help.spots.length, stand: scene.lounge.stand.length, seats: scene.lounge.seats.length,
   }, prev);
@@ -147,6 +321,11 @@ export function layout(sessions, prev, scene = S) {
       continue;
     }
     if (s.state === "done") {
+      const sp = strollSpotOf(s);
+      if (sp) {
+        person(s, sp.pose, sp.c, sp.i, sp.z ?? 0, sp.key ?? depth(sp.c, sp.i, scene));
+        continue;
+      }
       const k = spotOf(s, "stand");
       if (k >= 0 && k < scene.lounge.stand.length) {
         const sp = scene.lounge.stand[k];
@@ -155,6 +334,11 @@ export function layout(sessions, prev, scene = S) {
       continue;
     }
     if (s.state === "idle") {
+      const sp = strollSpotOf(s);
+      if (sp) {
+        person(s, sp.pose, sp.c, sp.i, sp.z ?? 0, sp.key ?? depth(sp.c, sp.i, scene));
+        continue;
+      }
       const k = spotOf(s, "seat");
       if (k >= 0 && k < scene.lounge.seats.length) {
         const sp = scene.lounge.seats[k];

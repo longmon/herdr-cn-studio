@@ -134,6 +134,8 @@ import {
   keepView,
   roomView,
   roomHorizonY,
+  strollSpots,
+  stepStroll,
 } from "../mods/studio-office/place.js";
 const {
   faceIndex,
@@ -159,6 +161,7 @@ const {
   focusAt,
   sayBoxes,
   officeView,
+  WALK,
 } = await import("../mods/studio-office/office-view.js");
 const {
   default: StudioOffice,
@@ -984,5 +987,133 @@ describe("办公室全员常显（零筛选/零截断/零搜索隐藏）", () =>
     expect(tips.some((t) => t.includes("正在等你 · 点击跳转"))).toBe(true);
     expect(tips.some((t) => t.includes("已完成 · 点击跳转"))).toBe(true);
     expect(tips.some((t) => t.includes("点击筛选"))).toBe(false);
+  });
+});
+
+describe("活水日常漫步与三维步态走路动画", () => {
+  test("strollSpots 在三套场景下均返回有效、安全且不踩桌岛的漫步点位", () => {
+    for (const scene of [S_LANDSCAPE, S_PORTRAIT, S_WIDE]) {
+      const spots = strollSpots(scene);
+      const keep = keepView(scene);
+      expect(spots.length).toBeGreaterThanOrEqual(8);
+      for (const sp of spots) {
+        expect(sp.x).toBeGreaterThanOrEqual(keep[0]);
+        expect(sp.x).toBeLessThanOrEqual(keep[2]);
+        expect(sp.y).toBeGreaterThanOrEqual(keep[1]);
+        expect(sp.y).toBeLessThanOrEqual(keep[3]);
+        expect(sp.pose === "stand" || sp.pose === "cup").toBe(true);
+        // 确认绝不踩上任何工位岛桌面
+        for (const is of scene.islands) {
+          const onDesk = sp.c >= is.c - 0.3 && sp.c <= is.c + scene.IW + 0.3
+            && sp.i >= is.i - 0.5 && sp.i <= is.i + scene.ID + 0.6;
+          expect(onDesk).toBe(false);
+        }
+      }
+      // 点位互不重叠
+      for (let a = 0; a < spots.length; a++) {
+        for (let b = a + 1; b < spots.length; b++) {
+          expect(Math.hypot(spots[a].x - spots[b].x, spots[a].y - spots[b].y)).toBeGreaterThanOrEqual(27.5);
+        }
+      }
+    }
+  });
+
+  test("stepStroll 仅驱动 idle/done 同事错峰走动，绝不挪动 working/needs/approve", () => {
+    const sessions = [
+      { id: "w1", space: "s", state: "working" },
+      { id: "n1", space: "s", state: "needs" },
+      { id: "a1", space: "s", state: "approve" },
+      { id: "i1", space: "s", state: "idle" },
+      { id: "d1", space: "s", state: "done" },
+    ];
+    const baseLayout = sceneLayout(sessions, undefined, S_LANDSCAPE);
+    const t0 = 10000;
+    const init = stepStroll(sessions, null, t0, S_LANDSCAPE, () => 0.25);
+    expect(init.moved).toBe(false);
+    expect(Object.keys(init.state.byId).sort()).toEqual(["d1", "i1"]);
+    expect(init.state.byId.w1).toBeUndefined();
+    expect(init.state.byId.n1).toBeUndefined();
+    expect(init.state.byId.a1).toBeUndefined();
+
+    // 约 1.2s 后第一位同事立刻出发漫步
+    const step1 = stepStroll(sessions, init.state, t0 + 1200, S_LANDSCAPE, () => 0.35);
+    expect(step1.moved).toBe(true);
+    const movedLayout = sceneLayout(sessions, baseLayout.seats, S_LANDSCAPE, { stroll: step1.state });
+    // working / needs / approve 坐标纹丝不动
+    for (const fixedId of ["w1", "n1", "a1"]) {
+      expect(movedLayout.people[fixedId].feet).toEqual(baseLayout.people[fixedId].feet);
+    }
+    // 至少一位 idle/done 同事发生真实位移（>= WALK.still）
+    const dists = ["i1", "d1"].map((id) => Math.hypot(
+      movedLayout.people[id].feet[0] - baseLayout.people[id].feet[0],
+      movedLayout.people[id].feet[1] - baseLayout.people[id].feet[1],
+    ));
+    expect(Math.max(...dists)).toBeGreaterThanOrEqual(WALK.still);
+
+    // 推进到所有人都完成多次切换后，目标点位互不碰撞
+    const step2 = stepStroll(sessions, step1.state, t0 + 12000, S_LANDSCAPE, () => 0.72);
+    expect(step2.moved).toBe(true);
+    const targetIndices = Object.values(step2.state.byId)
+      .map((r) => r.targetIdx)
+      .filter((x) => x !== null);
+    expect(new Set(targetIndices).size).toBe(targetIndices.length);
+  });
+
+  test("WALK 步态参数符合清晰立体摇摆要求，officeView 在 walking 与到达态下均正常渲染", () => {
+    expect(WALK.bob).toBeGreaterThanOrEqual(6);
+    expect(WALK.sway).toBeGreaterThan(0);
+    expect(WALK.step).toBeLessThanOrEqual(320);
+
+    const view = {
+      demo: true,
+      stage: { w: 920, h: 480 },
+      sel: null,
+      camFocus: false,
+      dockMode: () => "right",
+      orientMode: () => "landscape",
+      bandParts: () => ({ pageCount: 0, query: "", searching: false }),
+      timeText: () => "1分",
+      emptyMessage: () => "办公室暂时风平浪静",
+    };
+    const items = [
+      { sessionId: "m1", group: "done", raw: { cwd: "/demo/a" }, title: "散步同事", lastSentence: "我去倒杯水", viewed: true },
+      { sessionId: "w1", group: "working", raw: { cwd: "/demo/b" }, title: "专注编码", lastSentence: "开发中", viewed: false },
+    ];
+
+    const findId = (el, id) => {
+      const rec = el?.__rec;
+      if (!rec) return null;
+      if (rec.id === id) return rec;
+      for (const child of rec.children) {
+        const hit = findId(child, id);
+        if (hit) return hit;
+      }
+      return null;
+    };
+
+    // 第 1 帧：初始位置
+    const t0 = 50000;
+    const tree0 = officeView(view, items, t0, { dock: true, scenes: SCENES, orientMode: "landscape" });
+    expect(tree0).toBeDefined();
+    expect(view.nextWalkEnd).toBeNull();
+
+    // 第 2 帧：切换漫步点位触发真实步行，应出现左右摇摆容器 sway 且记录 nextWalkEnd
+    const spots = strollSpots(S_LANDSCAPE);
+    const curFeet = view.walks.get("m1").to;
+    const farIdx = spots.findIndex((sp) => Math.hypot(sp.x - curFeet[0], sp.y - curFeet[1]) >= 80);
+    expect(farIdx).toBeGreaterThanOrEqual(0);
+    view.stroll = { byId: { m1: { targetIdx: farIdx, nextMoveAt: t0 + 99999 } }, nextWakeAt: t0 + 99999 };
+
+    const treeWalk = officeView(view, items, t0 + 100, { dock: true, scenes: SCENES, orientMode: "landscape" });
+    expect(treeWalk).toBeDefined();
+    expect(view.nextWalkEnd).toBeGreaterThan(t0 + 100);
+    expect(findId(treeWalk, "op-m1-sway0") || findId(treeWalk, "op-m1-sway1")).not.toBeNull();
+
+    // 第 3 帧：到达终点后卸载 sway loop 并清空 nextWalkEnd
+    const endAt = view.nextWalkEnd;
+    const treeDone = officeView(view, items, endAt + 10, { dock: true, scenes: SCENES, orientMode: "landscape" });
+    expect(treeDone).toBeDefined();
+    expect(view.nextWalkEnd).toBeNull();
+    expect(findId(treeDone, "op-m1-sway0") || findId(treeDone, "op-m1-sway1")).toBeNull();
   });
 });

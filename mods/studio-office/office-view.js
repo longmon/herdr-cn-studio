@@ -11,12 +11,10 @@ const FONT = "Geist";
 const MOVE = { duration: 450, easing: "ease-in-out" };
 // While a pinch, a ⌘ + scroll or a drag is moving the view, the scene keeps up with the pointer.
 const LIVE = 40;
-// Walking, with nothing but .transition and .loop (Herdr runs both natively; no timer moves anyone).
-// A person sent to a spot at least `still` world px away walks there in a straight line at `speed`
-// world px per ms (min..max ms), standing with a bob of `bob` px every `step` ms. Their new pose,
-// shadow, halo and bubble fade in over `fade` ms once they arrive: each person has two look slots,
-// and a walk swaps them, the old slot showing the walker and fading out with a delay of the walk.
-export const WALK = { speed: 0.22, min: 900, max: 4000, still: 40, fade: 160, step: 420, bob: 3 };
+// 三维立体感步态参数：仅使用已实测可用的 .transition 与 .loop("top"|"left"|"opacity")。
+// 走路期间（now < rec.at + rec.ms）直接满不透明显示 stand 站姿 + 上下弹跳 + 左右摇摆 + 阴影呼吸；
+// 到达终点时由 StudioOffice 定时器刷新收束 loop 并平滑淡入最终姿势。
+export const WALK = { speed: 0.13, min: 1100, max: 3600, still: 16, fade: 150, step: 280, bob: 7.5, sway: 2.8 };
 
 export function walkMs(from, to) {
   const d = Math.hypot(to[0] - from[0], to[1] - from[1]);
@@ -507,7 +505,15 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
   const input = sceneInput(items);
   // The seat memory lives in shared(), which a preview window's demo copy may share with the
   // window in use: a demo copy keeps out of it, so the two never overwrite each other's seats.
-  const L = layout(input.sessions, view.demo ? undefined : seatMemory(), sceneData);
+  // 切换场景方向时清空走路缓存，避免跨坐标系引发全员瞬移飞动。
+  const sceneKey = sceneData?.roomSprite ?? "room";
+  if (view.walkScene && view.walkScene !== sceneKey) {
+    view.walks = new Map();
+    view.nextWalkEnd = null;
+  }
+  view.walkScene = sceneKey;
+
+  const L = layout(input.sessions, view.demo ? undefined : seatMemory(), sceneData, { stroll: view.stroll ?? null });
   if (!view.demo) rememberSeats(L.seats);
   const byId = new Map(input.sessions.map((s) => [s.id, s]));
   const selected = view.sel && byId.has(view.sel) ? byId.get(view.sel) : null;
@@ -531,6 +537,9 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
     if (d.name === "halo" || d.name === "shadow") worn.get(d.id)[d.name] = d;
   }
   view.walks ??= new Map();
+  let nextWalkEnd = null;
+  const bobPx = Math.max(4.5, Math.min(9.5, WALK.bob * k));
+  const swayPx = Math.max(1.5, Math.min(3.8, WALK.sway * k));
   const scene = [], says = [];
   L.drawables.forEach((d, n) => {
     if (isWorn(d)) return;
@@ -542,35 +551,58 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
     const s = byId.get(d.id);
     const rec = stepWalk(view.walks.get(d.id), d.feet, now);
     view.walks.set(d.id, rec);
-    const walking = now < rec.at + rec.ms + WALK.fade;
-    const go = walking ? { duration: rec.ms, easing: "ease-in-out" } : glide;
-    // The new look waits for the arrival; once the walk is over a change (a new bubble at the same
-    // spot, a pose at an overflowing desk) shows at once instead of after the last walk's length.
-    const fade = { duration: WALK.fade, delay: walking ? rec.ms : 0 };
+    const endAt = rec.at + rec.ms;
+    const moving = now < endAt;
+    if (moving && (nextWalkEnd === null || endAt < nextWalkEnd)) nextWalkEnd = endAt;
+    const go = moving ? { duration: Math.max(120, endAt - now), easing: "ease-in-out" } : glide;
+    // 移动中直接显示走路槽（stand + 上下弹跳 + 左右摆步 + 阴影呼吸），隐藏目标槽；
+    // 到达终点后由到达定时器触发刷新：走路槽淡出并立即卸载 loop，目标槽平滑淡入定格。
+    const fade = moving
+      ? { duration: 60, easing: "ease-out" }
+      : { duration: WALK.fade, easing: "ease-in-out" };
+    const bubbleFade = { duration: WALK.fade, easing: "ease-in-out" };
     const g = worn.get(d.id) ?? {};
     // Halo and shadow sit at the feet, placed against the person's own box.
-    const under = (f, fid) => div().id(fid).absolute().left((f.x - d.x) * k).top((f.y - d.y) * k).w(f.w * k).h(f.h * k)
+    const under = (f, fid, pulse = false) => div().id(fid).absolute().left((f.x - d.x) * k).top((f.y - d.y) * k).w(f.w * k).h(f.h * k)
+      .when(pulse, (el) => el.loop("opacity", { from: 0.78, to: 0.36, period: WALK.step, easing: "ease-in-out" }))
       .child(imageOf(src(tone, f)));
     const looks = [0, 1].map((slot) => {
       const current = slot === rec.slot;
-      // The other slot is the walker (standing, shadow under them) once this person has walked.
-      const look = current ? { pose: d.pose, halo: g.halo, shadow: g.shadow } : rec.at > -Infinity ? { pose: "stand", shadow: shadowBox(d.feet, sceneData) } : null;
+      const isWalkSlot = !current;
+      // 另一槽专用于站姿步行（到达后保留用于淡出过渡）。
+      const look = current
+        ? { pose: d.pose, halo: g.halo, shadow: g.shadow }
+        : rec.at > -Infinity
+          ? { pose: "stand", shadow: shadowBox(d.feet, sceneData) }
+          : null;
+      const slotVisible = isWalkSlot ? moving : !moving;
+      const bobbing = isWalkSlot && moving;
       let body = div().id(`op-${d.id}-p${slot}`).absolute().left(0).top(0).size_full();
       if (look) body = body.child(imageOf(src(tone, { ...d, pose: look.pose })));
-      // Whoever needs you bounces a little, so the wave reads as a wave; a walker bobs with each step.
-      if (current && s.state === "needs") body = body.loop("top", { from: 0, to: -2.5 * k, period: 700, easing: "ease-in-out" });
-      if (!current && walking) body = body.loop("top", { from: 0, to: -WALK.bob * k, period: WALK.step, easing: "ease-in-out" });
+      if (bobbing) {
+        // 外层垂直小步弹跳，内嵌左右微摆（周期 2 倍），呈现可爱 3D 盲盒摇摆迈步。
+        body = div().id(`op-${d.id}-sway${slot}`).absolute().left(0).top(0).size_full()
+          .loop("left", { from: -swayPx, to: swayPx, period: WALK.step * 2, easing: "ease-in-out" })
+          .child(body.loop("top", { from: 0, to: -bobPx, period: WALK.step, easing: "ease-in-out" }));
+      } else if (current && !moving && s.state === "needs") {
+        // 等你回的同事轻柔招手上下跳动。
+        body = body.loop("top", { from: 0, to: -Math.max(2.2, 2.8 * k), period: 700, easing: "ease-in-out" });
+      } else if (current && !moving && s.state === "working") {
+        // 工位开发中的同事极轻微呼吸律动，不喧宾夺主。
+        body = body.loop("top", { from: 0, to: -Math.max(0.8, 1.2 * k), period: 1800, easing: "ease-in-out" });
+      }
       let el = div().id(`op-${d.id}-s${slot}`).absolute().left(0).top(0).size_full()
-        .opacity(current ? 1 : 0).transition("opacity", fade);
-      if (look?.halo) el = el.child(under(look.halo, `op-${d.id}-h${slot}`));
-      if (look?.shadow) el = el.child(under(look.shadow, `op-${d.id}-w${slot}`));
+        .opacity(slotVisible ? 1 : 0).transition("opacity", fade);
+      if (look?.halo) el = el.child(under(look.halo, `op-${d.id}-h${slot}`, false));
+      if (look?.shadow) el = el.child(under(look.shadow, `op-${d.id}-w${slot}`, bobbing));
       return el.child(body);
     });
     // Bubbles go after the scene and its zone plates (see below for a framed view), placed and
     // stacked once everyone is known.
     const quiet = focus && selected?.id === d.id;
     const at = L.people[d.id]?.say ?? [d.x + d.w / 2, d.y];
-    says.push({ id: d.id, state: quiet ? null : s.state, text: sayLine(s.item), tip: [sx(at[0]), sy(at[1])], slot: rec.slot, go, fade });
+    const activeSlot = moving ? 1 - rec.slot : rec.slot;
+    says.push({ id: d.id, state: quiet ? null : s.state, text: sayLine(s.item), tip: [sx(at[0]), sy(at[1])], slot: activeSlot, go, fade: bubbleFade });
     const el = div().id(id).absolute().left(sx(d.x)).top(sy(d.y)).w(d.w * k).h(d.h * k)
       .transition("left", go).transition("top", go).transition("width", glide).transition("height", glide)
       .child(looks[0]).child(looks[1])
@@ -582,6 +614,7 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
       .tooltip(personTip(s.item, input.spaces.find((sp) => sp.key === s.space)?.label, s.state));
     scene.push(el);
   });
+  view.nextWalkEnd = nextWalkEnd;
   const bubbles = sayLayer(view, says, W, H, k, M.band, t, tone);
   // Bubbles go over the zone plates, so a plate never covers what someone says; while someone is
   // framed they stay in the scene, under the spotlight that dims everyone else.
