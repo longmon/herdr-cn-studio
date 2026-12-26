@@ -574,7 +574,7 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     expect(barSrc).toContain("spaces_toggle");
     expect(barSrc).toContain("studio-cn.spaces-rail-v2");
     expect(barSrc).toContain("buildSpaceSessionTree");
-    expect(barSrc).toContain("mods/studio-bar/faces/");
+    expect(barSrc).toContain("mods/studio-bar/faces-3d/");
     expect(barSrc).not.toContain("cozy-");
     expect(barSrc).not.toContain("cn-office");
     expect(barSrc).not.toContain("cn-accounts");
@@ -654,7 +654,7 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
       "Claude:working",
       "终端:shell",
     ]);
-    expect(groups[0].sessions[0].avatar).toBe(`mods/studio-bar/faces/${lookIndex("t2", S_LANDSCAPE)}.png`);
+    expect(groups[0].sessions[0].avatar).toBe(`mods/studio-bar/faces-3d/${lookIndex("t2", S_LANDSCAPE)}.png`);
     expect(groups[0].sessions[1].active).toBe(true);
     expect(groups[0].sessions[1].jumpTarget).toEqual({ spaceId: "sp1", tabId: "tb1", paneId: "p1", terminalAddress: "t1" });
     expect(groups[0].sessions[2].title).toBe("日志监控");
@@ -858,18 +858,18 @@ describe("自定义空间与会话别名同步 (studio-cn.aliases)", () => {
     expect(barSrc).toContain('ALIASES_KEY = "studio-cn.aliases"');
     expect(barSrc).toContain("export function saveSpaceAlias");
     expect(barSrc).toContain("export function saveSessionAlias");
-    expect(barSrc).not.toMatch(/mods\/studio-bar\/faces\/[^"']*\.svg/);
-    expect(viewSrc).toContain("/people/${d.look}-${d.pose}.png");
+    expect(barSrc).not.toMatch(/mods\/studio-bar\/faces(?:-3d)?\/[^"']*\.svg/);
+    expect(viewSrc).toContain("/people-3d/${d.look}-${d.pose}.png");
 
     let count = 0;
     for (let i = 0; i < 24; i++) {
-      const facePath = resolve(ROOT, `mods/studio-bar/faces/${i}.png`);
+      const facePath = resolve(ROOT, `mods/studio-bar/faces-3d/${i}.png`);
       expect(existsSync(facePath)).toBe(true);
       expect(statSync(facePath).size).toBeGreaterThan(0);
       count++;
       for (const tone of ["light", "dark"]) {
         for (const pose of ["stand", "sit", "back", "wave", "cheer", "cup"]) {
-          const p = resolve(ROOT, `mods/studio-office/art/${tone}/people/${i}-${pose}.png`);
+          const p = resolve(ROOT, `mods/studio-office/art/${tone}/people-3d/${i}-${pose}.png`);
           expect(existsSync(p)).toBe(true);
           expect(statSync(p).size).toBeGreaterThan(0);
           count++;

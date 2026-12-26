@@ -294,7 +294,7 @@ export function sceneInput(items, agentList = agents(), spaceList = spaces()) {
 
 function src(tone, d) {
   if (d.kind === "room") return `${ART}/${tone}/${d.name ?? "room"}.svg`;
-  if (d.kind === "person") return `${ART}/${tone}/people/${d.look}-${d.pose}.png`;
+  if (d.kind === "person") return `${ART}/${tone}/people-3d/${d.look}-${d.pose}.png`;
   if (d.kind === "fx") return `${ART}/fx/${d.name}.svg`;
   return `${ART}/${tone}/${d.name}.svg`;
 }

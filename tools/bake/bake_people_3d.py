@@ -11,9 +11,9 @@ Herdr 中国研发团队 3D 软陶盲盒 / 现代微缩人物建模与 Cycles/OI
     --python tools/bake/bake_people_3d.py -- --all
 
 输出:
-  mods/studio-office/art/light/people/{0..23}-{stand,sit,back,wave,cheer,cup}.png  (228×368 RGBA)
-  mods/studio-office/art/dark/people/{0..23}-{stand,sit,back,wave,cheer,cup}.png   (228×368 RGBA)
-  mods/studio-bar/faces/{0..23}.png                                                (128×128 RGBA)
+  mods/studio-office/art/light/people-3d/{0..23}-{stand,sit,back,wave,cheer,cup}.png  (228×368 RGBA)
+  mods/studio-office/art/dark/people-3d/{0..23}-{stand,sit,back,wave,cheer,cup}.png   (228×368 RGBA)
+  mods/studio-bar/faces-3d/{0..23}.png                                                (128×128 RGBA)
 """
 
 import argparse
@@ -34,7 +34,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
 ROSTER_PATH = SCRIPT_DIR / "roster.mjs"
 DEFAULT_OFFICE_ART = REPO_ROOT / "mods" / "studio-office" / "art"
-DEFAULT_FACES_DIR = REPO_ROOT / "mods" / "studio-bar" / "faces"
+DEFAULT_FACES_DIR = REPO_ROOT / "mods" / "studio-bar" / "faces-3d"
 
 POSES = ("stand", "sit", "back", "wave", "cheer", "cup")
 
@@ -1988,7 +1988,7 @@ def main():
     out_office = Path(args.out_office)
     out_faces = Path(args.out_faces)
     for th in themes:
-        (out_office / th / "people").mkdir(parents=True, exist_ok=True)
+        (out_office / th / "people-3d").mkdir(parents=True, exist_ok=True)
     if not args.skip_faces:
         out_faces.mkdir(parents=True, exist_ok=True)
 
@@ -2005,7 +2005,7 @@ def main():
                 person = roster[pid]
                 for pose in POSES:
                     build_character(person, skin_tones, hair_colors, pant_shoe_map, pose, theme)
-                    out_path = out_office / theme / "people" / f"{pid}-{pose}.png"
+                    out_path = out_office / theme / "people-3d" / f"{pid}-{pose}.png"
                     bpy.context.scene.render.filepath = str(out_path)
                     bpy.ops.render.render(write_still=True)
                     total += 1

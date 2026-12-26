@@ -123,7 +123,7 @@ print(json.dumps(out))
 
 function drawableSrc(tone, d) {
   if (d.kind === "room") return `mods/studio-office/art/${tone}/${d.name ?? "room"}.svg`;
-  if (d.kind === "person") return `mods/studio-office/art/${tone}/people/${d.look}-${d.pose}.png`;
+  if (d.kind === "person") return `mods/studio-office/art/${tone}/people-3d/${d.look}-${d.pose}.png`;
   if (d.kind === "fx") return `mods/studio-office/art/fx/${d.name}.svg`;
   return `mods/studio-office/art/${tone}/${d.name}.svg`;
 }
@@ -216,9 +216,9 @@ const COUNTS = { working: 5, needs: 1, approve: 1, done: 2 };
 
 // 预加载全部 24 位成员真 3D 头像 + 站姿图（亮暗双套 PNG）
 for (const r of ROSTER) {
-  assetKey(`mods/studio-bar/faces/${r.id}.png`);
-  assetKey(`mods/studio-office/art/light/people/${r.id}-stand.png`);
-  assetKey(`mods/studio-office/art/dark/people/${r.id}-stand.png`);
+  assetKey(`mods/studio-bar/faces-3d/${r.id}.png`);
+  assetKey(`mods/studio-office/art/light/people-3d/${r.id}-stand.png`);
+  assetKey(`mods/studio-office/art/dark/people-3d/${r.id}-stand.png`);
 }
 
 /**
@@ -646,8 +646,8 @@ function renderTriStateCards(tone) {
 function renderRosterAndProps(tone) {
   const t = THEME_TOKENS[tone];
   const rosterCards = ROSTER.map((r) => {
-    const faceKey = assetKey(`mods/studio-bar/faces/${r.id}.png`);
-    const standKey = assetKey(`mods/studio-office/art/${tone}/people/${r.id}-stand.png`);
+    const faceKey = assetKey(`mods/studio-bar/faces-3d/${r.id}.png`);
+    const standKey = assetKey(`mods/studio-office/art/${tone}/people-3d/${r.id}-stand.png`);
     return `
       <div class="roster-item" style="background:${t.surface};border:1px solid ${t.border};">
         <div class="roster-top">
