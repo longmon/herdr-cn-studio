@@ -541,9 +541,13 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
   const bobPx = Math.max(4.5, Math.min(9.5, WALK.bob * k));
   const swayPx = Math.max(1.5, Math.min(3.8, WALK.sway * k));
   const scene = [], says = [];
-  L.drawables.forEach((d, n) => {
+  L.drawables.forEach((d) => {
     if (isWorn(d)) return;
-    const id = d.kind === "person" ? `op-${d.id}` : d.kind === "fx" && d.id ? `of-${d.name}-${d.id}` : `od-${d.name}-${n}`;
+    const id = d.kind === "person"
+      ? `op-${d.id}`
+      : d.kind === "fx" && d.id
+        ? `of-${d.name}-${d.id}`
+        : `od-${d.uid ?? `${d.name}-${Math.round(d.x)}-${Math.round(d.y)}`}`;
     if (d.kind !== "person") {
       scene.push(place(div(), id, d.x, d.y, d.w, d.h).child(div().size_full().child(imageOf(src(tone, d)))));
       return;

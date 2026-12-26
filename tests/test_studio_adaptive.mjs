@@ -1116,4 +1116,67 @@ describe("活水日常漫步与三维步态走路动画", () => {
     expect(view.nextWalkEnd).toBeNull();
     expect(findId(treeDone, "op-m1-sway0") || findId(treeDone, "op-m1-sway1")).toBeNull();
   });
+
+  test("静态家具与座椅拥有永久唯一 uid，人物跨越椅子深度 key 时 od-* ID 与坐标绝不漂移", () => {
+    const spots = strollSpots(S_LANDSCAPE);
+    // 找一个前排点位（深度较大）与一个后排点位（深度较小），确保跨越椅子深度 key
+    const sorted = spots.map((sp, idx) => ({ sp, idx })).sort((a, b) => a.sp.i - b.sp.i);
+    const backIdx = sorted[0].idx;
+    const frontIdx = sorted[sorted.length - 1].idx;
+    expect(sorted[0].sp.i).toBeLessThan(sorted[sorted.length - 1].sp.i);
+
+    const sessions = [
+      { id: "mover", space: "s", state: "idle" },
+      { id: "coder", space: "s", state: "working" },
+    ];
+    const staticSnapshot = (L) => {
+      const map = new Map();
+      for (const d of L.drawables) {
+        if (d.kind === "person" || d.kind === "fx") continue;
+        expect(typeof d.uid).toBe("string");
+        expect(map.has(d.uid)).toBe(false); // 保证 uid 唯一不冲突
+        map.set(d.uid, `${d.x},${d.y},${d.w},${d.h}`);
+      }
+      return map;
+    };
+
+    const LFront = sceneLayout(sessions, undefined, S_LANDSCAPE, { stroll: { mover: frontIdx } });
+    const LBack = sceneLayout(sessions, LFront.seats, S_LANDSCAPE, { stroll: { mover: backIdx } });
+    const sFront = staticSnapshot(LFront);
+    const sBack = staticSnapshot(LBack);
+    expect([...sFront.keys()].sort()).toEqual([...sBack.keys()].sort());
+    for (const [uid, box] of sFront.entries()) {
+      expect(sBack.get(uid)).toBe(box);
+    }
+
+    // 验证 officeView 渲染树中所有 od-* 节点 ID 集合完全一致
+    const collectOdIds = (el, out = []) => {
+      const rec = el?.__rec;
+      if (!rec) return out;
+      if (typeof rec.id === "string" && rec.id.startsWith("od-")) out.push(rec.id);
+      for (const child of rec.children) collectOdIds(child, out);
+      return out;
+    };
+    const view = {
+      demo: true,
+      stage: { w: 920, h: 480 },
+      sel: null,
+      camFocus: false,
+      dockMode: () => "right",
+      orientMode: () => "landscape",
+      bandParts: () => ({ pageCount: 0, query: "", searching: false }),
+      timeText: () => "1分",
+      emptyMessage: () => "办公室暂时风平浪静",
+    };
+    const items = [
+      { sessionId: "mover", group: "done", raw: { cwd: "/demo/a" }, title: "散步", lastSentence: "路过", viewed: true },
+      { sessionId: "coder", group: "working", raw: { cwd: "/demo/b" }, title: "编码", lastSentence: "开发中", viewed: false },
+    ];
+    view.stroll = { byId: { mover: { targetIdx: frontIdx, nextMoveAt: 99999 } } };
+    const odFront = collectOdIds(officeView(view, items, 1000, { dock: true, scenes: SCENES, orientMode: "landscape" }));
+    view.stroll = { byId: { mover: { targetIdx: backIdx, nextMoveAt: 99999 } } };
+    const odBack = collectOdIds(officeView(view, items, 2000, { dock: true, scenes: SCENES, orientMode: "landscape" }));
+    expect(new Set(odFront).size).toBe(odFront.length);
+    expect([...odFront].sort()).toEqual([...odBack].sort());
+  });
 });

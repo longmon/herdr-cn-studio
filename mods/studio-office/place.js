@@ -290,13 +290,24 @@ export function layout(sessions, prev, scene = S, opts = {}) {
     const d = deskOf(s.id);
     if (d) occupied.add(d.island);
   }
-  scene.islands.forEach((is, n) => out.push(spriteAt(occupied.has(n) ? `island-${n}` : "island-idle", is.c, is.i, 0, depth(is.c + scene.IW / 2, is.i + scene.ID / 2, scene), {}, scene)));
-  for (const d of scene.desks) {
-    if (d.side === "far") { out.push(spriteAt("chair-far", d.c, d.i, 0, depth(d.c, d.i, scene) - 0.05, {}, scene)); continue; }
+  scene.islands.forEach((is, n) => out.push(spriteAt(
+    occupied.has(n) ? `island-${n}` : "island-idle",
+    is.c,
+    is.i,
+    0,
+    depth(is.c + scene.IW / 2, is.i + scene.ID / 2, scene),
+    { uid: `island-${n}` },
+    scene,
+  )));
+  scene.desks.forEach((d, n) => {
+    if (d.side === "far") {
+      out.push(spriteAt("chair-far", d.c, d.i, 0, depth(d.c, d.i, scene) - 0.05, { uid: `chair-${n}` }, scene));
+      return;
+    }
     // The near chair's back is in front of whoever sits in it.
-    out.push(spriteAt("chair-seat", d.c, d.i, 0, depth(d.c, d.i, scene) - 0.05, {}, scene));
-    out.push(spriteAt("chair-back-near", d.c, d.i, 0, depth(d.c, d.i + 0.3, scene), {}, scene));
-  }
+    out.push(spriteAt("chair-seat", d.c, d.i, 0, depth(d.c, d.i, scene) - 0.05, { uid: `chair-${n}-seat` }, scene));
+    out.push(spriteAt("chair-back-near", d.c, d.i, 0, depth(d.c, d.i + 0.3, scene), { uid: `chair-${n}-back` }, scene));
+  });
 
   for (const s of sessions) {
     const d = deskOf(s.id);
@@ -305,7 +316,15 @@ export function layout(sessions, prev, scene = S, opts = {}) {
       person(s, SEAT_POSE(d), d.c, d.i, 0, depth(d.c, d.i, scene));
       if (d.side === "near") {
         const is = scene.islands[d.island];
-        out.push(spriteAt("screen-on", is.c + d.sc, is.i, 0, depth(is.c + scene.IW / 2, is.i + scene.ID / 2, scene) + 0.01, {}, scene));
+        out.push(spriteAt(
+          "screen-on",
+          is.c + d.sc,
+          is.i,
+          0,
+          depth(is.c + scene.IW / 2, is.i + scene.ID / 2, scene) + 0.01,
+          { uid: `screen-${seats.desk[s.id]}` },
+          scene,
+        ));
       }
       continue;
     }
@@ -347,10 +366,10 @@ export function layout(sessions, prev, scene = S, opts = {}) {
     }
   }
 
-  for (const d of scene.decor) out.push(spriteAt(d.s, d.c, d.i, d.z, d.key, {}, scene));
+  scene.decor.forEach((d, n) => out.push(spriteAt(d.s, d.c, d.i, d.z, d.key, { uid: `decor-${n}` }, scene)));
   out.sort((a, b) => a.key - b.key);
   const [rw, rh] = roomSize(scene);
-  out.unshift({ kind: "room", name: scene.roomSprite ?? "room", x: 0, y: 0, w: rw, h: rh, key: -1e9 });
+  out.unshift({ kind: "room", name: scene.roomSprite ?? "room", uid: "room", x: 0, y: 0, w: rw, h: rh, key: -1e9 });
   // 移除「答疑台」与「茶水间」文字路牌，保持墙面清爽仅展示公司几何 LOGO。
   const signs = [];
   return { drawables: out, people, signs, hidden: seats.hidden.length, bounds: roomView(scene), seats };
