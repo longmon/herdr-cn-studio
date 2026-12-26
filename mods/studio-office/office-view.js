@@ -549,7 +549,15 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
         ? `of-${d.name}-${d.id}`
         : `od-${d.uid ?? `${d.name}-${Math.round(d.x)}-${Math.round(d.y)}`}`;
     if (d.kind !== "person") {
-      scene.push(place(div(), id, d.x, d.y, d.w, d.h).child(div().size_full().child(imageOf(src(tone, d)))));
+      const isScreenOn = d.kind === "sprite" && d.name === "screen-on";
+      let content = div().size_full().child(imageOf(src(tone, d)));
+      if (isScreenOn) {
+        let h = 0;
+        for (const ch of String(d.uid ?? id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+        // 保持外层 od-screen-* 坐标与 uid 纹丝不动，仅让屏幕内光晕做柔和刷新脉动。
+        content = content.loop("opacity", { from: 0.72, to: 1.0, period: 780 + (h % 3) * 170, easing: "ease-in-out" });
+      }
+      scene.push(place(div(), id, d.x, d.y, d.w, d.h).child(content));
       return;
     }
     const s = byId.get(d.id);
@@ -566,6 +574,8 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
       : { duration: WALK.fade, easing: "ease-in-out" };
     const bubbleFade = { duration: WALK.fade, easing: "ease-in-out" };
     const g = worn.get(d.id) ?? {};
+    const accent = stateHex(tone, "working");
+    const badgeBg = tone === "dark" ? "#181D29E8" : "#FFFFFFE8";
     // Halo and shadow sit at the feet, placed against the person's own box.
     const under = (f, fid, pulse = false) => div().id(fid).absolute().left((f.x - d.x) * k).top((f.y - d.y) * k).w(f.w * k).h(f.h * k)
       .when(pulse, (el) => el.loop("opacity", { from: 0.78, to: 0.36, period: WALK.step, easing: "ease-in-out" }))
@@ -581,6 +591,8 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
           : null;
       const slotVisible = isWalkSlot ? moving : !moving;
       const bobbing = isWalkSlot && moving;
+      const isWorking = current && !moving && s.state === "working";
+      const isSipping = current && !moving && d.pose === "cup";
       let body = div().id(`op-${d.id}-p${slot}`).absolute().left(0).top(0).size_full();
       if (look) body = body.child(imageOf(src(tone, { ...d, pose: look.pose })));
       if (bobbing) {
@@ -591,15 +603,61 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
       } else if (current && !moving && s.state === "needs") {
         // 等你回的同事轻柔招手上下跳动。
         body = body.loop("top", { from: 0, to: -Math.max(2.2, 2.8 * k), period: 700, easing: "ease-in-out" });
-      } else if (current && !moving && s.state === "working") {
-        // 工位开发中的同事极轻微呼吸律动，不喧宾夺主。
-        body = body.loop("top", { from: 0, to: -Math.max(0.8, 1.2 * k), period: 1800, easing: "ease-in-out" });
+      } else if (isWorking) {
+        // 工位开发双层律动：内层高频敲键盘微振，外层慢节奏左右扫视屏幕（按角色 look 错峰）。
+        const typeBob = Math.max(1.6, Math.min(3.2, 2.5 * k));
+        const typePeriod = 240 + (d.look % 4) * 35;
+        const scanSway = Math.max(1.0, Math.min(2.2, 1.5 * k));
+        const scanPeriod = 1300 + (d.look % 5) * 190;
+        body = div().id(`op-${d.id}-work${slot}`).absolute().left(0).top(0).size_full()
+          .loop("left", { from: -scanSway, to: scanSway, period: scanPeriod, easing: "ease-in-out" })
+          .child(body.loop("top", { from: 0, to: -typeBob, period: typePeriod, easing: "ease-in-out" }));
+      } else if (isSipping) {
+        // 茶水间坐着喝咖啡/奶茶摸鱼，舒缓惬意慢摇，与工位敲代码形成鲜明动静反差。
+        body = body.loop("top", { from: 0, to: -Math.max(1.0, 1.4 * k), period: 2200, easing: "ease-in-out" });
       }
       let el = div().id(`op-${d.id}-s${slot}`).absolute().left(0).top(0).size_full()
         .opacity(slotVisible ? 1 : 0).transition("opacity", fade);
       if (look?.halo) el = el.child(under(look.halo, `op-${d.id}-h${slot}`, false));
       if (look?.shadow) el = el.child(under(look.shadow, `op-${d.id}-w${slot}`, bobbing));
-      return el.child(body);
+      el = el.child(body);
+      if (isWorking && d.pose === "sit") {
+        // far 侧正面坐姿面对显示器时的胸前/桌面柔和科技蓝反光细光带。
+        const glowW = Math.max(12, Math.round(d.w * k * 0.48));
+        const glowH = Math.max(2, Math.round(2.5 * k));
+        el = el.child(
+          div().id(`op-${d.id}-glow${slot}`).absolute()
+            .left(Math.round((d.w * k - glowW) / 2))
+            .top(Math.round(d.h * k * 0.56))
+            .w(glowW).h(glowH).rounded_full().bg(accent)
+            .loop("opacity", { from: 0.18, to: 0.42, period: 920, easing: "ease-in-out" }),
+        );
+      }
+      if (isWorking) {
+        // 工位右肩侧上方极简磨砂代码输入脉冲微章（3 颗错峰跳动的科技蓝圆点）。
+        const dotSize = Math.max(2.5, Math.min(3.8, 3.2 * k));
+        const dotLift = Math.max(1.6, Math.min(2.8, 2.2 * k));
+        const dotGap = Math.max(2, Math.round(2.4 * k));
+        const padX = Math.max(3, Math.round(4 * k));
+        const pillH = Math.max(9, Math.round(11 * k));
+        const pillW = Math.round(padX * 2 + dotSize * 3 + dotGap * 2);
+        const periods = [420, 540, 660];
+        el = el.child(
+          div().id(`op-${d.id}-typing${slot}`).absolute()
+            .left(Math.round(d.w * k * 0.68))
+            .top(Math.round(d.h * k * 0.14))
+            .w(pillW).h(pillH).px(padX)
+            .flex().items_center().justify_center().gap(dotGap)
+            .rounded(pillH / 2).bg(badgeBg).border(1).border_color(`${accent}66`).shadow_sm()
+            .children(periods.map((period, idx) => (
+              div().id(`op-${d.id}-tdot-${slot}-${idx}`).relative().top(0).size(dotSize).flex_none()
+                .rounded_full().bg(accent)
+                .loop("top", { from: 0, to: -dotLift, period, easing: "ease-in-out" })
+                .loop("opacity", { from: 0.42, to: 1.0, period, easing: "ease-in-out" })
+            ))),
+        );
+      }
+      return el;
     });
     // Bubbles go after the scene and its zone plates (see below for a framed view), placed and
     // stacked once everyone is known.

@@ -1179,4 +1179,72 @@ describe("活水日常漫步与三维步态走路动画", () => {
     expect(new Set(odFront).size).toBe(odFront.length);
     expect([...odFront].sort()).toEqual([...odBack].sort());
   });
+
+  test("工位敲代码双层律动、迷你代码输入微章、屏幕脉动与茶水间反差", () => {
+    const collectByPrefix = (el, prefix, out = []) => {
+      const rec = el?.__rec;
+      if (!rec) return out;
+      if (typeof rec.id === "string" && rec.id.startsWith(prefix)) out.push(rec);
+      for (const child of rec.children) collectByPrefix(child, prefix, out);
+      return out;
+    };
+    const findId = (el, id) => {
+      const rec = el?.__rec;
+      if (!rec) return null;
+      if (rec.id === id) return rec;
+      for (const child of rec.children) {
+        const hit = findId(child, id);
+        if (hit) return hit;
+      }
+      return null;
+    };
+
+    const view = {
+      demo: true,
+      stage: { w: 920, h: 480 },
+      sel: null,
+      camFocus: false,
+      dockMode: () => "right",
+      orientMode: () => "landscape",
+      bandParts: () => ({ pageCount: 0, query: "", searching: false }),
+      timeText: () => "1分",
+      emptyMessage: () => "办公室暂时风平浪静",
+    };
+    // 安排多个 working 会话确保至少有 near 侧触发 screen-on、以及 far 侧触发胸前屏幕柔光
+    const items = [
+      { sessionId: "w1", group: "working", raw: { cwd: "/demo/a" }, title: "编码A", lastSentence: "开发中", viewed: false },
+      { sessionId: "w2", group: "working", raw: { cwd: "/demo/a" }, title: "编码B", lastSentence: "开发中", viewed: false },
+      { sessionId: "i1", group: "done", raw: { cwd: "/demo/b" }, title: "喝茶", lastSentence: "摸鱼中", viewed: true },
+    ];
+
+    const t0 = 20000;
+    const tree = officeView(view, items, t0, { dock: true, scenes: SCENES, orientMode: "landscape" });
+    // working 落座同事均包含 op-<id>-work* 扫屏律动容器与 op-<id>-typing* 迷你代码输入微章
+    for (const wid of ["w1", "w2"]) {
+      expect(findId(tree, `op-${wid}-work0`) || findId(tree, `op-${wid}-work1`)).not.toBeNull();
+      expect(findId(tree, `op-${wid}-typing0`) || findId(tree, `op-${wid}-typing1`)).not.toBeNull();
+    }
+    // 至少有一名 near 侧同事亮屏，且保持稳定 od-screen-* ID
+    const screens = collectByPrefix(tree, "od-screen-");
+    expect(screens.length).toBeGreaterThanOrEqual(1);
+    // 至少有一名 far 侧同事（sit）渲染胸前柔和屏幕反光细光带
+    const glows = collectByPrefix(tree, "op-w").filter((r) => /-glow\d+$/.test(r.id));
+    expect(glows.length).toBeGreaterThanOrEqual(1);
+    // idle/cup 悠闲同事不渲染 typing 微章
+    expect(findId(tree, "op-i1-typing0")).toBeNull();
+    expect(findId(tree, "op-i1-typing1")).toBeNull();
+
+    // 当同事正在走路时也不渲染 typing 微章
+    const spots = strollSpots(S_LANDSCAPE);
+    const curFeet = view.walks.get("i1").to;
+    const farIdx = spots.findIndex((sp) => Math.hypot(sp.x - curFeet[0], sp.y - curFeet[1]) >= 80);
+    view.stroll = { byId: { i1: { targetIdx: farIdx, nextMoveAt: t0 + 99999 } } };
+    const treeWalk = officeView(view, items, t0 + 50, { dock: true, scenes: SCENES, orientMode: "landscape" });
+    expect(findId(treeWalk, "op-i1-typing0")).toBeNull();
+    expect(findId(treeWalk, "op-i1-typing1")).toBeNull();
+
+    // 扫描确认零未验证动画 API
+    const src = readText("mods/studio-office/office-view.js");
+    expect(src).not.toMatch(/\.(?:rotate|scale|transform)\(/);
+  });
 });
