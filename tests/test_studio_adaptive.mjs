@@ -22,13 +22,15 @@ globalThis.localStorage = {
 };
 
 function makeEl(tag = "div") {
-  const rec = { tag, id: null, children: [], tooltip: null, text: [] };
+  const rec = { tag, id: null, children: [], tooltip: null, text: [], opacity: 1, loops: [] };
   const proxy = new Proxy(rec, {
     get: (target, prop) => {
       if (prop === "__rec") return target;
       if (prop === "when") return (cond, fn) => (cond ? fn(proxy) : proxy);
       if (prop === "id") return (v) => { target.id = v; return proxy; };
       if (prop === "tooltip") return (v) => { target.tooltip = v; return proxy; };
+      if (prop === "opacity") return (v) => { target.opacity = v; return proxy; };
+      if (prop === "loop") return (k, policy) => { target.loops.push({ prop: k, policy }); return proxy; };
       if (prop === "child") return (c) => {
         if (typeof c === "string" || typeof c === "number") target.text.push(String(c));
         else if (c) target.children.push(c);
@@ -123,6 +125,7 @@ mock.module("gpui-base", () => ({
 import S_LANDSCAPE from "../mods/studio-office/scene-data.js";
 import S_PORTRAIT from "../mods/studio-office/scene-portrait.js";
 import S_WIDE from "../mods/studio-office/scene-wide.js";
+import { CAST_HAND_COLORS, handColors } from "../mods/studio-office/cast-colors.js";
 import {
   resolveScene,
   lookIndex,
@@ -1180,7 +1183,42 @@ describe("活水日常漫步与三维步态走路动画", () => {
     expect([...odFront].sort()).toEqual([...odBack].sort());
   });
 
-  test("工位敲代码双层律动、迷你代码输入微章、屏幕脉动与茶水间反差", () => {
+  test("稳身双手敲键盘独立图层、24 人肤色袖口配色、走路隐藏双手与零全身抖动", () => {
+    expect(CAST_HAND_COLORS.length).toBe(24);
+    for (let i = 0; i < 24; i++) {
+      const l = handColors(i, "light");
+      const d = handColors(i, "dark");
+      expect(l.skin).toMatch(/^#[0-9A-F]{6}$/);
+      expect(l.sleeve).toMatch(/^#[0-9A-F]{6}$/);
+      expect(d.skin).toMatch(/^#[0-9A-F]{6}$/);
+      expect(d.sleeve).toMatch(/^#[0-9A-F]{6}$/);
+      expect(d.skin).not.toBe(l.skin);
+    }
+
+    // 三套场景均仅为 working 工位生成带稳定 uid: "hands-*" 的 work-hands drawable
+    for (const scene of [S_LANDSCAPE, S_PORTRAIT, S_WIDE]) {
+      const L = sceneLayout([
+        { id: "w1", space: "s", state: "working" },
+        { id: "w2", space: "s", state: "working" },
+        { id: "n1", space: "s", state: "needs" },
+        { id: "a1", space: "s", state: "approve" },
+        { id: "d1", space: "s", state: "done" },
+        { id: "i1", space: "s", state: "idle" },
+      ], undefined, scene);
+      const hands = L.drawables.filter((d) => d.kind === "fx" && d.name === "work-hands");
+      expect(hands.map((h) => h.id).sort()).toEqual(["w1", "w2"]);
+      for (const h of hands) {
+        expect(h.uid).toMatch(/^hands-\d+$/);
+        expect(h.side === "near" || h.side === "far").toBe(true);
+        expect(h.w).toBeGreaterThanOrEqual(36);
+        expect(h.h).toBeGreaterThanOrEqual(14);
+        // far 侧手位于脸部下方且压在桌面上；near 侧手位于肩外侧高度不挡后脑勺
+        const p = L.people[h.id];
+        expect(h.y).toBeGreaterThan(p.head[1] + 2);
+      }
+      expect(new Set(hands.map((h) => h.uid)).size).toBe(hands.length);
+    }
+
     const collectByPrefix = (el, prefix, out = []) => {
       const rec = el?.__rec;
       if (!rec) return out;
@@ -1210,7 +1248,6 @@ describe("活水日常漫步与三维步态走路动画", () => {
       timeText: () => "1分",
       emptyMessage: () => "办公室暂时风平浪静",
     };
-    // 安排多个 working 会话确保至少有 near 侧触发 screen-on、以及 far 侧触发胸前屏幕柔光
     const items = [
       { sessionId: "w1", group: "working", raw: { cwd: "/demo/a" }, title: "编码A", lastSentence: "开发中", viewed: false },
       { sessionId: "w2", group: "working", raw: { cwd: "/demo/a" }, title: "编码B", lastSentence: "开发中", viewed: false },
@@ -1219,29 +1256,58 @@ describe("活水日常漫步与三维步态走路动画", () => {
 
     const t0 = 20000;
     const tree = officeView(view, items, t0, { dock: true, scenes: SCENES, orientMode: "landscape" });
-    // working 落座同事均包含 op-<id>-work* 扫屏律动容器与 op-<id>-typing* 迷你代码输入微章
+    // 不再有全身抖动 work* 容器与生硬胸前 glow 横条
+    expect(collectByPrefix(tree, "op-w").filter((r) => /-work\d+$/.test(r.id)).length).toBe(0);
+    expect(collectByPrefix(tree, "op-w").filter((r) => /-glow\d+$/.test(r.id)).length).toBe(0);
+
+    // working 落座同事拥有独立双手（交替敲击 + 横向移键）、键帽微闪与极简三点微章
+    const handsNodes = collectByPrefix(tree, "od-hands-");
+    expect(handsNodes.length).toBe(2);
+    for (const hn of handsNodes) expect(hn.opacity).toBe(1);
     for (const wid of ["w1", "w2"]) {
-      expect(findId(tree, `op-${wid}-work0`) || findId(tree, `op-${wid}-work1`)).not.toBeNull();
+      const hl = findId(tree, `op-${wid}-hand-l`);
+      const hr = findId(tree, `op-${wid}-hand-r`);
+      expect(hl).not.toBeNull();
+      expect(hr).not.toBeNull();
+      expect(hl.loops.some((lp) => lp.prop === "top")).toBe(true);
+      expect(hl.loops.some((lp) => lp.prop === "left")).toBe(true);
+      expect(hr.loops.some((lp) => lp.prop === "top")).toBe(true);
+      expect(hr.loops.some((lp) => lp.prop === "left")).toBe(true);
+      expect(findId(tree, `op-${wid}-kcap-l`)).not.toBeNull();
+      expect(findId(tree, `op-${wid}-kcap-r`)).not.toBeNull();
       expect(findId(tree, `op-${wid}-typing0`) || findId(tree, `op-${wid}-typing1`)).not.toBeNull();
     }
+
     // 至少有一名 near 侧同事亮屏，且保持稳定 od-screen-* ID
-    const screens = collectByPrefix(tree, "od-screen-");
-    expect(screens.length).toBeGreaterThanOrEqual(1);
-    // 至少有一名 far 侧同事（sit）渲染胸前柔和屏幕反光细光带
-    const glows = collectByPrefix(tree, "op-w").filter((r) => /-glow\d+$/.test(r.id));
-    expect(glows.length).toBeGreaterThanOrEqual(1);
-    // idle/cup 悠闲同事不渲染 typing 微章
+    expect(collectByPrefix(tree, "od-screen-").length).toBeGreaterThanOrEqual(1);
+    // idle/cup 悠闲同事不渲染 hands 与 typing 微章
+    expect(findId(tree, "op-i1-hand-l")).toBeNull();
     expect(findId(tree, "op-i1-typing0")).toBeNull();
     expect(findId(tree, "op-i1-typing1")).toBeNull();
 
-    // 当同事正在走路时也不渲染 typing 微章
-    const spots = strollSpots(S_LANDSCAPE);
-    const curFeet = view.walks.get("i1").to;
-    const farIdx = spots.findIndex((sp) => Math.hypot(sp.x - curFeet[0], sp.y - curFeet[1]) >= 80);
-    view.stroll = { byId: { i1: { targetIdx: farIdx, nextMoveAt: t0 + 99999 } } };
-    const treeWalk = officeView(view, items, t0 + 50, { dock: true, scenes: SCENES, orientMode: "landscape" });
+    // 当同事刚切换为 working 并从远处走回工位（moving === true）时，双手应隐藏且不挂敲击 loop
+    const itemsReturn = [
+      { sessionId: "w1", group: "working", raw: { cwd: "/demo/a" }, title: "编码A", lastSentence: "开发中", viewed: false },
+      { sessionId: "w2", group: "working", raw: { cwd: "/demo/a" }, title: "编码B", lastSentence: "开发中", viewed: false },
+      { sessionId: "i1", group: "working", raw: { cwd: "/demo/b" }, title: "回到工位", lastSentence: "开始编码", viewed: false },
+    ];
+    const treeWalk = officeView(view, itemsReturn, t0 + 100, { dock: true, scenes: SCENES, orientMode: "landscape" });
     expect(findId(treeWalk, "op-i1-typing0")).toBeNull();
     expect(findId(treeWalk, "op-i1-typing1")).toBeNull();
+    const walkHandL = findId(treeWalk, "op-i1-hand-l");
+    if (walkHandL) {
+      expect(walkHandL.loops.length).toBe(0);
+    }
+    const i1HandsWrap = collectByPrefix(treeWalk, "od-hands-").find((r) => findId({ __rec: r }, "op-i1-hand-l"));
+    expect(i1HandsWrap).toBeDefined();
+    expect(i1HandsWrap.opacity).toBe(0);
+
+    // 落座后双手重新显现并开始敲击
+    const endAt = view.nextWalkEnd ?? (t0 + 4000);
+    const treeSeated = officeView(view, itemsReturn, endAt + 10, { dock: true, scenes: SCENES, orientMode: "landscape" });
+    expect(findId(treeSeated, "op-i1-hand-l").loops.some((lp) => lp.prop === "top")).toBe(true);
+    const seatedWrap = collectByPrefix(treeSeated, "od-hands-").find((r) => findId({ __rec: r }, "op-i1-hand-l"));
+    expect(seatedWrap.opacity).toBe(1);
 
     // 扫描确认零未验证动画 API
     const src = readText("mods/studio-office/office-view.js");

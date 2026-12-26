@@ -3,6 +3,7 @@
 import { div, image } from "gpui-kit";
 import { agents, spaces, shared, setShared, theme, settings } from "herdr";
 import { layout, camera, signPlates, shadowBox, charEm, resolveScene, roomHorizonY } from "./place.js";
+import { handColors } from "./cast-colors.js";
 import { LOOK, lookCamera, zoomAt, panBy, panStep, pinchFactor, wheelFactor } from "./zoom.js";
 
 export const PIP_KEY = "studio-cn.pip";
@@ -537,17 +538,100 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
     if (d.name === "halo" || d.name === "shadow") worn.get(d.id)[d.name] = d;
   }
   view.walks ??= new Map();
+  // 预计算各人物走路状态，确保排在 person 之前或之后的 work-hands 都能准确在走路期间隐藏。
+  const walkStates = new Map();
   let nextWalkEnd = null;
+  for (const d of L.drawables) {
+    if (d.kind !== "person") continue;
+    const rec = stepWalk(view.walks.get(d.id), d.feet, now);
+    view.walks.set(d.id, rec);
+    const endAt = rec.at + rec.ms;
+    const moving = now < endAt;
+    if (moving && (nextWalkEnd === null || endAt < nextWalkEnd)) nextWalkEnd = endAt;
+    walkStates.set(d.id, { rec, endAt, moving });
+  }
+
   const bobPx = Math.max(4.5, Math.min(9.5, WALK.bob * k));
   const swayPx = Math.max(1.5, Math.min(3.8, WALK.sway * k));
+  const renderWorkHands = (d, id, moving) => {
+    const hc = handColors(d.look, tone);
+    const accent = stateHex(tone, "working");
+    const handW = Math.max(4.5, Math.min(7.5, 5.8 * k));
+    const handH = Math.max(3.8, Math.min(6.2, 4.8 * k));
+    const cuffW = Math.max(5.0, Math.min(8.2, 6.4 * k));
+    const cuffH = Math.max(3.0, Math.min(5.0, 3.8 * k));
+    const tapPx = Math.max(2.6, Math.min(5.2, 4.0 * k));
+    const shiftPx = Math.max(0.8, Math.min(1.8, 1.2 * k));
+    const isNear = d.side === "near";
+    const look = d.look ?? 0;
+    // far 侧紧贴显示器下沿两侧桌沿；near 侧从双肩外侧探向键盘/鼠标两翼，0% 遮挡后脑勺。
+    const lx = (isNear ? 5.2 : 8.5) * k;
+    const rx = (isNear ? 32.8 : 27.5) * k;
+    const baseY = (isNear ? 7.0 : 6.0) * k;
+    const kcapL = (isNear ? 9.6 : 14.0) * k;
+    const kcapR = (isNear ? 28.4 : 22.0) * k;
+    const kcapY = (isNear ? 8.2 : 6.4) * k;
+    const kcapSize = Math.max(2.0, Math.min(3.2, 2.5 * k));
+
+    const makeHand = (side, cx, tapFrom, tapTo, tapPeriod, shiftFrom, shiftTo, shiftPeriod) => {
+      const cuff = div().absolute()
+        .left(Math.round((handW - cuffW) / 2))
+        .top(isNear ? Math.round(handH * 0.55) : -Math.round(cuffH * 0.55))
+        .w(cuffW).h(cuffH).rounded(Math.max(1.5, cuffH * 0.4))
+        .bg(hc.sleeve).border(1).border_color(hc.sleeveShade);
+      const palm = div().absolute().left(0).top(0).w(handW).h(handH)
+        .rounded_full().bg(hc.skin).border(1).border_color(hc.skinShade);
+      const wrap = div().id(`op-${d.id}-hand-${side}`).absolute()
+        .left(Math.round(cx - handW / 2))
+        .top(Math.round(baseY - handH / 2))
+        .w(handW).h(handH)
+        .child(cuff)
+        .child(palm);
+      if (moving) return wrap;
+      return wrap
+        .loop("top", { from: tapFrom, to: tapTo, period: tapPeriod, easing: "ease-in-out" })
+        .loop("left", { from: shiftFrom, to: shiftTo, period: shiftPeriod, easing: "ease-in-out" });
+    };
+
+    const makeCapFlash = (side, x, period) => {
+      const dot = div().id(`op-${d.id}-kcap-${side}`).absolute()
+        .left(Math.round(x - kcapSize / 2))
+        .top(Math.round(kcapY - kcapSize / 2))
+        .w(kcapSize).h(kcapSize).rounded_full().bg(accent).opacity(0.2);
+      return moving
+        ? dot
+        : dot.loop("opacity", { from: 0.12, to: 0.78, period, easing: "ease-in-out" });
+    };
+
+    const tapL = 175 + (look % 4) * 26;
+    const tapR = 220 + (look % 5) * 24;
+    const shiftL = 620 + (look % 3) * 110;
+    const shiftR = 790 + (look % 4) * 120;
+
+    return place(div(), id, d.x, d.y, d.w, d.h)
+      .opacity(moving ? 0 : 1)
+      .transition("opacity", { duration: WALK.fade, easing: "ease-in-out" })
+      .child(makeCapFlash("l", kcapL, tapL * 2))
+      .child(makeCapFlash("r", kcapR, tapR * 2))
+      .child(makeHand("l", lx, 0, -tapPx, tapL, -shiftPx, shiftPx, shiftL))
+      .child(makeHand("r", rx, -tapPx, 0, tapR, shiftPx, -shiftPx, shiftR));
+  };
+
   const scene = [], says = [];
   L.drawables.forEach((d) => {
     if (isWorn(d)) return;
     const id = d.kind === "person"
       ? `op-${d.id}`
-      : d.kind === "fx" && d.id
-        ? `of-${d.name}-${d.id}`
-        : `od-${d.uid ?? `${d.name}-${Math.round(d.x)}-${Math.round(d.y)}`}`;
+      : d.kind === "fx" && d.uid
+        ? `od-${d.uid}`
+        : d.kind === "fx" && d.id
+          ? `of-${d.name}-${d.id}`
+          : `od-${d.uid ?? `${d.name}-${Math.round(d.x)}-${Math.round(d.y)}`}`;
+    if (d.kind === "fx" && d.name === "work-hands") {
+      const ws = walkStates.get(d.id);
+      scene.push(renderWorkHands(d, id, Boolean(ws?.moving)));
+      return;
+    }
     if (d.kind !== "person") {
       const isScreenOn = d.kind === "sprite" && d.name === "screen-on";
       let content = div().size_full().child(imageOf(src(tone, d)));
@@ -561,11 +645,7 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
       return;
     }
     const s = byId.get(d.id);
-    const rec = stepWalk(view.walks.get(d.id), d.feet, now);
-    view.walks.set(d.id, rec);
-    const endAt = rec.at + rec.ms;
-    const moving = now < endAt;
-    if (moving && (nextWalkEnd === null || endAt < nextWalkEnd)) nextWalkEnd = endAt;
+    const { rec, endAt, moving } = walkStates.get(d.id);
     const go = moving ? { duration: Math.max(120, endAt - now), easing: "ease-in-out" } : glide;
     // 移动中直接显示走路槽（stand + 上下弹跳 + 左右摆步 + 阴影呼吸），隐藏目标槽；
     // 到达终点后由到达定时器触发刷新：走路槽淡出并立即卸载 loop，目标槽平滑淡入定格。
@@ -604,16 +684,10 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
         // 等你回的同事轻柔招手上下跳动。
         body = body.loop("top", { from: 0, to: -Math.max(2.2, 2.8 * k), period: 700, easing: "ease-in-out" });
       } else if (isWorking) {
-        // 工位开发双层律动：内层高频敲键盘微振，外层慢节奏左右扫视屏幕（按角色 look 错峰）。
-        const typeBob = Math.max(1.6, Math.min(3.2, 2.5 * k));
-        const typePeriod = 240 + (d.look % 4) * 35;
-        const scanSway = Math.max(1.0, Math.min(2.2, 1.5 * k));
-        const scanPeriod = 1300 + (d.look % 5) * 190;
-        body = div().id(`op-${d.id}-work${slot}`).absolute().left(0).top(0).size_full()
-          .loop("left", { from: -scanSway, to: scanSway, period: scanPeriod, easing: "ease-in-out" })
-          .child(body.loop("top", { from: 0, to: -typeBob, period: typePeriod, easing: "ease-in-out" }));
+        // 工位坐姿沉稳专注（彻底告别全身哆嗦），仅保留极轻缓微呼吸，真正动的是键盘上的双手。
+        body = body.loop("top", { from: 0, to: -Math.min(0.85, Math.max(0.55, 0.7 * k)), period: 2600, easing: "ease-in-out" });
       } else if (isSipping) {
-        // 茶水间坐着喝咖啡/奶茶摸鱼，舒缓惬意慢摇，与工位敲代码形成鲜明动静反差。
+        // 茶水间坐着喝咖啡/奶茶摸鱼，舒缓惬意慢摇，与工位敲键盘形成鲜明动静反差。
         body = body.loop("top", { from: 0, to: -Math.max(1.0, 1.4 * k), period: 2200, easing: "ease-in-out" });
       }
       let el = div().id(`op-${d.id}-s${slot}`).absolute().left(0).top(0).size_full()
@@ -621,30 +695,18 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
       if (look?.halo) el = el.child(under(look.halo, `op-${d.id}-h${slot}`, false));
       if (look?.shadow) el = el.child(under(look.shadow, `op-${d.id}-w${slot}`, bobbing));
       el = el.child(body);
-      if (isWorking && d.pose === "sit") {
-        // far 侧正面坐姿面对显示器时的胸前/桌面柔和科技蓝反光细光带。
-        const glowW = Math.max(12, Math.round(d.w * k * 0.48));
-        const glowH = Math.max(2, Math.round(2.5 * k));
-        el = el.child(
-          div().id(`op-${d.id}-glow${slot}`).absolute()
-            .left(Math.round((d.w * k - glowW) / 2))
-            .top(Math.round(d.h * k * 0.56))
-            .w(glowW).h(glowH).rounded_full().bg(accent)
-            .loop("opacity", { from: 0.18, to: 0.42, period: 920, easing: "ease-in-out" }),
-        );
-      }
       if (isWorking) {
-        // 工位右肩侧上方极简磨砂代码输入脉冲微章（3 颗错峰跳动的科技蓝圆点）。
-        const dotSize = Math.max(2.5, Math.min(3.8, 3.2 * k));
-        const dotLift = Math.max(1.6, Math.min(2.8, 2.2 * k));
-        const dotGap = Math.max(2, Math.round(2.4 * k));
-        const padX = Math.max(3, Math.round(4 * k));
-        const pillH = Math.max(9, Math.round(11 * k));
+        // 极简微缩右肩三点输入脉冲微章（克制不抢镜，不遮脸不挡气泡）。
+        const dotSize = Math.max(2.2, Math.min(3.2, 2.7 * k));
+        const dotLift = Math.max(1.2, Math.min(2.2, 1.8 * k));
+        const dotGap = Math.max(1.5, Math.round(2.0 * k));
+        const padX = Math.max(2.5, Math.round(3.2 * k));
+        const pillH = Math.max(8, Math.round(9.5 * k));
         const pillW = Math.round(padX * 2 + dotSize * 3 + dotGap * 2);
         const periods = [420, 540, 660];
         el = el.child(
           div().id(`op-${d.id}-typing${slot}`).absolute()
-            .left(Math.round(d.w * k * 0.68))
+            .left(Math.round(d.w * k * 0.69))
             .top(Math.round(d.h * k * 0.14))
             .w(pillW).h(pillH).px(padX)
             .flex().items_center().justify_center().gap(dotGap)
