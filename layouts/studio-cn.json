@@ -1,0 +1,131 @@
+{
+  "id": "root",
+  "type": "column",
+  "title": "现代研发室",
+  "preview": "layouts/studio-cn.png",
+  "titlebar": "none",
+  "traffic_lights": [
+    14,
+    14
+  ],
+  "theme": {
+    "light": "studio-cn-light",
+    "dark": "studio-cn-dark"
+  },
+  "terminal_padding": [
+    14,
+    12
+  ],
+  "background": "chrome",
+  "padding": 0,
+  "gap": 0,
+  "resizable": false,
+  "children": [
+    {
+      "id": "studio-topbar",
+      "type": "block",
+      "size": {
+        "px": 40
+      },
+      "window_drag": true,
+      "content": {
+        "mod": "studio-bar"
+      }
+    },
+    {
+      "id": "studio-body",
+      "type": "row",
+      "resizable": true,
+      "gap": 8,
+      "padding": [
+        6,
+        8,
+        8,
+        8
+      ],
+      "divider": {
+        "width": 1,
+        "color": "#00000000",
+        "hover": "accent",
+        "active": "accent"
+      },
+      "children": [
+        {
+          "id": "studio-main-col",
+          "type": "column",
+          "resizable": true,
+          "gap": 8,
+          "divider": {
+            "width": 1,
+            "color": "#00000000",
+            "hover": "accent",
+            "active": "accent"
+          },
+          "children": [
+            {
+              "id": "main",
+              "type": "block",
+              "content": {
+                "tab": "active",
+                "pane": {
+                  "gap": 8,
+                  "radius": 10,
+                  "background": "background",
+                  "border": {
+                    "width": 1,
+                    "color": "border"
+                  },
+                  "focus": {
+                    "width": 2,
+                    "color": "accent"
+                  },
+                  "header": {
+                    "content": {
+                      "mod": "studio-pane"
+                    },
+                    "height": 28,
+                    "position": "top",
+                    "reveal": "always"
+                  },
+                  "lone": true
+                }
+              }
+            },
+            {
+              "id": "office-bottom",
+              "type": "block",
+              "hidden": true,
+              "size": {
+                "px": 250
+              },
+              "min": 180,
+              "max": 480,
+              "content": {
+                "mod": "studio-office",
+                "props": {
+                  "role": "dock-bottom"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "office-right",
+          "type": "block",
+          "hidden": false,
+          "size": {
+            "px": 380
+          },
+          "min": 280,
+          "max": 720,
+          "content": {
+            "mod": "studio-office",
+            "props": {
+              "role": "dock-right"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

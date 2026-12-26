@@ -1,0 +1,9 @@
+{
+  "place": "none",
+  "title": "现代指挥条",
+  "overlay": {
+    "kind": "popup",
+    "width": 280,
+    "height": 340
+  }
+}

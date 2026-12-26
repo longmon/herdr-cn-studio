@@ -1,0 +1,13 @@
+{
+  "layout:studio-cn": {
+    "ctrl-alt-p": "studio-cn.toggle",
+    "ctrl-alt-d": "studio-cn.dock_next",
+    "ctrl-alt-o": "studio-cn.orient_next",
+    "cmd-=": "studio-cn.font_in",
+    "cmd-+": "studio-cn.font_in",
+    "cmd--": "studio-cn.font_out",
+    "cmd-0": "studio-cn.font_reset",
+    "cmd-[": "studio-cn.prev",
+    "cmd-]": "studio-cn.next"
+  }
+}
