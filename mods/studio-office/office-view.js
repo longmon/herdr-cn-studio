@@ -2,7 +2,7 @@
 // pictures are tools/bake's; this file turns both into absolutely placed images under a camera.
 import { div, image } from "gpui-kit";
 import { agents, spaces, shared, setShared, theme, settings } from "herdr";
-import { layout, camera, signPlates, shadowBox, charEm, resolveScene } from "./place.js";
+import { layout, camera, signPlates, shadowBox, charEm, resolveScene, roomHorizonY } from "./place.js";
 import { LOOK, lookCamera, zoomAt, panBy, panStep, pinchFactor, wheelFactor } from "./zoom.js";
 
 export const PIP_KEY = "studio-cn.pip";
@@ -166,6 +166,10 @@ function sayBubble(b, t, tone) {
 const TOKENS = {
   light: {
     stage: "#F7F8FA",
+    extWall: "#F3F5F8",
+    extSkirt: "#E2E6EE",
+    extFloor: "#ECE8E2",
+    extSeam: "#D4CEC4",
     surface: "#FFFFFF",
     chip: "#FFFFFFEE",
     chipActive: "#2563EB",
@@ -187,6 +191,10 @@ const TOKENS = {
   },
   dark: {
     stage: "#11141C",
+    extWall: "#171D2A",
+    extSkirt: "#242C3D",
+    extFloor: "#1A202E",
+    extSeam: "#2A3448",
     surface: "#181D29",
     chip: "#181D29EE",
     chipActive: "#38BDF8",
@@ -207,6 +215,33 @@ const TOKENS = {
     signText: "#11141C",
   },
 };
+
+/** 0° 正交大平层全空间无缝建筑延展层：上方微水泥墙面、2px 踢脚线过渡、下方地板底色与轻柔水平接缝线。 */
+export function orthoBackdrop(t, horizonY, H, k, glide = MOVE) {
+  const clampedH = Math.max(0, Math.min(H, horizonY));
+  const seamStep = Math.max(18, Math.round(24 * k));
+  const seams = [];
+  for (let i = 1; i <= 4; i++) {
+    const y = horizonY + i * seamStep;
+    if (y >= H) break;
+    if (y <= 0) continue;
+    seams.push(
+      div().id(`o-ext-seam-${i}`).absolute().left(0).right(0).top(y).h(1)
+        .bg(t.extSeam).opacity(0.35)
+        .transition("top", glide),
+    );
+  }
+  return div().id("o-ext-backdrop").absolute().left(0).top(0).right(0).bottom(0).overflow_hidden()
+    .child(div().id("o-ext-wall").absolute().left(0).top(0).right(0).h(clampedH).bg(t.extWall)
+      .transition("height", glide))
+    .when(horizonY >= 0 && horizonY <= H + 2, (el) => el.child(
+      div().id("o-ext-skirt").absolute().left(0).top(Math.max(0, horizonY - 2)).right(0).h(2).bg(t.extSkirt)
+        .transition("top", glide),
+    ))
+    .child(div().id("o-ext-floor").absolute().left(0).top(clampedH).right(0).bottom(0).bg(t.extFloor)
+      .transition("top", glide))
+    .children(seams);
+}
 
 export function appearance() {
   const bg = String(theme()?.background ?? "#ffffff").replace("#", "");
@@ -259,7 +294,7 @@ export function sceneInput(items, agentList = agents(), spaceList = spaces()) {
 
 function src(tone, d) {
   if (d.kind === "room") return `${ART}/${tone}/${d.name ?? "room"}.svg`;
-  if (d.kind === "person") return `${ART}/${tone}/people/${d.look}-${d.pose}.svg`;
+  if (d.kind === "person") return `${ART}/${tone}/people/${d.look}-${d.pose}.png`;
   if (d.kind === "fx") return `${ART}/fx/${d.name}.svg`;
   return `${ART}/${tone}/${d.name}.svg`;
 }
@@ -607,10 +642,13 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
         .text_size(12).font_family(FONT).font_semibold().text_color(t.chipMuted).child(view.emptyMessage?.() ?? "办公室暂时风平浪静")));
   }
 
+  const isOrtho = sceneData?.proj?.azimuth === 0;
+  const backdrop = isOrtho ? [orthoBackdrop(t, roomHorizonY(cam, k, sceneData), H, k, glide)] : [];
+
   // Pinch and ⌘ + scroll zoom about the pointer, and dragging the room moves the view, here and in
   // PiP. A press in the PiP's band is Herdr's own drag of the window, so it is not stopped and does
   // not start a pan; every other press of the PiP's scene stops before Herdr and pans the room.
-  return div().id(mini ? "office-pip" : "office-stage").relative().size_full().overflow_hidden().bg(t.stage)
+  return div().id(mini ? "office-pip" : "office-stage").relative().size_full().overflow_hidden().bg(isOrtho ? t.extFloor : t.stage)
     .when(mini, (el) => el.cursor_default())
     .on_pinch((e, cx) => zoomGesture(view, pinchFactor(e), e, cx))
     .on_scroll_wheel((e, cx) => zoomGesture(view, wheelFactor(e), e, cx))
@@ -630,7 +668,7 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
       if (view.panMoved) { view.panMoved = false; return; }
       if (view.camFocus) { view.camFocus = false; cx.notify(); }
     })
-    .children(scene).children(signs).children(focus ? [] : bubbles).children(chrome);
+    .children(backdrop).children(scene).children(signs).children(focus ? [] : bubbles).children(chrome);
 }
 
 // Pointer positions arrive in on-screen px, which carry the app's zoom; the stage is measured without it.

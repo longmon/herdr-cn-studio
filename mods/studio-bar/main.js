@@ -593,7 +593,7 @@ export function buildSpaceSessionTree(
       key,
       aliasKeys,
       face,
-      avatar: `mods/studio-bar/faces/${face}.svg`,
+      avatar: `mods/studio-bar/faces/${face}.png`,
       state,
       stateWord: SESSION_STATE_WORD[state] ?? "会话",
       title,
@@ -653,7 +653,7 @@ export function buildSpaceSessionTree(
       key,
       aliasKeys,
       face,
-      avatar: `mods/studio-bar/faces/${face}.svg`,
+      avatar: `mods/studio-bar/faces/${face}.png`,
       state,
       stateWord: SESSION_STATE_WORD[state] ?? "智能体",
       title,
@@ -705,7 +705,7 @@ export function buildSpaceSessionTree(
           key,
           aliasKeys,
           face,
-          avatar: `mods/studio-bar/faces/${face}.svg`,
+          avatar: `mods/studio-bar/faces/${face}.png`,
           state: "shell",
           stateWord: "终端",
           title,
@@ -734,7 +734,7 @@ export function buildSpaceSessionTree(
           key,
           aliasKeys,
           face,
-          avatar: `mods/studio-bar/faces/${face}.svg`,
+          avatar: `mods/studio-bar/faces/${face}.png`,
           state: "shell",
           stateWord: "终端",
           title,
@@ -1879,109 +1879,6 @@ export default class StudioBar extends View {
 
   // ---- 顶栏渲染 ----
 
-  renderSpacePills(t, spaceList, paneList, termState) {
-    const hasTabState = (space, target) => {
-      const tabIds = new Set((space.tabs ?? []).map((tab) => tab.id));
-      for (const pane of paneList) {
-        if (!pane.terminal || !tabIds.has(pane.tab)) continue;
-        if (termState.get(pane.terminal) === target) return true;
-      }
-      return false;
-    };
-
-    const aliases = readAliases();
-    const items = spaceList.map((space) => {
-      const active = Boolean(space.active);
-      const alert = space.status === "blocked" || hasTabState(space, "needs");
-      const working = !alert && (space.status === "working" || hasTabState(space, "working"));
-      const rawLabel = spaceDisplayName(space);
-      const label = resolveSpaceAlias(space, aliases) || rawLabel;
-      const dotColor = alert ? (t.dark ? t.warn : t.blocked) : t.working;
-      const nameTip = label !== rawLabel ? `${label}（原名：${rawLabel}）` : label;
-
-      return h_flex()
-        .id(`sb-space-${space.id}`)
-        .relative()
-        .h(24)
-        .px(10)
-        .flex_none()
-        .items_center()
-        .gap(5)
-        .rounded(7)
-        .cursor_pointer()
-        .role("tab")
-        .aria_selected(active)
-        .tooltip(alert ? `${nameTip} · 有会话等待你回复` : working ? `${nameTip} · 开发中` : nameTip)
-        .when(active, (el) => el.bg(t.accent).shadow_xs())
-        .when(!active, (el) => el.hover((h) => h.bg(t.hover)))
-        .on_mouse_down("left", stopDrag)
-        .on_click(() => run("space.select", { id: space.id }))
-        .on_mouse_down("right", (_e, cx) => {
-          cx.stop_propagation();
-          if (!this.isCheck) {
-            openOverlay({
-              mod: "menu",
-              kind: "popup",
-              width: 200,
-              height: 260,
-              props: { tab: "space", target: { id: space.id } },
-            });
-          }
-        })
-        .child(
-          div()
-            .max_w(108)
-            .truncate()
-            .text_size(12)
-            .font_weight(active ? 600 : 500)
-            .text_color(active ? t.accentText : t.muted)
-            .child(label),
-        )
-        .when(alert, (el) => el.child(
-          div()
-            .absolute()
-            .right(-1)
-            .top(-1)
-            .size(7)
-            .rounded_full()
-            .border(1.5)
-            .border_color(t.chrome)
-            .bg(dotColor)
-            .opacity(this.pulseOn ? 1 : 0.42),
-        ))
-        .when(!alert && working && !active, (el) => el.child(
-          div().size(5).flex_none().rounded_full().bg(t.working).opacity(0.85),
-        ));
-    });
-
-    const addBtn = h_flex()
-      .id("sb-space-add")
-      .size(24)
-      .flex_none()
-      .items_center()
-      .justify_center()
-      .rounded(7)
-      .cursor_pointer()
-      .role("button")
-      .accessibility_label("新建空间或标签")
-      .tooltip("新建空间或标签（右键直接新建空间）")
-      .hover((h) => h.bg(t.hover))
-      .on_mouse_down("left", stopDrag)
-      .on_click(() => this.openNewMenu())
-      .on_mouse_down("right", (_e, cx) => {
-        cx.stop_propagation();
-        run("space.new");
-      })
-      .child(plusIcon(t.muted));
-
-    return h_flex()
-      .flex_none()
-      .items_center()
-      .gap(4)
-      .children(items)
-      .child(addBtn);
-  }
-
   renderTabPills(t, activeSpace, paneList) {
     const tabs = activeSpace?.tabs ?? [];
     if (tabs.length <= 1) return null;
@@ -2086,9 +1983,11 @@ export default class StudioBar extends View {
 
     if (summary.total === 0) {
       return h_flex()
-        .flex_none()
+        .flex_1()
+        .min_w(16)
         .h_full()
         .items_center()
+        .justify_center()
         .gap(6)
         .when(Boolean(noticePill), (el) => el.child(noticePill))
         .when(!noticePill, (el) => el.child(
@@ -2148,9 +2047,11 @@ export default class StudioBar extends View {
     };
 
     return h_flex()
-      .flex_none()
+      .flex_1()
+      .min_w(16)
       .h_full()
       .items_center()
+      .justify_center()
       .gap(6)
       .when(Boolean(noticePill), (el) => el.child(noticePill))
       .when(!noticePill, (el) => el
@@ -2378,35 +2279,9 @@ export default class StudioBar extends View {
       .on_click((_e, cx) => this.toggleSpacesRail(cx))
       .child(sidebarIcon(railOpen ? t.accent : t.muted));
 
-    // 常驻可见「全部 N ▾」空间总览下拉按钮（绝不被横向滚动挤掉）
-    const allSpacesBtn = h_flex()
-      .id("sb-spaces-all-btn")
-      .h(24)
-      .px(8)
-      .gap(4)
-      .flex_none()
-      .items_center()
-      .rounded(7)
-      .cursor_pointer()
-      .bg(t.surface)
-      .border(1)
-      .border_color(t.border)
-      .hover((h) => h.bg(t.hoverSoft))
-      .role("button")
-      .accessibility_label(`查看全部 ${spaceList.length} 个空间`)
-      .tooltip("查看并切换全部空间")
-      .on_mouse_down("left", stopDrag)
-      .on_click(() => this.openSpacesPopup())
-      .when(anyAlert, (el) => el.child(
-        div()
-          .size(6)
-          .flex_none()
-          .rounded_full()
-          .bg(t.dark ? t.warn : t.blocked)
-          .opacity(this.pulseOn ? 1 : 0.42),
-      ))
-      .child(div().whitespace_nowrap().text_size(11).font_weight(600).text_color(t.text).child(`全部 ${spaceList.length}`))
-      .child(div().whitespace_nowrap().text_size(10).text_color(t.muted).child("▾"));
+    // 精简顶栏：移除重复的空间胶囊条与原 sb-spaces-all-btn 入口按钮（空间与会话统一由左侧分组树管理）；
+    // 仅保留侧栏开关、多标签时的极简标签胶囊、居中状态摘要（拖拽留白）与右侧控制集群。
+    const hasMultiTabs = Boolean(activeSpace && activeSpace.tabs?.length > 1);
 
     return h_flex()
       .id("studio-bar-root")
@@ -2420,20 +2295,15 @@ export default class StudioBar extends View {
       .border_b(1)
       .border_color(t.border)
       .child(railBtn)
-      .child(
+      .when(hasMultiTabs, (el) => el.child(
         h_flex()
-          .id("sb-left-cluster")
-          .flex_1()
+          .id("sb-tabs-wrap")
           .min_w(0)
           .h_full()
           .items_center()
-          .gap(6)
           .overflow_x_scrollbar()
-          .child(this.renderSpacePills(t, spaceList, paneList, summary.termState))
-          .when(Boolean(activeSpace && activeSpace.tabs?.length > 1), (el) =>
-            el.child(this.renderTabPills(t, activeSpace, paneList))),
-      )
-      .child(allSpacesBtn)
+          .child(this.renderTabPills(t, activeSpace, paneList)),
+      ))
       .child(this.renderStatusCluster(t, summary))
       .child(this.renderRightControls(t));
   }
