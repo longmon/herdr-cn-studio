@@ -37,6 +37,7 @@ export const DOCK_LAST_KEY = "studio-cn.dock-last";
 export const ORIENT_KEY = "studio-cn.orient";
 export const SPACES_RAIL_KEY = "studio-cn.spaces-rail-v2";
 export const PLACES_KEY = "studio-cn.places";
+export const ALIASES_KEY = "studio-cn.aliases";
 export const PIP_FLAG_KEY = "studio-cn.pip";
 export const PIP_PLACE_KEY = "studio-cn.pip-place";
 export const PIP_SIZE_KEY = "studio-cn.pip-size";
@@ -225,6 +226,103 @@ export function readSpacesRail() {
   return true;
 }
 
+function normalizeAliases(raw) {
+  const out = { spaces: {}, sessions: {} };
+  if (!raw || typeof raw !== "object") return out;
+  if (raw.spaces && typeof raw.spaces === "object") {
+    for (const [k, v] of Object.entries(raw.spaces)) {
+      const key = String(k ?? "").trim();
+      const val = typeof v === "string" ? v.trim() : "";
+      if (key && val) out.spaces[key] = val;
+    }
+  }
+  if (raw.sessions && typeof raw.sessions === "object") {
+    for (const [k, v] of Object.entries(raw.sessions)) {
+      const key = String(k ?? "").trim();
+      const val = typeof v === "string" ? v.trim() : "";
+      if (key && val) out.sessions[key] = val;
+    }
+  }
+  return out;
+}
+
+export function readAliases() {
+  const fromShared = shared(ALIASES_KEY);
+  if (fromShared && typeof fromShared === "object" && (fromShared.spaces || fromShared.sessions)) {
+    return normalizeAliases(fromShared);
+  }
+  try {
+    const stored = localStorage.getItem(ALIASES_KEY);
+    if (stored) return normalizeAliases(JSON.parse(stored));
+  } catch {}
+  return { spaces: {}, sessions: {} };
+}
+
+function persistAliases(next) {
+  const clean = normalizeAliases(next);
+  setShared(ALIASES_KEY, clean);
+  try {
+    localStorage.setItem(ALIASES_KEY, JSON.stringify(clean));
+  } catch {}
+  return clean;
+}
+
+function uniqueKeys(keys) {
+  const seen = new Set();
+  const list = Array.isArray(keys) ? keys : [keys];
+  for (const raw of list) {
+    const k = String(raw ?? "").trim();
+    if (k) seen.add(k);
+  }
+  return [...seen];
+}
+
+export function resolveSpaceAlias(space, aliases = null) {
+  const id = typeof space === "string" ? space : space?.id;
+  if (!id) return null;
+  const map = aliases ? normalizeAliases(aliases) : readAliases();
+  const val = map.spaces[String(id)];
+  return val ? val : null;
+}
+
+export function resolveSessionAlias(keys, aliases = null) {
+  const list = uniqueKeys(keys);
+  if (!list.length) return null;
+  const map = aliases ? normalizeAliases(aliases) : readAliases();
+  for (const k of list) {
+    if (map.sessions[k]) return map.sessions[k];
+  }
+  return null;
+}
+
+export function saveSpaceAlias(spaceId, name) {
+  const id = String(spaceId ?? "").trim();
+  if (!id) return readAliases();
+  const next = readAliases();
+  const trimmed = String(name ?? "").trim();
+  if (trimmed) next.spaces[id] = trimmed;
+  else delete next.spaces[id];
+  const saved = persistAliases(next);
+  if (!checking()) {
+    try {
+      run("space.rename", { id, name: trimmed });
+    } catch {}
+  }
+  return saved;
+}
+
+export function saveSessionAlias(keys, name) {
+  const list = uniqueKeys(keys);
+  if (!list.length) return readAliases();
+  const next = readAliases();
+  const trimmed = String(name ?? "").trim();
+  for (const k of list) {
+    if (trimmed) next.sessions[k] = trimmed;
+    else delete next.sessions[k];
+  }
+  return persistAliases(next);
+}
+
 export function faceIndex(key, count = 24) {
   let h = 2166136261;
   for (const ch of String(key ?? "")) {
@@ -336,18 +434,25 @@ export function buildSpaceSessionTree(
   const placeMap = places && typeof places === "object" ? places : {};
   const now = Number.isFinite(options.now) ? options.now : Date.now();
   const focusedTerm = options.focusedTerminal ?? null;
+  const aliases = options.aliases ? normalizeAliases(options.aliases) : readAliases();
 
-  const groups = sList.map((space) => ({
-    id: space.id,
-    name: spaceDisplayName(space),
-    active: Boolean(space.active),
-    other: false,
-    space,
-    sessions: [],
-    alertCount: 0,
-    workingCount: 0,
-    doneCount: 0,
-  }));
+  const groups = sList.map((space) => {
+    const rawName = spaceDisplayName(space);
+    const customName = resolveSpaceAlias(space, aliases);
+    return {
+      id: space.id,
+      name: customName || rawName,
+      rawName,
+      custom: Boolean(customName),
+      active: Boolean(space.active),
+      other: false,
+      space,
+      sessions: [],
+      alertCount: 0,
+      workingCount: 0,
+      doneCount: 0,
+    };
+  });
   const groupById = new Map(groups.map((g) => [g.id, g]));
   const otherGroup = {
     id: "__other__",
@@ -458,9 +563,11 @@ export function buildSpaceSessionTree(
     }
 
     const key = addr || raw.sessionId || tab?.id || `${raw.agent ?? "s"}-${raw.pid ?? Math.random()}`;
+    const aliasKeys = uniqueKeys([addr, raw.sessionId]);
+    if (!aliasKeys.length && tab?.id) aliasKeys.push(String(tab.id));
     const face = faceIndex(key);
     const placeTopic = addr ? placeMap[addr]?.topic : null;
-    const title = cleanSnippet(
+    const rawTitle = cleanSnippet(
       placeTopic
         || raw.customTitle
         || (hasChecklist ? deadhd.title : "")
@@ -474,6 +581,8 @@ export function buildSpaceSessionTree(
         || "会话",
       40,
     ) || "会话";
+    const customTitle = resolveSessionAlias(aliasKeys, aliases);
+    const title = customTitle || rawTitle;
     const since = raw.statusUpdatedAt ?? raw.lastMeaningfulAt ?? raw.startedAt ?? agent?.since ?? null;
     const updatedAt = Math.max(raw.statusUpdatedAt ?? 0, raw.lastMeaningfulAt ?? 0, agent?.since ?? 0) || 0;
     const isActive = Boolean(
@@ -482,11 +591,14 @@ export function buildSpaceSessionTree(
 
     pushSession(space?.id ?? null, {
       key,
+      aliasKeys,
       face,
       avatar: `mods/studio-bar/faces/${face}.svg`,
       state,
       stateWord: SESSION_STATE_WORD[state] ?? "会话",
       title,
+      rawTitle,
+      custom: Boolean(customTitle),
       badge: detectBadge(raw, agent, term, pane),
       elapsed: since ? formatElapsed(now - since) : "",
       updatedAt,
@@ -517,8 +629,9 @@ export function buildSpaceSessionTree(
     else if (agent.status === "done") state = "done";
 
     const key = agent.address;
+    const aliasKeys = uniqueKeys([key]);
     const face = faceIndex(key);
-    const title = cleanSnippet(
+    const rawTitle = cleanSnippet(
       placeMap[key]?.topic
         || cleanLiveTitle(agent.title, agent.program?.name)
         || pane?.name
@@ -529,6 +642,8 @@ export function buildSpaceSessionTree(
         || "智能体",
       40,
     ) || "智能体";
+    const customTitle = resolveSessionAlias(aliasKeys, aliases);
+    const title = customTitle || rawTitle;
     const since = agent.since ?? null;
     const isActive = Boolean(
       focusedTerm ? key === focusedTerm : (agent.focused || (space?.active && tab?.active && pane?.focused)),
@@ -536,11 +651,14 @@ export function buildSpaceSessionTree(
 
     pushSession(space?.id ?? null, {
       key,
+      aliasKeys,
       face,
       avatar: `mods/studio-bar/faces/${face}.svg`,
       state,
       stateWord: SESSION_STATE_WORD[state] ?? "智能体",
       title,
+      rawTitle,
+      custom: Boolean(customTitle),
       badge: detectBadge(null, agent, term, pane),
       elapsed: since ? formatElapsed(now - since) : "",
       updatedAt: since ?? 0,
@@ -565,9 +683,10 @@ export function buildSpaceSessionTree(
         addedForTab = true;
         const term = termByAddr.get(pane.terminal) ?? null;
         const key = pane.terminal;
+        const aliasKeys = uniqueKeys([key]);
         const face = faceIndex(key);
         const liveTitle = cleanLiveTitle(pane.title || term?.title, pane.program?.name || term?.program?.name);
-        const title = cleanSnippet(
+        const rawTitle = cleanSnippet(
           placeMap[key]?.topic
             || pane.name
             || liveTitle
@@ -577,16 +696,21 @@ export function buildSpaceSessionTree(
             || "终端",
           40,
         ) || "终端";
+        const customTitle = resolveSessionAlias(aliasKeys, aliases);
+        const title = customTitle || rawTitle;
         const isActive = Boolean(
           focusedTerm ? key === focusedTerm : (space.active && tab.active && pane.focused),
         );
         pushSession(space.id, {
           key,
+          aliasKeys,
           face,
           avatar: `mods/studio-bar/faces/${face}.svg`,
           state: "shell",
           stateWord: "终端",
           title,
+          rawTitle,
+          custom: Boolean(customTitle),
           badge: detectBadge(null, null, term, pane),
           elapsed: "",
           updatedAt: 0,
@@ -601,14 +725,21 @@ export function buildSpaceSessionTree(
       }
       if (!addedForTab) {
         const key = tab.id;
+        const aliasKeys = uniqueKeys([key]);
         const face = faceIndex(key);
+        const rawTitle = cleanSnippet(tabDisplayName(tab, pList, space) || "终端", 40) || "终端";
+        const customTitle = resolveSessionAlias(aliasKeys, aliases);
+        const title = customTitle || rawTitle;
         pushSession(space.id, {
           key,
+          aliasKeys,
           face,
           avatar: `mods/studio-bar/faces/${face}.svg`,
           state: "shell",
           stateWord: "终端",
-          title: cleanSnippet(tabDisplayName(tab, pList, space) || "终端", 40) || "终端",
+          title,
+          rawTitle,
+          custom: Boolean(customTitle),
           badge: "终端",
           elapsed: "",
           updatedAt: 0,
@@ -1098,6 +1229,8 @@ export default class StudioBar extends View {
 
   initSpacesPopup(cx) {
     this.collapsedSpaces = new Set();
+    this.hoverKey = null;
+    this.renaming = null;
     this.spacesPopupHandle = cx.focus_handle();
     if (this.isCheck) return;
     this.spacesPopupHandle.focus();
@@ -1106,6 +1239,8 @@ export default class StudioBar extends View {
   initSpacesRail() {
     // 轻量只读视图：默认展开全部 Space 分组，绝不启动 scan.sh、账号轮询或 nextCommand()
     this.collapsedSpaces = new Set();
+    this.hoverKey = null;
+    this.renaming = null;
   }
 
   initBar(cx) {
@@ -1123,6 +1258,8 @@ export default class StudioBar extends View {
     savePref(DOCK_LAST_KEY, initialDock === "hidden" ? initialLast : initialDock);
     savePref(ORIENT_KEY, initialOrient);
     saveSpacesRail(initialSpacesRail);
+    // 启动时把持久化自定义名称同步至 shared()，供 studio-office / studio-pane 实时读取
+    persistAliases(readAliases());
     setShared(PIP_FLAG_KEY, initialDock === "pip");
 
     const existingScan = shared(SCAN_SHARED_KEY);
@@ -1201,7 +1338,63 @@ export default class StudioBar extends View {
     this.pollAccounts(cx, true);
   }
 
+  releaseRenameInput() {
+    const old = this.renaming;
+    this.renaming = null;
+    if (old) {
+      old.closed = true;
+      try {
+        old.input?.release?.();
+      } catch {}
+    }
+  }
+
+  startRename(spec, cx) {
+    this.releaseRenameInput();
+    const input = InputState.new({
+      value: spec.currentName ?? "",
+      placeholder: spec.placeholder ?? "输入名称，留空恢复默认",
+    });
+    const entry = { ...spec, input, closed: false };
+    input.on("submit", (_e, later) => {
+      if (this.renaming === entry && !entry.closed) this.commitRename(later);
+    });
+    input.on("blur", (_e, later) => {
+      later.timer.after(120, (afterCx) => {
+        if (this.renaming === entry && !entry.closed) this.cancelRename(afterCx);
+      });
+    });
+    this.renaming = entry;
+    input.focus();
+    cx.timer.after(60, () => {
+      if (this.renaming === entry && !entry.closed) input.focus();
+    });
+    cx.notify();
+  }
+
+  commitRename(cx) {
+    const entry = this.renaming;
+    if (!entry || entry.closed) return;
+    entry.closed = true;
+    const val = String(entry.input.value() ?? "").trim();
+    if (entry.kind === "space") saveSpaceAlias(entry.id, val);
+    else saveSessionAlias(entry.keys, val);
+    this.releaseRenameInput();
+    if (this.role === "spaces-popup") this.spacesPopupHandle?.focus?.();
+    cx?.notify?.();
+  }
+
+  cancelRename(cx) {
+    const entry = this.renaming;
+    if (!entry || entry.closed) return;
+    entry.closed = true;
+    this.releaseRenameInput();
+    if (this.role === "spaces-popup") this.spacesPopupHandle?.focus?.();
+    cx?.notify?.();
+  }
+
   close() {
+    this.releaseRenameInput();
     try {
       this.addInput?.release?.();
     } catch {}
@@ -1696,12 +1889,15 @@ export default class StudioBar extends View {
       return false;
     };
 
+    const aliases = readAliases();
     const items = spaceList.map((space) => {
       const active = Boolean(space.active);
       const alert = space.status === "blocked" || hasTabState(space, "needs");
       const working = !alert && (space.status === "working" || hasTabState(space, "working"));
-      const label = spaceDisplayName(space);
+      const rawLabel = spaceDisplayName(space);
+      const label = resolveSpaceAlias(space, aliases) || rawLabel;
       const dotColor = alert ? (t.dark ? t.warn : t.blocked) : t.working;
+      const nameTip = label !== rawLabel ? `${label}（原名：${rawLabel}）` : label;
 
       return h_flex()
         .id(`sb-space-${space.id}`)
@@ -1715,7 +1911,7 @@ export default class StudioBar extends View {
         .cursor_pointer()
         .role("tab")
         .aria_selected(active)
-        .tooltip(alert ? `${label} · 有会话等待你回复` : working ? `${label} · 开发中` : label)
+        .tooltip(alert ? `${nameTip} · 有会话等待你回复` : working ? `${nameTip} · 开发中` : nameTip)
         .when(active, (el) => el.bg(t.accent).shadow_xs())
         .when(!active, (el) => el.hover((h) => h.bg(t.hover)))
         .on_mouse_down("left", stopDrag)
@@ -2255,6 +2451,97 @@ export default class StudioBar extends View {
       if (state === "idle") return t.idle;
       return t.dim;
     };
+    const setHover = (key, hovered, cx) => {
+      if (hovered) {
+        if (this.hoverKey === key) return;
+        this.hoverKey = key;
+        cx.notify();
+      } else if (this.hoverKey === key) {
+        this.hoverKey = null;
+        cx.notify();
+      }
+    };
+    const inlineEditor = (id, entry, h = 24) => h_flex()
+      .id(id)
+      .flex_1()
+      .min_w(0)
+      .h(h)
+      .gap(4)
+      .items_center()
+      .on_mouse_down("left", stopDrag)
+      .on_key_down((e, later) => {
+        if (e.key === "escape") {
+          later.stop_propagation();
+          this.cancelRename(later);
+        }
+      })
+      .child(
+        Input.new(entry.input)
+          .h(h - 2)
+          .flex_1()
+          .min_w(0)
+          .px(6)
+          .rounded(5)
+          .border(1)
+          .border_color(t.accent)
+          .bg(t.raised)
+          .text_size(11)
+          .text_color(t.text),
+      )
+      .child(
+        h_flex()
+          .id(`${id}-ok`)
+          .size(18)
+          .flex_none()
+          .items_center()
+          .justify_center()
+          .rounded(4)
+          .cursor_pointer()
+          .bg(t.accent)
+          .tooltip("保存（Enter）· 留空恢复默认")
+          .on_mouse_down("left", (_e, later) => {
+            later.stop_propagation();
+            this.commitRename(later);
+          })
+          .child(div().text_size(10).font_weight(700).text_color(t.accentText).child("✓")),
+      )
+      .child(
+        h_flex()
+          .id(`${id}-cancel`)
+          .size(18)
+          .flex_none()
+          .items_center()
+          .justify_center()
+          .rounded(4)
+          .cursor_pointer()
+          .bg(t.raised)
+          .border(1)
+          .border_color(t.border)
+          .tooltip("取消（Esc）")
+          .on_mouse_down("left", (_e, later) => {
+            later.stop_propagation();
+            this.cancelRename(later);
+          })
+          .child(div().text_size(11).text_color(t.muted).child("×")),
+      );
+    const renamePenBtn = (id, tip, onStart) => h_flex()
+      .id(id)
+      .size(18)
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .rounded(4)
+      .cursor_pointer()
+      .role("button")
+      .accessibility_label(tip)
+      .tooltip(tip)
+      .hover((h) => h.bg(t.hover))
+      .on_mouse_down("left", stopDrag)
+      .on_click((_e, later) => {
+        later.stop_propagation();
+        onStart(later);
+      })
+      .child(div().text_size(10).text_color(t.muted).child("✎"));
 
     return groups.map((group) => {
       const isCollapsed = collapsed.has(group.id);
@@ -2266,6 +2553,12 @@ export default class StudioBar extends View {
           : group.doneCount > 0
             ? t.done
             : t.idle;
+      const groupHoverId = `space:${group.id}`;
+      const editingGroup = this.renaming?.kind === "space" && this.renaming.id === group.id;
+      const showGroupPen = !group.other && !editingGroup && (group.active || this.hoverKey === groupHoverId);
+      const groupTip = group.custom && group.rawName && group.rawName !== group.name
+        ? `${group.name}（原名：${group.rawName}）`
+        : group.name;
 
       const header = h_flex()
         .id(`${prefix}-grp-${group.id}`)
@@ -2281,9 +2574,11 @@ export default class StudioBar extends View {
         .cursor_pointer()
         .role("row")
         .aria_selected(group.active)
-        .bg(group.active ? t.selected : CLEAR)
-        .when(!group.active, (el) => el.hover((h) => h.bg(t.hoverSoft)))
-        .when(!group.other, (el) => el.on_click(() => {
+        .tooltip(groupTip)
+        .bg(group.active || editingGroup ? t.selected : CLEAR)
+        .when(!group.active && !editingGroup, (el) => el.hover((h) => h.bg(t.hoverSoft)))
+        .on_hover((hovered, cx) => setHover(groupHoverId, hovered, cx))
+        .when(!group.other && !editingGroup, (el) => el.on_click(() => {
           run("space.select", { id: group.id });
           if (closeSelf) closeSelf();
         }))
@@ -2319,37 +2614,56 @@ export default class StudioBar extends View {
             })
             .child(div().text_size(9).text_color(t.muted).child(isCollapsed ? "▸" : "▾")),
         )
-        .child(
-          div()
-            .flex_1()
-            .min_w(0)
-            .truncate()
-            .text_size(11)
-            .font_weight(group.active ? 700 : 600)
-            .text_color(group.active ? t.accent : t.text)
-            .child(group.name),
-        )
-        .when(hasAlert, (el) => el.child(
-          div().size(6).flex_none().rounded_full().bg(groupDot),
-        ))
-        .child(
-          div()
-            .flex_none()
-            .px(4)
-            .rounded(4)
-            .bg(group.active ? t.surface : t.raised)
-            .text_size(9)
-            .font_family(MONO)
-            .font_weight(600)
-            .text_color(hasAlert ? groupDot : t.muted)
-            .child(String(group.sessions.length)),
-        );
+        .when(editingGroup, (el) => el.child(inlineEditor(`${prefix}-edit-sp-${group.id}`, this.renaming, 22)))
+        .when(!editingGroup, (el) => el
+          .child(
+            div()
+              .flex_1()
+              .min_w(0)
+              .truncate()
+              .text_size(11)
+              .font_weight(group.active ? 700 : 600)
+              .text_color(group.active ? t.accent : t.text)
+              .child(group.name),
+          )
+          .when(showGroupPen, (el2) => el2.child(
+            renamePenBtn(`${prefix}-ren-sp-${group.id}`, "重命名空间", (later) => {
+              this.startRename({
+                kind: "space",
+                id: group.id,
+                currentName: group.name,
+                rawName: group.rawName,
+                placeholder: "输入空间名，留空恢复默认",
+              }, later);
+            }),
+          ))
+          .when(hasAlert, (el2) => el2.child(
+            div().size(6).flex_none().rounded_full().bg(groupDot),
+          ))
+          .child(
+            div()
+              .flex_none()
+              .px(4)
+              .rounded(4)
+              .bg(group.active ? t.surface : t.raised)
+              .text_size(9)
+              .font_family(MONO)
+              .font_weight(600)
+              .text_color(hasAlert ? groupDot : t.muted)
+              .child(String(group.sessions.length)),
+          ));
 
       const sessionRows = group.sessions.map((s) => {
         const dotColor = stateDotColor(s.state);
         const isAlert = s.state === "needs" || s.state === "approve";
         const showBadge = Boolean(s.badge && s.badge !== "终端");
-        const tip = [group.name, s.title, s.badge, s.stateWord, s.elapsed].filter(Boolean).join(" · ");
+        const sessHoverId = `session:${group.id}:${s.key}`;
+        const editingSession = this.renaming?.kind === "session" && this.renaming.id === `${group.id}:${s.key}`;
+        const showSessPen = !editingSession && (s.active || this.hoverKey === sessHoverId);
+        const titleWithRaw = s.custom && s.rawTitle && s.rawTitle !== s.title
+          ? `${s.title}（原名：${s.rawTitle}）`
+          : s.title;
+        const tip = [group.name, titleWithRaw, s.badge, s.stateWord, s.elapsed].filter(Boolean).join(" · ");
 
         return h_flex()
           .id(`${prefix}-s-${group.id}-${s.key}`)
@@ -2365,9 +2679,10 @@ export default class StudioBar extends View {
           .role("row")
           .aria_selected(s.active)
           .tooltip(tip)
-          .bg(s.active ? t.selected : CLEAR)
-          .when(!s.active, (el) => el.hover((h) => h.bg(t.hoverSoft)))
-          .on_click(() => jumpToSession(s.jumpTarget, closeSelf))
+          .bg(s.active || editingSession ? t.selected : CLEAR)
+          .when(!s.active && !editingSession, (el) => el.hover((h) => h.bg(t.hoverSoft)))
+          .on_hover((hovered, cx) => setHover(sessHoverId, hovered, cx))
+          .when(!editingSession, (el) => el.on_click(() => jumpToSession(s.jumpTarget, closeSelf)))
           .child(
             div()
               .relative()
@@ -2389,42 +2704,56 @@ export default class StudioBar extends View {
                   .size(6.5)
                   .rounded_full()
                   .border(1.5)
-                  .border_color(s.active ? t.selected : (mode === "popup" ? t.raised : t.surface))
+                  .border_color(s.active || editingSession ? t.selected : (mode === "popup" ? t.raised : t.surface))
                   .bg(dotColor),
               ),
           )
-          .child(
-            div()
-              .flex_1()
-              .min_w(0)
-              .truncate()
-              .text_size(11.5)
-              .font_weight(s.active || isAlert ? 600 : 400)
-              .text_color(isAlert ? dotColor : s.active ? t.text : t.text)
-              .child(s.title),
-          )
-          .when(showBadge, (el) => el.child(
-            div()
-              .flex_none()
-              .px(4)
-              .py(0.5)
-              .rounded(4)
-              .bg(t.raised)
-              .border(1)
-              .border_color(t.border)
-              .text_size(9)
-              .font_weight(500)
-              .text_color(t.muted)
-              .child(s.badge),
-          ))
-          .when(Boolean(s.elapsed), (el) => el.child(
-            div()
-              .flex_none()
-              .text_size(9)
-              .font_family(MONO)
-              .text_color(t.dim)
-              .child(s.elapsed),
-          ));
+          .when(editingSession, (el) => el.child(inlineEditor(`${prefix}-edit-s-${group.id}-${s.key}`, this.renaming, 24)))
+          .when(!editingSession, (el) => el
+            .child(
+              div()
+                .flex_1()
+                .min_w(0)
+                .truncate()
+                .text_size(11.5)
+                .font_weight(s.active || isAlert ? 600 : 400)
+                .text_color(isAlert ? dotColor : t.text)
+                .child(s.title),
+            )
+            .when(showSessPen, (el2) => el2.child(
+              renamePenBtn(`${prefix}-ren-s-${group.id}-${s.key}`, "重命名会话", (later) => {
+                this.startRename({
+                  kind: "session",
+                  id: `${group.id}:${s.key}`,
+                  keys: s.aliasKeys ?? [s.key],
+                  currentName: s.title,
+                  rawName: s.rawTitle,
+                  placeholder: "输入会话名，留空恢复默认",
+                }, later);
+              }),
+            ))
+            .when(showBadge, (el2) => el2.child(
+              div()
+                .flex_none()
+                .px(4)
+                .py(0.5)
+                .rounded(4)
+                .bg(t.raised)
+                .border(1)
+                .border_color(t.border)
+                .text_size(9)
+                .font_weight(500)
+                .text_color(t.muted)
+                .child(s.badge),
+            ))
+            .when(Boolean(s.elapsed), (el2) => el2.child(
+              div()
+                .flex_none()
+                .text_size(9)
+                .font_family(MONO)
+                .text_color(t.dim)
+                .child(s.elapsed),
+            )));
       });
 
       return v_flex()
@@ -2484,8 +2813,15 @@ export default class StudioBar extends View {
       .overflow_hidden()
       .track_focus(this.spacesPopupHandle)
       .tab_index(0)
-      .on_key_down((e) => {
-        if (e.key === "escape") closeSelf();
+      .on_key_down((e, later) => {
+        if (e.key === "escape") {
+          if (this.renaming) {
+            later.stop_propagation();
+            this.cancelRename(later);
+          } else {
+            closeSelf();
+          }
+        }
       })
       .child(
         h_flex()

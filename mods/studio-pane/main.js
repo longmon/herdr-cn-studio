@@ -7,6 +7,7 @@ import { h_flex } from "gpui-base";
 import { panes, agents, props, run, shared, theme } from "herdr";
 
 const PLACES_KEY = "studio-cn.places";
+const ALIASES_KEY = "studio-cn.aliases";
 const FONT = "Geist";
 const MONO_FONT = "Geist Mono";
 
@@ -50,6 +51,51 @@ function appearance() {
   if (bg.length < 6) return "light";
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(bg.slice(i, i + 2), 16) / 255);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.45 ? "dark" : "light";
+}
+
+function normalizeAliasMap(map) {
+  const out = {};
+  if (!map || typeof map !== "object" || Array.isArray(map)) return out;
+  for (const [k, v] of Object.entries(map)) {
+    if (typeof k !== "string" || !k.trim() || typeof v !== "string") continue;
+    const trimmed = v.trim();
+    if (trimmed) out[k] = trimmed;
+  }
+  return out;
+}
+
+export function readAliases() {
+  const raw = shared(ALIASES_KEY);
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    return {
+      spaces: normalizeAliasMap(raw.spaces),
+      sessions: normalizeAliasMap(raw.sessions),
+    };
+  }
+  try {
+    const stored = localStorage.getItem(ALIASES_KEY);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return {
+          spaces: normalizeAliasMap(parsed.spaces),
+          sessions: normalizeAliasMap(parsed.sessions),
+        };
+      }
+    }
+  } catch {}
+  return { spaces: {}, sessions: {} };
+}
+
+export function aliasForSession(keys, aliases = readAliases()) {
+  const map = aliases?.sessions;
+  if (!map || typeof map !== "object") return null;
+  for (const key of Array.isArray(keys) ? keys : [keys]) {
+    if (typeof key !== "string" || !key.trim()) continue;
+    const val = map[key];
+    if (typeof val === "string" && val.trim()) return val.trim();
+  }
+  return null;
 }
 
 function readPlace(terminal) {
@@ -167,8 +213,16 @@ export default class StudioPane extends View {
 
     const agent = demo ? null : this.agentFor(p);
     const place = demo ? null : readPlace(p.terminal ?? agent?.address ?? null);
+    const aliases = demo ? { spaces: {}, sessions: {} } : readAliases();
+    const sessionAlias = demo
+      ? null
+      : aliasForSession([p.terminal, agent?.address, p.tab, agent?.tab], aliases);
     const status = statusMeta(t, agent?.status ?? p.status ?? null);
-    const title = this.titleOf(p, place);
+    const defaultTitle = this.titleOf(p, place);
+    const title = sessionAlias ?? defaultTitle;
+    const titleTip = sessionAlias
+      ? `${sessionAlias}\n原名：${defaultTitle}${p.cwd ? ` · ${p.cwd}` : ""}`
+      : null;
     const keyTag = typeof place?.key === "string" && place.key.trim() && place.key.trim() !== title
       ? place.key.trim()
       : null;
@@ -217,6 +271,7 @@ export default class StudioPane extends View {
       .child(div().flex_none().min_w(0).max_w(280).truncate()
         .font_weight(p.focused ? 600 : 500)
         .text_color(p.focused ? t.text : t.muted)
+        .when(Boolean(titleTip), (el) => el.tooltip(titleTip))
         .child(title))
       .when(Boolean(status?.label) && (status.kind === "needs" || status.kind === "working"), (el) => el.child(
         h_flex().flex_none().h(17).px(6).rounded(9).items_center()

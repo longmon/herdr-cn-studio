@@ -234,7 +234,10 @@ export function officeState(item) {
 /** Herdr space of an item (by its terminal), else a key built from its folder. */
 export function spaceOf(item, agentList) {
   const agent = item.terminal ? agentList.find((a) => a.address === item.terminal) : null;
-  if (agent) return { key: `space:${agent.space}`, label: agent.space_name };
+  if (agent) {
+    const customSpace = String(shared("studio-cn.aliases")?.spaces?.[agent.space] ?? "").trim();
+    return { key: `space:${agent.space}`, label: customSpace || agent.space_name };
+  }
   const name = item.spot?.repo || String(item.raw?.cwd ?? "").replace(/\/+$/, "").split("/").pop() || "其他";
   return { key: `dir:${name}`, label: name };
 }

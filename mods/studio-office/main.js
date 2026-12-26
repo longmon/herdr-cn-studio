@@ -26,6 +26,56 @@ export const SCAN_SHARED_KEY = "studio-cn.scan";
 export const SCAN_REQ_KEY = "studio-cn.scan-req";
 export const FILTER_KEY = "studio-cn.filter";
 export const PLACES_KEY = "studio-cn.places";
+export const ALIASES_KEY = "studio-cn.aliases";
+
+function normalizeAliasMap(map) {
+  const out = {};
+  if (!map || typeof map !== "object" || Array.isArray(map)) return out;
+  for (const [k, v] of Object.entries(map)) {
+    if (typeof k !== "string" || !k.trim() || typeof v !== "string") continue;
+    const trimmed = v.trim();
+    if (trimmed) out[k] = trimmed;
+  }
+  return out;
+}
+
+export function normalizeAliases(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { spaces: {}, sessions: {} };
+  }
+  return {
+    spaces: normalizeAliasMap(raw.spaces),
+    sessions: normalizeAliasMap(raw.sessions),
+  };
+}
+
+export function readAliases() {
+  const val = shared(ALIASES_KEY);
+  if (val && typeof val === "object" && !Array.isArray(val)) return normalizeAliases(val);
+  try {
+    const raw = localStorage.getItem(ALIASES_KEY);
+    if (raw) return normalizeAliases(JSON.parse(raw));
+  } catch {}
+  return { spaces: {}, sessions: {} };
+}
+
+export function aliasForSpace(spaceId, aliases = readAliases()) {
+  if (typeof spaceId !== "string" || !spaceId.trim()) return null;
+  const norm = normalizeAliases(aliases);
+  const name = norm.spaces[spaceId];
+  return typeof name === "string" && name.trim() ? name.trim() : null;
+}
+
+export function aliasForSession(keys, aliases = readAliases()) {
+  const list = Array.isArray(keys) ? keys : [keys];
+  const norm = normalizeAliases(aliases);
+  for (const key of list) {
+    if (typeof key !== "string" || !key.trim()) continue;
+    const name = norm.sessions[key];
+    if (typeof name === "string" && name.trim()) return name.trim();
+  }
+  return null;
+}
 const DOCK_MODES = new Set(["right", "bottom", "pip", "hidden"]);
 const DOCK_CYCLE = ["right", "bottom", "pip"];
 const DOCK_CYCLE_SET = new Set(DOCK_CYCLE);
@@ -556,12 +606,26 @@ export function linksOf(item) {
   return links.filter((link) => link.url);
 }
 
-// The rail's names for the terminals the cards know: { [address]: { key, rest, topic, slack } }.
-export function placesOf(items) {
+// The rail's names for the terminals the cards know: { [address]: { key, rest, topic, space, slack } }.
+export function placesOf(items, aliases = { spaces: {}, sessions: {} }) {
   const places = {};
   for (const item of items) {
     if (!item.terminal || !item.spot) continue;
-    places[item.terminal] = { key: item.spot.key, rest: item.spot.rest, topic: item.topic ?? null, slack: item.spot.slack };
+    const sessionAlias = aliasForSession([
+      item.terminal,
+      item.sessionId,
+      item.raw?.id,
+      item.raw?.tabId,
+      item.agent?.tab,
+    ], aliases);
+    const spaceAlias = aliasForSpace(item.agent?.space ?? item.raw?.spaceId ?? item.spaceId ?? null, aliases);
+    places[item.terminal] = {
+      key: item.spot.key,
+      rest: item.spot.rest,
+      topic: sessionAlias ?? item.topic ?? null,
+      space: spaceAlias ?? item.spot.label ?? item.place ?? null,
+      slack: item.spot.slack,
+    };
   }
   return places;
 }
@@ -597,7 +661,9 @@ export function toolsParts(state = {}, branch = "") {
 
 // What a session is about, from the scanner's identity: the handoff it started from, the Slack thread it
 // answers, a pasted brief's heading, else the first sentence of its first prompt.
-export function topicOf(identity, key = null, objective = null) {
+export function topicOf(identity, key = null, objective = null, customAlias = null) {
+  const alias = clean(customAlias);
+  if (alias) return alias;
   if (!identity && !objective) return null;
   identity ??= {};
   const first = (value) => String(value).split(/(?<=[.?!])\s/)[0];
@@ -1115,7 +1181,7 @@ export default class StudioOffice extends View {
 
   // Herdr agents Pulse doesn't list, as cards: blocked -> Needs you, working -> Working,
   // done and idle -> Done. Claude Code agents are left to Pulse's own rows.
-  agentItems(now, claimed) {
+  agentItems(now, claimed, aliases = readAliases()) {
     const items = [];
     const list = agents();
     const present = new Set(list.map((a) => a.address));
@@ -1127,20 +1193,28 @@ export default class StudioOffice extends View {
       const since = this.since[a.address].at;
       const sessionId = `agent:${a.address}`;
       const ackKey = `${sessionId}+${a.seq}`;
+      const spaceAlias = aliasForSpace(a.space, aliases);
+      const effectiveSpaceName = clip(spaceAlias ?? a.space_name, 40);
+      const defaultName = agentName(a);
+      const sessionAlias = aliasForSession([a.address, sessionId, a.tab], aliases);
+      const effectiveTitle = clip(sessionAlias ?? defaultName, 60) ?? a.address;
       items.push({
         sessionId,
         pid: null,
         agent: a,
-        raw: { status: a.status, cwd: null, name: agentName(a) },
+        spaceId: a.space ?? null,
+        originalTitle: clip(defaultName, 60) ?? a.address,
+        customAlias: sessionAlias,
+        raw: { status: a.status, cwd: null, name: effectiveTitle, tabId: a.tab ?? null, spaceId: a.space ?? null },
         bucket: group === "attention" ? "wait" : group,
         group,
-        title: clip(agentName(a), 60) ?? a.address,
+        title: effectiveTitle,
         since,
         updatedAt: since,
         sortDate: since,
-        place: clip(a.space_name, 40),
-        spot: { key: null, rest: null, repo: null, label: clip(a.space_name, 40), slack: false },
-        topic: null,
+        place: effectiveSpaceName,
+        spot: { key: null, rest: null, repo: spaceAlias ?? null, label: effectiveSpaceName, slack: false },
+        topic: sessionAlias ?? null,
         round: null,
         lane: null,
         keyTag: null,
@@ -1182,6 +1256,8 @@ export default class StudioOffice extends View {
     // Another copy may have marked sessions since this one loaded.
     this.seen = strings(shared(SEEN_SHARED)) ?? this.seen;
     this.viewed = strings(shared(VIEWED_SHARED)) ?? this.viewed;
+    const aliases = readAliases();
+    const agentList = agents();
     const seen = new Set(this.seen);
     const live = liveTerminals();
     const claimed = new Set();
@@ -1192,6 +1268,7 @@ export default class StudioOffice extends View {
       const counts = hasChecklist ? deadhd.counts : null;
       const background = raw.background ?? { shells: 0, agents: 0, monitors: 0, total: 0 };
       const terminal = terminalOf(raw, live);
+      const spoke = terminal ? agentList.find((entry) => entry.address === terminal.address) : null;
       if (terminal) claimed.add(terminal.address);
 
       let bucket;
@@ -1209,9 +1286,8 @@ export default class StudioOffice extends View {
       }
       // A native agent's approval prompt is never on disk; when the agent reports to Herdr, its
       // blocked status is what tells us the session is waiting for the person.
-      if (raw.agent && raw.agent !== "claude" && terminal) {
-        const spoke = agents().find((entry) => entry.address === terminal.address);
-        if (spoke?.status === "blocked") bucket = "wait";
+      if (raw.agent && raw.agent !== "claude" && spoke?.status === "blocked") {
+        bucket = "wait";
       }
 
       let group = bucket === "wait" || bucket === "stall" ? "attention" : bucket === "done" ? "done" : "working";
@@ -1221,21 +1297,42 @@ export default class StudioOffice extends View {
 
       const since = raw.statusUpdatedAt ?? raw.startedAt ?? null;
       const updatedAt = Math.max(raw.statusUpdatedAt ?? 0, raw.lastMeaningfulAt ?? 0) || null;
-      const title = clip(firstNonEmpty(
+      const sessionAlias = aliasForSession([
+        terminal?.address,
+        raw.sessionId,
+        raw.id,
+        spoke?.tab,
+        raw.tabId,
+        raw.where?.tabId,
+        raw.where?.terminalId,
+      ], aliases);
+      const defaultTitle = clip(firstNonEmpty(
         hasChecklist ? deadhd.title : null,
         raw.customTitle,
         raw.agentName,
         raw.name,
         raw.lastPrompt ? clip(raw.lastPrompt, 60) : null,
       ), 60) ?? "未命名会话";
+      const title = clip(sessionAlias ?? defaultTitle, 60) ?? "未命名会话";
 
+      const spaceId = spoke?.space ?? raw.spaceId ?? raw.space ?? null;
+      const spaceAlias = aliasForSpace(spaceId, aliases);
       const location = clip(raw.location, 40);
-      const place = location && normalizeLabel(location) !== normalizeLabel(title) ? location : null;
-      const keyTag = deadhd?.key && deadhd.key.toLowerCase() !== title.trim().toLowerCase() ? deadhd.key : null;
+      const defaultPlace = location && normalizeLabel(location) !== normalizeLabel(defaultTitle) ? location : null;
+      const place = clip(spaceAlias ?? defaultPlace, 40);
+      const keyTag = deadhd?.key && deadhd.key.toLowerCase() !== defaultTitle.trim().toLowerCase() ? deadhd.key : null;
       const identity = raw.identity ?? null;
       const spot = placeOf(raw.cwd, identity?.thread ?? null);
+      if (spaceAlias) {
+        spot.label = spaceAlias;
+        spot.repo = spaceAlias;
+      }
       if (!spot.key && !spot.slack && deadhd?.key) spot.key = String(deadhd.key).toUpperCase();
-      const topic = clip(firstNonEmpty(chosenTitle(raw.customTitle), hasChecklist ? deadhd.title : null, topicOf(identity, spot.key, spot.key ? this.meta?.objectives?.[spot.key] : null)), 120);
+      const topic = clip(sessionAlias ?? firstNonEmpty(
+        chosenTitle(raw.customTitle),
+        hasChecklist ? deadhd.title : null,
+        topicOf(identity, spot.key, spot.key ? this.meta?.objectives?.[spot.key] : null, sessionAlias),
+      ), 120);
       const round = spot.key && Number.isFinite(identity?.round) ? identity.round : null;
       const lane = clean(identity?.thread?.lane);
 
@@ -1285,6 +1382,10 @@ export default class StudioOffice extends View {
       items.push({
         sessionId: raw.sessionId,
         pid: raw.pid,
+        agent: spoke ?? null,
+        spaceId,
+        originalTitle: defaultTitle,
+        customAlias: sessionAlias,
         raw,
         bucket,
         group,
@@ -1329,7 +1430,7 @@ export default class StudioOffice extends View {
       });
     }
 
-    for (const item of this.agentItems(now, claimed)) {
+    for (const item of this.agentItems(now, claimed, aliases)) {
       if (item.group === "done" && seen.has(item.ackKey)) continue;
       items.push(item);
     }
@@ -1366,6 +1467,8 @@ export default class StudioOffice extends View {
     if (!tokens.length) return true;
     const fields = [
       item.title,
+      item.originalTitle,
+      item.customAlias,
       item.topic,
       item.place,
       item.spot?.label,
@@ -1381,7 +1484,8 @@ export default class StudioOffice extends View {
 
   viewData(now = Date.now()) {
     const model = this.buildModel(now);
-    this.places = placesOf([...model.attention, ...model.working, ...model.done]);
+    const aliases = this.demo ? { spaces: {}, sessions: {} } : readAliases();
+    this.places = placesOf([...model.attention, ...model.working, ...model.done], aliases);
     const tokens = fold(this.query).split(/\s+/).filter(Boolean);
     const filter = (list) => (tokens.length ? list.filter((item) => this.matches(item, tokens)) : list);
     const attention = filter(model.attention);
@@ -1471,6 +1575,11 @@ export default class StudioOffice extends View {
     if (this.role === "pip") this.pipTick(cx);
     if (!this.isActiveDockMode()) return;
     if (this.syncScanSnapshot()) cx.notify();
+    const aliasesSnap = JSON.stringify(shared(ALIASES_KEY) ?? null);
+    if (aliasesSnap !== this.lastAliasesSnap) {
+      this.lastAliasesSnap = aliasesSnap;
+      cx.notify();
+    }
     if (this.focusKey() !== this.drawnFocus) cx.notify();
     // A page chip with nothing to open hands its notice here through the shared flash.
     const flash = shared(FLASH_KEY);
@@ -1758,7 +1867,7 @@ export default class StudioOffice extends View {
     const searching = Boolean(this.query);
     let handled = true;
     if ((key === "p" || key === "d" || key === "o") && control && alt && !command) {
-      // 交由 keys.json -> strip 单例处理停靠切换与方向切换；若按 Ctrl+Option+P 隐藏当前聚焦视图，先归还焦点。
+      // 交由 keys.json -> studio-bar 处理停靠切换与方向切换；若按 Ctrl+Option+P 隐藏当前聚焦视图，先归还焦点。
       if (key === "p" && this.handle?.is_focused?.()) this.leaveKeys();
       handled = false;
     } else if (key === "escape" && this.camFocus && !searching) {

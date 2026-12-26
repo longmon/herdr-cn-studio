@@ -6,16 +6,76 @@ const ROOT = resolve(import.meta.dir, "..");
 const readText = (rel) => readFileSync(resolve(ROOT, rel), "utf8");
 const readJson = (rel) => JSON.parse(readText(rel));
 
-// 轻量 mock Herdr / gpui-kit 运行时，使 pip.js 与 office-view.js 可在 bun test 中直接加载。
+// 轻量 mock Herdr / gpui-kit / gpui-base 运行时，使各模块可在 bun test 中直接加载。
 const sharedStore = new Map();
+const localStore = new Map();
 let mockThemeBg = "#FFFFFF";
+let mockAgents = [];
+let mockTerminals = [];
+let mockPanes = [];
+let mockProps = {};
+
+globalThis.localStorage = {
+  getItem: (k) => (localStore.has(k) ? localStore.get(k) : null),
+  setItem: (k, v) => { localStore.set(k, String(v)); },
+  removeItem: (k) => { localStore.delete(k); },
+};
+
+function makeEl(tag = "div") {
+  const rec = { tag, id: null, children: [], tooltip: null, text: [] };
+  const proxy = new Proxy(rec, {
+    get: (target, prop) => {
+      if (prop === "__rec") return target;
+      if (prop === "when") return (cond, fn) => (cond ? fn(proxy) : proxy);
+      if (prop === "id") return (v) => { target.id = v; return proxy; };
+      if (prop === "tooltip") return (v) => { target.tooltip = v; return proxy; };
+      if (prop === "child") return (c) => {
+        if (typeof c === "string" || typeof c === "number") target.text.push(String(c));
+        else if (c) target.children.push(c);
+        return proxy;
+      };
+      if (prop === "children") return (list) => {
+        for (const c of list ?? []) {
+          if (typeof c === "string" || typeof c === "number") target.text.push(String(c));
+          else if (c) target.children.push(c);
+        }
+        return proxy;
+      };
+      return () => proxy;
+    },
+  });
+  return proxy;
+}
+
+function collectText(el, out = []) {
+  const rec = el?.__rec;
+  if (!rec) return out;
+  out.push(...rec.text);
+  for (const child of rec.children) collectText(child, out);
+  return out;
+}
+
+function collectTooltips(el, out = []) {
+  const rec = el?.__rec;
+  if (!rec) return out;
+  if (rec.tooltip) out.push(rec.tooltip);
+  for (const child of rec.children) collectTooltips(child, out);
+  return out;
+}
+
+globalThis.window = {
+  platform: "macos",
+  visible: true,
+  paint_path: () => makeEl("path"),
+};
+
 mock.module("herdr", () => ({
   shared: (key) => sharedStore.get(key),
   setShared: (key, val) => { sharedStore.set(key, val); return null; },
-  agents: () => [],
+  agents: () => mockAgents,
   spaces: () => [],
-  terminals: () => [],
-  panes: () => [],
+  terminals: () => mockTerminals,
+  panes: () => mockPanes,
   focused: () => null,
   run: () => null,
   exec: async () => ({ code: 0, stdout: "", stderr: "" }),
@@ -25,41 +85,40 @@ mock.module("herdr", () => ({
   writeTextFile: async () => null,
   openOverlay: () => "ov-test",
   closeOverlay: () => null,
-  props: () => ({}),
+  props: () => mockProps,
   nextCommand: async () => new Promise(() => {}),
   layout: () => null,
   window: () => ({ platform: "macos", visible: true }),
   theme: () => ({ background: mockThemeBg }),
   settings: () => ({ zoom: 1 }),
 }));
-mock.module("gpui-kit", () => {
-  const makeEl = () => new Proxy({}, {
-    get: (_t, prop) => {
-      if (prop === "when") return (cond, fn) => (cond ? fn(makeEl()) : makeEl());
-      return () => makeEl();
+mock.module("gpui-kit", () => ({
+  div: () => makeEl("div"),
+  image: () => makeEl("image"),
+  svg: () => makeEl("svg"),
+  PathBuilder: {
+    fill: () => {
+      const b = { move_to: () => b, line_to: () => b, close: () => b, build: () => ({}) };
+      return b;
     },
-  });
-  return {
-    div: makeEl,
-    image: makeEl,
-    svg: makeEl,
-    View: class {},
-  };
-});
-mock.module("gpui-base", () => {
-  const makeEl = () => new Proxy({}, {
-    get: (_t, prop) => {
-      if (prop === "when") return (cond, fn) => (cond ? fn(makeEl()) : makeEl());
-      return () => makeEl();
+    stroke: () => {
+      const b = { move_to: () => b, line_to: () => b, close: () => b, build: () => ({}) };
+      return b;
     },
-  });
-  return {
-    h_flex: makeEl,
-    v_flex: makeEl,
-    InputState: { new: () => ({ focus() {}, on() {}, value() { return ""; }, release() {} }) },
-    Input: { new: makeEl },
-  };
-});
+  },
+  Background: {
+    linear_gradient: () => ({}),
+  },
+  View: class {},
+}));
+mock.module("gpui-base", () => ({
+  h_flex: () => makeEl("h_flex"),
+  v_flex: () => makeEl("v_flex"),
+  h_virtual_list: () => makeEl("h_virtual_list"),
+  VirtualListScrollHandle: { new: () => ({ scroll_to_item: () => {} }) },
+  InputState: { new: () => ({ focus() {}, on() {}, value() { return ""; }, release() {} }) },
+  Input: { new: () => makeEl("input") },
+}));
 
 import S_LANDSCAPE from "../mods/studio-office/scene-data.js";
 import S_PORTRAIT from "../mods/studio-office/scene-portrait.js";
@@ -100,6 +159,16 @@ const {
   sayBoxes,
   officeView,
 } = await import("../mods/studio-office/office-view.js");
+const {
+  default: StudioOffice,
+  ALIASES_KEY,
+  readAliases,
+  aliasForSpace,
+  aliasForSession,
+  placesOf,
+  topicOf,
+} = await import("../mods/studio-office/main.js");
+const { default: StudioPane } = await import("../mods/studio-pane/main.js");
 
 const SCENES = { landscape: S_LANDSCAPE, portrait: S_PORTRAIT, wide: S_WIDE };
 const LAYOUT = readJson("layouts/studio-cn.json");
@@ -558,13 +627,175 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     expect(src).not.toContain("CozyOffice");
   });
 
-  test("studio-pane/main.js 极简洁净且消费 studio-cn.places", () => {
+  test("studio-pane/main.js 极简洁净且消费 studio-cn.places 与 studio-cn.aliases", () => {
     const src = readText("mods/studio-pane/main.js");
     expect(src).toContain("studio-cn.places");
+    expect(src).toContain("studio-cn.aliases");
     expect(src).toContain("pane.zoom");
     expect(src).toContain("pane.close");
     expect(src).not.toContain("cozy-");
     expect(src).not.toContain("cn-pane");
     expect(src).not.toContain("cn-tabs");
+  });
+});
+
+describe("自定义空间与会话别名同步 (studio-cn.aliases)", () => {
+  const resetMocks = () => {
+    sharedStore.clear();
+    localStore.clear();
+    mockAgents = [];
+    mockTerminals = [];
+    mockPanes = [];
+    mockProps = {};
+  };
+
+  test("readAliases 缺失安全回退且过滤空白/非法值", () => {
+    resetMocks();
+    expect(ALIASES_KEY).toBe("studio-cn.aliases");
+    expect(readAliases()).toEqual({ spaces: {}, sessions: {} });
+
+    sharedStore.set(ALIASES_KEY, {
+      spaces: { "sp-1": "  核心网关  ", "sp-2": "   " },
+      sessions: { t1: "  支付重构  ", s2: "" },
+    });
+    expect(readAliases()).toEqual({
+      spaces: { "sp-1": "核心网关" },
+      sessions: { t1: "支付重构" },
+    });
+    expect(aliasForSpace("sp-1")).toBe("核心网关");
+    expect(aliasForSpace("sp-2")).toBeNull();
+    expect(aliasForSession(["missing", "t1"])).toBe("支付重构");
+    expect(aliasForSession(["missing", "s2"])).toBeNull();
+    expect(topicOf({ firstPrompt: "默认主题" }, null, null, "手动别名")).toBe("手动别名");
+    resetMocks();
+  });
+
+  test("studio-office buildModel / placesOf / matches 优先使用自定义空间名与会话名，清除后回退", () => {
+    resetMocks();
+    mockTerminals = [
+      { address: "t-1", state: "live", foreground: { pid: 101, cwd: "/repo/billing" }, cwd: "/repo/billing" },
+    ];
+    mockAgents = [
+      { address: "t-1", pane: "p-1", space: "sp-bill", space_name: "orig-space", tab: "tab-1", status: "working", app: "claude-code", seq: 1 },
+      { address: "t-2", pane: "p-2", space: "sp-gw", space_name: "gateway-raw", tab: "tab-2", status: "blocked", app: "codex", program: { name: "codex" }, title: "默认网关任务", seq: 2 },
+    ];
+
+    const office = new StudioOffice();
+    office.demo = false;
+    office.sessions = [
+      {
+        t: "s",
+        sessionId: "sess-1",
+        pid: 101,
+        status: "busy",
+        cwd: "/repo/billing",
+        name: "默认对账会话",
+        location: "orig-loc",
+        statusUpdatedAt: 1000,
+        lastMeaningfulAt: 1000,
+        where: { terminalId: "t-1" },
+      },
+    ];
+    office.seen = [];
+    office.viewed = [];
+    office.snoozed = {};
+    office.since = {};
+    office.query = "";
+    office.showAllDone = true;
+    office.showAllDoneInOffice = true;
+    office.meta = { roots: 0, pages: [], unreadablePages: [] };
+
+    // 1. 设置空间与会话自定义别名
+    sharedStore.set(ALIASES_KEY, {
+      spaces: { "sp-bill": "财务中台", "sp-gw": "边缘网关" },
+      sessions: { "t-1": "结算主线", "tab-2": "紧急热修复" },
+    });
+
+    const dataWithAlias = office.viewData(2000);
+    const s1 = dataWithAlias.model.working.find((it) => it.sessionId === "sess-1");
+    const s2 = dataWithAlias.model.attention.find((it) => it.sessionId === "agent:t-2");
+    expect(s1.title).toBe("结算主线");
+    expect(s1.topic).toBe("结算主线");
+    expect(s1.place).toBe("财务中台");
+    expect(s1.spot.label).toBe("财务中台");
+    expect(s2.title).toBe("紧急热修复");
+    expect(s2.topic).toBe("紧急热修复");
+    expect(s2.place).toBe("边缘网关");
+    expect(office.places["t-1"].topic).toBe("结算主线");
+    expect(office.places["t-1"].space).toBe("财务中台");
+    expect(office.places["t-2"].topic).toBe("紧急热修复");
+    expect(office.places["t-2"].space).toBe("边缘网关");
+
+    // 搜索可同时命中自定义名与原名
+    expect(office.matches(s1, ["结算主线"])).toBe(true);
+    expect(office.matches(s1, ["财务中台"])).toBe(true);
+    expect(office.matches(s1, ["默认对账会话"])).toBe(true);
+
+    // placesOf 独立调用校验
+    const pl = placesOf([s1], { spaces: { "sp-bill": "新空间" }, sessions: { "sess-1": "新会话" } });
+    expect(pl["t-1"].topic).toBe("新会话");
+    expect(pl["t-1"].space).toBe("新空间");
+
+    // 2. 清除别名后回退默认名
+    sharedStore.set(ALIASES_KEY, { spaces: {}, sessions: {} });
+    const dataDefault = office.viewData(3000);
+    const d1 = dataDefault.model.working.find((it) => it.sessionId === "sess-1");
+    const d2 = dataDefault.model.attention.find((it) => it.sessionId === "agent:t-2");
+    expect(d1.title).toBe("默认对账会话");
+    expect(d1.place).toBe("orig-loc");
+    expect(d2.title).toBe("默认网关任务");
+    expect(d2.place).toBe("gateway-raw");
+    expect(office.places["t-1"].topic).toBeNull();
+    resetMocks();
+  });
+
+  test("studio-pane 优先渲染自定义会话名并在 tooltip 保留原始上下文，清除后回退", () => {
+    resetMocks();
+    mockPanes = [
+      {
+        pane: "p-1",
+        terminal: "t-1",
+        tab: "tab-1",
+        title: "zsh",
+        name: null,
+        cwd: "/repo/billing",
+        branch: "main",
+        status: "working",
+        program: { name: "claude", agent: true, shell: false },
+        focused: true,
+        zoomed: false,
+      },
+    ];
+    mockAgents = [{ address: "t-1", pane: "p-1", tab: "tab-1", status: "working" }];
+    mockProps = { pane: "p-1", terminal: "t-1" };
+    sharedStore.set("studio-cn.places", { "t-1": { key: "API-9", topic: "默认主题" } });
+
+    const pane = new StudioPane();
+    pane.init();
+
+    // 1. 命中 terminalAddress 自定义名
+    sharedStore.set(ALIASES_KEY, { spaces: {}, sessions: { "t-1": "我的专属窗格" } });
+    let tree = pane.render();
+    expect(collectText(tree)).toContain("我的专属窗格");
+    expect(collectTooltips(tree).some((tip) => tip.includes("原名：默认主题"))).toBe(true);
+
+    // 2. 命中 tabId 自定义名
+    sharedStore.set(ALIASES_KEY, { spaces: {}, sessions: { "tab-1": "按Tab命名" } });
+    tree = pane.render();
+    expect(collectText(tree)).toContain("按Tab命名");
+
+    // 3. 清除别名后回退默认主题
+    sharedStore.set(ALIASES_KEY, { spaces: {}, sessions: {} });
+    tree = pane.render();
+    expect(collectText(tree)).toContain("默认主题");
+    expect(collectTooltips(tree).some((tip) => tip.includes("原名："))).toBe(false);
+    resetMocks();
+  });
+
+  test("studio-bar/main.js 暴露 studio-cn.aliases / saveSpaceAlias / saveSessionAlias 契约", () => {
+    const src = readText("mods/studio-bar/main.js");
+    expect(src).toContain('ALIASES_KEY = "studio-cn.aliases"');
+    expect(src).toContain("export function saveSpaceAlias");
+    expect(src).toContain("export function saveSessionAlias");
   });
 });
