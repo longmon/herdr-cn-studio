@@ -33,15 +33,23 @@ export const keepView = (scene = S) => [scene.keep[0] - scene.room[0], scene.kee
 
 /**
  * 按方向偏好与容器宽高解析当前使用的场景数据对象。
- * orientMode: "auto" | "landscape" | "portrait"
- * scenes: { landscape, portrait? }
+ * orientMode: "auto" | "portrait" | "wide" | "landscape"
+ * scenes: { landscape, portrait?, wide? }
  */
 export function resolveScene(orientMode, W, H, scenes = { landscape: S }) {
   const land = scenes?.landscape ?? S;
   const port = scenes?.portrait ?? null;
-  if (orientMode === "landscape") return land;
+  const wide = scenes?.wide ?? null;
   if (orientMode === "portrait") return port ?? land;
-  return Number(W) > 0 && Number(H) > Number(W) * 1.05 ? (port ?? land) : land;
+  if (orientMode === "wide") return wide ?? land;
+  if (orientMode === "landscape") return land;
+  const w = Number(W);
+  const h = Number(H);
+  if (w > 0 && h > 0) {
+    if (h > w * 1.05) return port ?? land;
+    if (w > h * 2.65) return wide ?? land;
+  }
+  return land;
 }
 
 export function lookIndex(id, scene = S) {
@@ -206,6 +214,9 @@ export const TOP_INSET = 52;
 const FOCUS_W = 660;
 const MAX_FOCUS_H = 540;
 const MIN_FOCUS_W = 240;
+const MIN_FOCUS_BAND_H = 142;
+const HEAD_TOP_PAD = 54;
+const HEAD_BOTTOM_PAD = 56;
 /**
  * Camera rectangle in world px for a view of `vw` × `vh` screen px.
  * focus: a person from layout().people to frame. Else the overview, which never moves with the
@@ -217,29 +228,47 @@ const MIN_FOCUS_W = 240;
  *  moves the head left so that the memo card drawn right of it still fits.
  */
 export function camera(vw, vh, focus, bounds, o = {}, scene = S) {
-  const aspect = vw > 0 ? vh / vw : 1;
+  const safeW = Number(vw) > 0 ? Number(vw) : 1;
+  const safeH = Number(vh) > 0 ? Number(vh) : 1;
+  const aspect = safeH / safeW;
+  const inset = Number.isFinite(o.inset) ? o.inset : TOP_INSET;
+  const band = Math.max(1, safeH - inset);
+  const keep = keepView(scene), pad = 8;
   if (focus) {
-    // 同时满足 w <= FOCUS_W 与 w * (H/W) <= MAX_FOCUS_H（下限 MIN_FOCUS_W 保护），确保竖屏聚焦不缩成远景。
-    const w = Math.max(MIN_FOCUS_W, Math.min(FOCUS_W, aspect > 0 ? MAX_FOCUS_H / aspect : FOCUS_W));
-    const h = w * aspect, at = Number.isFinite(o.at) ? o.at : 0.36;
-    return { x: focus.head[0] - w * at, y: focus.head[1] + 14 - h * 0.5, w, h };
+    // 同时满足 w <= FOCUS_W 与 w * (H/W) <= MAX_FOCUS_H（下限 MIN_FOCUS_W 保护），确保竖屏聚焦不缩成远景；
+    // 在极扁底部窗口中若可用带高度不足以容纳人物与头顶气泡，适度拉远相机以防截顶或截底。
+    let w = Math.max(MIN_FOCUS_W, Math.min(FOCUS_W, aspect > 0 ? MAX_FOCUS_H / aspect : FOCUS_W));
+    const maxFocusW = Math.max(FOCUS_W, (keep[2] - keep[0]) + pad * 2);
+    if (w * aspect * (band / safeH) < MIN_FOCUS_BAND_H && aspect > 0) {
+      const needW = (MIN_FOCUS_BAND_H * (safeH / band)) / aspect;
+      w = Math.min(maxFocusW, Math.max(w, needW));
+    }
+    const h = w * aspect;
+    const k = safeW / w;
+    const at = Number.isFinite(o.at) ? o.at : 0.36;
+    const headScreenY = inset + band * 0.52;
+    let y = focus.head[1] - headScreenY / k;
+    const topClear = (focus.head[1] - HEAD_TOP_PAD) - inset / k;
+    const botClear = (focus.head[1] + HEAD_BOTTOM_PAD) - safeH / k;
+    if (topClear >= botClear) {
+      if (y > topClear) y = topClear;
+      if (y < botClear) y = botClear;
+    }
+    return { x: focus.head[0] - w * at, y, w, h };
   }
   const b = bounds && Number.isFinite(bounds[0]) ? bounds : roomView(scene);
-  const keep = keepView(scene), pad = 8;
   const clamp = (v, lo, hi) => (hi < lo ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)));
-  const inset = Number.isFinite(o.inset) ? o.inset : TOP_INSET;
-  const band = Math.max(1, vh - inset);
   // as wide as the room, and wide enough that the keep box fits the band under the chips
   let w = Math.max(b[2] - b[0], keep[2] - keep[0]) + pad * 2;
-  w = Math.max(w, ((keep[3] - keep[1]) + pad * 2) * vw / band);
+  w = Math.max(w, ((keep[3] - keep[1]) + pad * 2) * safeW / band);
   const h = w * aspect;
-  const k = vw / w;
+  const k = safeW / w;
   // the keep box centred in the band, a room that fits on screen centred whole, and never a keep
   // box that leaves the band
   let y = (keep[1] + keep[3]) / 2 - (inset + band / 2) / k;
   if (h >= b[3] - b[1] + pad * 2) y = (b[1] + b[3]) / 2 - h / 2;
   if (keep[1] < y + inset / k) y = keep[1] - inset / k;
-  else if (keep[3] > y + vh / k) y = keep[3] - vh / k;
+  else if (keep[3] > y + safeH / k) y = keep[3] - safeH / k;
   return {
     x: clamp((keep[0] + keep[2]) / 2 - w / 2, b[0] - pad, b[2] + pad - w),
     y,

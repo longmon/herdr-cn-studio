@@ -7,7 +7,7 @@ import { LOOK, lookCamera, zoomAt, panBy, panStep, pinchFactor, wheelFactor } fr
 
 export const PIP_KEY = "studio-cn.pip";
 const ART = "mods/studio-office/art";
-const FONT = "Nunito";
+const FONT = "Geist";
 const MOVE = { duration: 450, easing: "ease-in-out" };
 // While a pinch, a ⌘ + scroll or a drag is moving the view, the scene keeps up with the pointer.
 const LIVE = 40;
@@ -35,8 +35,12 @@ export function stepWalk(rec, feet, now) {
   const walking = now < rec.at + rec.ms;
   return { to: feet, slot: walking ? rec.slot : 1 - rec.slot, at: now, ms: walkMs(rec.to, feet) };
 }
-const STATE_HEX = { needs: "#E0603F", approve: "#D9805F", working: "#E5B54F", done: "#79A877", idle: "#A39A90" };
+const STATE_PALETTE = {
+  light: { needs: "#EF4444", approve: "#F59E0B", working: "#2563EB", done: "#10B981", idle: "#94A3B8" },
+  dark: { needs: "#FB7185", approve: "#FBBF24", working: "#38BDF8", done: "#34D399", idle: "#64748B" },
+};
 const STATE_WORD = { needs: "等你回", approve: "待确认", working: "开发中", done: "已完成", idle: "摸鱼中" };
+const stateHex = (tone, state) => (STATE_PALETTE[tone] ?? STATE_PALETTE.light)[state] ?? STATE_PALETTE.light.idle;
 
 // Speech bubbles. As on the chiikawa beach, everyone in the office says one line: the last thing
 // their session said (sayLine). Needs you and Approve lead with their glyph and say the most, Done
@@ -50,7 +54,6 @@ export const SAY_GLYPH = { needs: "say-needs", approve: "say-ask", done: "say-do
 // tailIn px into the bubble; a bubble keeps `edge` px inside the view and floats `bob` px up and
 // down, never into the band; a crowded one fades to `faded`.
 export const SAY = { tailW: 11, tailH: 7, tailIn: 9, edge: 4, faded: 0.55, bob: 2 };
-const SAY_INK = { text: "#3B2E2A", idle: "#3B2E2A8C", needs: "#B5402F", approve: "#A85A3C" };
 
 /** 字符宽度估算（复用 place.js 的 charEm，避免循环依赖）。 */
 export const sayEm = charEm;
@@ -136,12 +139,17 @@ export function sayBoxes(list, { W, H, k = 1, top = BAND, hovered = null } = {})
 }
 
 /** A speech bubble's inside: the glyph, the line, and the tail under it. */
-function sayBubble(b) {
+function sayBubble(b, t, tone) {
   const fs = b.fs, idle = b.state === "idle";
-  const ink = idle ? SAY_INK.idle : SAY_INK[b.state] ?? SAY_INK.text;
+  const ink = idle ? t.bubbleIdle
+    : b.state === "needs" ? t.bubbleNeeds
+      : b.state === "approve" ? t.bubbleApprove
+        : t.bubbleText;
   const bold = b.state === "needs" || b.state === "approve";
   let pill = div().absolute().left(0).top(0).w(b.w).h(b.h).flex().items_center().justify_center()
-    .gap(Math.round(fs * 0.35)).px(Math.round(fs * 0.75)).rounded(b.h / 2).bg("#FFFFFF").shadow_sm();
+    .gap(Math.round(fs * 0.35)).px(Math.round(fs * 0.75)).rounded(b.h / 2)
+    .bg(t.bubble).border(1).border_color(b.state === "needs" ? `${t.bubbleNeeds}55` : b.state === "approve" ? `${t.bubbleApprove}55` : t.bubbleBorder)
+    .shadow_sm();
   if (b.glyph) pill = pill.child(div().flex_none().w(Math.round(fs * 1.1)).h(Math.round(fs * 1.2)).child(imageOf(`${ART}/fx/${b.glyph}.svg`)));
   if (b.text) {
     pill = pill.child(div().whitespace_nowrap().text_size(fs).font_family(FONT).text_color(ink)
@@ -149,15 +157,55 @@ function sayBubble(b) {
   }
   const lift = b.lift ?? 0;
   return div().absolute().left(0).top(0).size_full()
-    .when(lift > 0, (el) => el.child(div().absolute().left(b.tail + SAY.tailW / 2 - 1).top(b.h - 1).w(2).h(lift + 1).bg("#FFFFFF")))
-    .child(div().absolute().left(b.tail).top(b.h - 1 + lift).w(SAY.tailW).h(SAY.tailH).opacity(idle ? 0.7 : 1)
+    .when(lift > 0, (el) => el.child(div().absolute().left(b.tail + SAY.tailW / 2 - 1).top(b.h - 1).w(2).h(lift + 1).bg(t.bubbleBorder)))
+    .child(div().absolute().left(b.tail).top(b.h - 1 + lift).w(SAY.tailW).h(SAY.tailH).opacity(tone === "dark" ? 0.18 : idle ? 0.7 : 1)
       .child(imageOf(`${ART}/fx/say-tail.svg`)))
     .child(pill);
 }
 
 const TOKENS = {
-  light: { stage: "#F3EADA", chip: "#FFF6E6F2", chipText: "#3B2E2A", chipMuted: "#8A7868", line: "#E3D2B8", memo: "#FFFBF4", sign: "#2B3350", signText: "#FFFFFF" },
-  dark: { stage: "#1D2032", chip: "#262434F0", chipText: "#F1E8DA", chipMuted: "#A9A2B8", line: "#49445E", memo: "#2E2B3D", sign: "#F4EEDF", signText: "#2B3350" },
+  light: {
+    stage: "#F7F8FA",
+    surface: "#FFFFFF",
+    chip: "#FFFFFFEE",
+    chipActive: "#2563EB",
+    chipActiveText: "#FFFFFF",
+    chipText: "#111827",
+    chipMuted: "#667085",
+    line: "#E4E7EC",
+    hover: "#F1F5F9",
+    memo: "#FFFFFF",
+    bubble: "#FFFFFF",
+    bubbleBorder: "#E4E7EC",
+    bubbleText: "#111827",
+    bubbleIdle: "#667085B8",
+    bubbleNeeds: "#EF4444",
+    bubbleApprove: "#D97706",
+    accent: "#2563EB",
+    sign: "#111827",
+    signText: "#FFFFFF",
+  },
+  dark: {
+    stage: "#11141C",
+    surface: "#181D29",
+    chip: "#181D29EE",
+    chipActive: "#38BDF8",
+    chipActiveText: "#0B1120",
+    chipText: "#F1F5F9",
+    chipMuted: "#94A3B8",
+    line: "#262D3D",
+    hover: "#1F2636",
+    memo: "#181D29",
+    bubble: "#1E2534",
+    bubbleBorder: "#2D364A",
+    bubbleText: "#F1F5F9",
+    bubbleIdle: "#94A3B8B8",
+    bubbleNeeds: "#FB7185",
+    bubbleApprove: "#FBBF24",
+    accent: "#38BDF8",
+    sign: "#F1F5F9",
+    signText: "#11141C",
+  },
 };
 
 export function appearance() {
@@ -213,55 +261,45 @@ function src(tone, d) {
   return `${ART}/${tone}/${d.name}.svg`;
 }
 
-// The top band: the office block's first 52 px (place.js keeps people, bubbles and zone plates
-// below it). cn-tabs floats at its left, 12 px in, no wider than its COMPACT_MAX (360) plus
-// Herdr's frame; the chips sit right of it, one row, centred on the bar.
+// 顶栏高度度量：FULL（预留顶部空间）、DOCK（嵌入式右侧/底部超薄停靠栏，reserve 为 0）、MINI（悬浮小窗）。
 export const BAND = 52;
 export const CHIP_TOP = 18, CHIP_H = 28, CHIP_GAP = 6, BAND_RIGHT = 12;
 export const TABS_RESERVE = 12 + 360 + 4 + 8;
-// 三种视图顶栏度量：FULL（全屏 tab，预留 cn-tabs 宽度）、DOCK（嵌入式右侧/底部停靠栏，reserve 为 0）、MINI（悬浮小窗）。
 const FULL = { band: BAND, chipTop: CHIP_TOP, chipH: CHIP_H, reserve: TABS_RESERVE, right: BAND_RIGHT };
-export const DOCK = { band: 38, chipTop: 7, chipH: 24, reserve: 0, right: 8 };
-export const MINI = { band: 34, chipTop: 5, chipH: 24, reserve: 6, right: 6 };
-// Left to right as drawn; `drop` is the order chips leave a narrow band in (PiP leaves last, and only
-// when it no longer fits).
-// The head row's space name and branch are gone (the rail marks the space, the pane header shows the
-// branch, and an unnamed space's name can be a folder id), and so is the bare "?" (the ? key and the
-// search chip's tip still say how to list the keys). The three state chips read like the people's
-// hover lines: a state dot, the state's word, how many.
+export const DOCK = { band: 36, chipTop: 6, chipH: 24, reserve: 0, right: 6 };
+export const MINI = { band: 32, chipTop: 4, chipH: 24, reserve: 6, right: 6 };
+// Left to right as drawn; `drop` is the order chips leave a narrow band in (待回复与已完成最后隐藏).
 const BAND_CHIPS = [
-  { id: "o-overview", w: 84, cw: 64, drop: 3 },
-  { id: "o-read", w: 88, cw: 64, drop: 1 },
-  { id: "o-search", w: 100, cw: 66, drop: 2 },
-  { id: "o-working", w: 92, cw: 78, drop: 4 },
-  { id: "o-needs", w: 96, cw: 78, drop: 6 },
-  { id: "o-done", w: 84, cw: 78, drop: 5 },
+  { id: "o-overview", w: 74, cw: 54, drop: 3 },
+  { id: "o-read", w: 76, cw: 54, drop: 1 },
+  { id: "o-search", w: 76, cw: 28, drop: 2 },
+  { id: "o-working", w: 80, cw: 66, drop: 4 },
+  { id: "o-needs", w: 82, cw: 66, drop: 6 },
+  { id: "o-done", w: 76, cw: 64, drop: 5 },
 ];
 const DOCK_OPTIONS = [
+  { id: "right", short: "右", label: "右侧", tip: "停靠窗口右侧" },
+  { id: "bottom", short: "底", label: "底部", tip: "停靠窗口底部" },
   { id: "pip", short: "浮", label: "浮窗", tip: "切换为悬浮小窗" },
-  { id: "right", short: "右", label: "右侧", tip: "停靠屏幕右侧" },
-  { id: "bottom", short: "底", label: "底部", tip: "停靠屏幕底部" },
 ];
-const ORIENT_WORD = { auto: "自动适配", landscape: "横版", portrait: "竖版" };
-// In the small window a typed query keeps the search chip to the last, so what is typed stays
-// visible; a full office keeps its own order.
+const ORIENT_WORD = { auto: "自动", portrait: "竖版", wide: "超宽", landscape: "横版" };
+const ACTUAL_ORIENT_WORD = { portrait: "竖版", wide: "超宽", landscape: "横版" };
+// 悬浮窗中输入搜索词时，搜索胶囊保持最后隐藏以保留当前输入内容可见。
 const SEARCH_QUERY_DROP = 7;
 
-/** 停靠与方向切换胶囊的几何尺寸，供 band() 与单测共用。 */
+/** 停靠与四态方向切换胶囊的几何尺寸，供 band() 与单测共用。 */
 export function dockControlLayout(W, orientMode = "auto", actualOrient = "landscape") {
-  const compact = W < 460;
-  const actualWord = actualOrient === "portrait" ? "竖版" : "横版";
-  const segW = compact ? 22 : 40;
+  const compact = W < 420;
+  const actualWord = ACTUAL_ORIENT_WORD[actualOrient] ?? "横版";
+  const segW = compact ? 22 : 36;
   const segGap = 2;
   const segPad = 2;
   const dockW = segPad * 2 + segW * DOCK_OPTIONS.length + segGap * (DOCK_OPTIONS.length - 1);
   const gap = compact ? 4 : 6;
-  const orientLabel = orientMode === "landscape"
-    ? "横版"
-    : orientMode === "portrait"
-      ? "竖版"
-      : compact ? "自动" : `自动·${actualWord}`;
-  const orientW = compact ? 42 : orientMode === "auto" ? 76 : 48;
+  const orientLabel = orientMode === "auto"
+    ? (compact ? "自动" : `自动·${actualWord}`)
+    : (ORIENT_WORD[orientMode] ?? "自动");
+  const orientW = compact ? 36 : orientMode === "auto" ? 72 : 44;
   return {
     compact,
     segW,
@@ -308,15 +346,21 @@ export function bandChips(W, parts = {}) {
   });
 }
 
-function bandChip(t, c, label, opts = {}) {
+function bandChip(t, tone, c, label, opts = {}) {
   const compact = Boolean(c.compact);
-  return div().id(c.id).absolute().left(c.x).top(c.y).w(c.w).h(c.h).px(c.w > 40 ? (compact ? 7 : 10) : 0).flex().items_center()
-    .justify_center().gap(compact ? 4 : 6).rounded(c.h / 2).bg(opts.on ? t.chipText : t.chip).border(1)
-    .border_color(opts.ring ? STATE_HEX.approve : t.line)
-    .when(Boolean(opts.click), (el) => el.cursor_pointer().hover((s) => s.border_color(t.chipMuted)))
-    .when(Boolean(opts.dot), (el) => el.child(div().size(compact ? 7 : 8).flex_none().rounded(4).bg(opts.dot)))
-    .child(div().flex_1().min_w(0).truncate().text_size(compact ? 11 : 12).font_family(FONT).font_bold()
-      .text_color(opts.muted ? t.chipMuted : opts.on ? t.chip : t.chipText).when(c.w <= 40, (el) => el.flex_none()).child(label))
+  const active = Boolean(opts.on);
+  const iconOnly = c.w <= 34;
+  return div().id(c.id).absolute().left(c.x).top(c.y).w(c.w).h(c.h).px(iconOnly ? 0 : compact ? 6 : 9).flex().items_center()
+    .justify_center().gap(compact ? 3 : 5).rounded(c.h / 2)
+    .bg(active ? t.chipActive : t.chip).border(1)
+    .border_color(opts.ring ? stateHex(tone, "approve") : active ? t.chipActive : t.line)
+    .when(Boolean(opts.click), (el) => el.cursor_pointer().hover((s) => s.border_color(active ? t.chipActive : t.chipMuted)))
+    .when(Boolean(opts.dot), (el) => el.child(div().size(compact ? 6 : 7).flex_none().rounded(4).bg(active ? t.chipActiveText : opts.dot)))
+    .child(div().min_w(0).truncate().text_size(11).font_family(FONT).font_semibold()
+      .text_color(active ? t.chipActiveText : opts.muted ? t.chipMuted : t.chipText)
+      .when(!iconOnly, (el) => el.flex_1())
+      .when(iconOnly, (el) => el.flex_none())
+      .child(label))
     .when(Boolean(opts.tip), (el) => el.tooltip(opts.tip))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .when(Boolean(opts.click), (el) => el.on_click((_e, cx) => opts.click(cx)));
@@ -324,7 +368,7 @@ function bandChip(t, c, label, opts = {}) {
 
 // 顶栏左侧停靠与方向切换胶囊（仅在浮窗与停靠栏可见；父容器不拦截 mouse_down 以保留 PiP 拖拽）。
 function dockControlBar(view, t, M, W, orientMode, actualOrient) {
-  const dockMode = view.dockMode?.() ?? "pip";
+  const dockMode = view.dockMode?.() ?? "right";
   const cfg = dockControlLayout(W, orientMode, actualOrient);
   const startX = M.right;
   const dockSeg = div().id("o-dock-switch").h(M.chipH).px(cfg.segPad).flex().items_center().gap(cfg.segGap)
@@ -333,23 +377,23 @@ function dockControlBar(view, t, M, W, orientMode, actualOrient) {
       const active = dockMode === opt.id;
       return div().id(`o-dock-${opt.id}`).w(cfg.segW).h(M.chipH - 6).flex().items_center().justify_center()
         .rounded((M.chipH - 6) / 2).cursor_pointer()
-        .when(active, (el) => el.bg(t.chipText))
-        .when(!active, (el) => el.hover((s) => s.bg(t.line)))
+        .when(active, (el) => el.bg(t.chipActive))
+        .when(!active, (el) => el.hover((s) => s.bg(t.hover)))
         .tooltip(opt.tip)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => view.setDockMode?.(opt.id, cx))
-        .child(div().whitespace_nowrap().text_size(11).font_family(FONT).font_bold()
-          .text_color(active ? t.chip : t.chipMuted)
+        .child(div().whitespace_nowrap().text_size(11).font_family(FONT).font_semibold()
+          .text_color(active ? t.chipActiveText : t.chipMuted)
           .child(cfg.compact ? opt.short : opt.label));
     }));
   const modeWord = ORIENT_WORD[orientMode] ?? ORIENT_WORD.auto;
   const orientBtn = div().id("o-orient-btn").w(cfg.orientW).h(M.chipH).flex().items_center().justify_center()
     .rounded(M.chipH / 2).bg(t.chip).border(1).border_color(t.line).cursor_pointer()
     .hover((s) => s.border_color(t.chipMuted))
-    .tooltip(`当前方向：${modeWord}（实际渲染：${cfg.actualWord}，点击切换横版/竖版/自动）`)
+    .tooltip(`当前方向：${modeWord}（实际渲染：${cfg.actualWord}，点击切换 自动/竖版/超宽/横版）`)
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => view.cycleOrient?.(cx))
-    .child(div().whitespace_nowrap().text_size(11).font_family(FONT).font_bold().text_color(t.chipText)
+    .child(div().whitespace_nowrap().text_size(11).font_family(FONT).font_semibold().text_color(t.chipText)
       .child(cfg.orientLabel));
   const node = div().id("o-controls").absolute().left(startX).top(M.chipTop).h(M.chipH).flex().items_center().gap(cfg.gap)
     .child(dockSeg)
@@ -357,9 +401,10 @@ function dockControlBar(view, t, M, W, orientMode, actualOrient) {
   return { node, reserve: startX + cfg.totalW + 6, compact: cfg.compact };
 }
 
-function band(view, t, M, W, counts, focus, opts = {}) {
+function band(view, t, tone, M, W, counts, focus, opts = {}) {
   const parts = view.bandParts?.() ?? {};
   const pages = parts.pageCount ?? 0;
+  const filter = Array.isArray(parts.filter) ? parts.filter : [];
   const needs = counts.needs + counts.approve;
   const mini = Boolean(opts.mini);
   const dock = Boolean(opts.dock);
@@ -368,13 +413,29 @@ function band(view, t, M, W, counts, focus, opts = {}) {
   const actualOrient = view.activeOrient ?? "landscape";
   const ctrl = showControls ? dockControlBar(view, t, M, W, orientMode, actualOrient) : null;
   const compact = ctrl ? ctrl.compact : false;
+  const hasFilter = (id) => filter.includes(id);
   const spec = {
     "o-overview": () => ["← 总览", { tip: "返回办公室全景 (Esc)", click: (cx) => { view.camFocus = false; cx.notify(); } }],
     "o-read": () => [`${pages} 待读`, { tip: `${pages} 个待读页面：打开最早的一个 (Tab)`, click: (cx) => view.openPages?.(cx) }],
-    "o-search": () => [parts.query || (compact ? "⌕" : "⌕ 搜索"), { muted: !parts.query, ring: parts.searching, tip: "搜索成员：办公室获得焦点后直接输入 · 按 ? 查看全部快捷键", click: (cx) => view.focusSearch?.(cx) }],
-    "o-working": () => [`${STATE_WORD.working} ${counts.working}`, { dot: STATE_HEX.working, tip: `${counts.working} 人正在工位开发` }],
-    "o-needs": () => [`${STATE_WORD.needs} ${needs}`, { dot: STATE_HEX.needs, tip: `${needs} 人正在等你：跳转到等待最久的会话 (空格)`, click: (cx) => view.officeJump("reply", cx) }],
-    "o-done": () => [`${STATE_WORD.done} ${counts.done}`, { dot: STATE_HEX.done, tip: `${counts.done} 人已完成：按最早顺序依次跳转 (⇧空格)`, click: (cx) => view.officeJump("done", cx) }],
+    "o-search": () => [parts.query || (compact ? "⌕" : "⌕ 搜索"), { muted: !parts.query, ring: parts.searching, tip: "搜索成员：获得焦点后直接输入 · 按 ? 查看快捷键", click: (cx) => view.focusSearch?.(cx) }],
+    "o-working": () => [`${STATE_WORD.working} ${counts.working}`, {
+      dot: stateHex(tone, "working"),
+      on: hasFilter("working"),
+      tip: `${counts.working} 人正在工位开发 · 点击筛选`,
+      click: (cx) => view.toggleFilter?.("working", cx),
+    }],
+    "o-needs": () => [`${STATE_WORD.needs} ${needs}`, {
+      dot: stateHex(tone, "needs"),
+      on: hasFilter("attention"),
+      tip: `${needs} 人正在等你 · 点击筛选（空格跳转最久待回复）`,
+      click: (cx) => (view.toggleFilter ? view.toggleFilter("attention", cx) : view.officeJump?.("reply", cx)),
+    }],
+    "o-done": () => [`${STATE_WORD.done} ${counts.done}`, {
+      dot: stateHex(tone, "done"),
+      on: hasFilter("done"),
+      tip: `${counts.done} 人已完成 · 点击筛选（⇧空格依次跳转）`,
+      click: (cx) => (view.toggleFilter ? view.toggleFilter("done", cx) : view.officeJump?.("done", cx)),
+    }],
   };
   const chips = bandChips(W, {
     pages,
@@ -387,22 +448,26 @@ function band(view, t, M, W, counts, focus, opts = {}) {
     right: M.right,
     top: M.chipTop,
     h: M.chipH,
-  }).map((c) => bandChip(t, c, ...spec[c.id]()));
+  }).map((c) => bandChip(t, tone, c, ...spec[c.id]()));
   return ctrl ? [ctrl.node, ...chips] : chips;
 }
 
 /**
- * view: the CozyOffice instance (sel, camFocus, stage, timeText, goTo, grabKeys, ...).
- * items: visible card items. mini: a small floating window (MINI metrics). dock: embedded right/bottom
- * dock panel (DOCK metrics, reserve=0). scenes: { landscape, portrait? }. orientMode: "auto"|"landscape"|"portrait".
+ * view: StudioOffice 实例 (sel, camFocus, stage, timeText, goTo, grabKeys, ...).
+ * items: 当前可见会话列表。mini: 悬浮小窗 (MINI 度量)。dock: 嵌入式右侧/底部停靠栏 (DOCK 度量，reserve=0)。
+ * scenes: { landscape, portrait?, wide? }. orientMode: "auto"|"portrait"|"wide"|"landscape".
  */
-export function officeView(view, items, now, { mini = false, dock = false, scenes = null, orientMode = "auto" } = {}) {
+export function officeView(view, items, now, { mini = false, dock = false, scenes = null, orientMode = "auto", counts: countsOverride = null } = {}) {
   const tone = appearance();
   const t = TOKENS[tone];
   const M = mini ? MINI : dock ? DOCK : FULL;
   const W = Math.max(1, view.stage?.w ?? 800), H = Math.max(1, view.stage?.h ?? 300);
   const sceneData = scenes ? resolveScene(orientMode, W, H, scenes) : undefined;
-  view.activeOrient = sceneData?.roomSprite === "room-portrait" ? "portrait" : "landscape";
+  view.activeOrient = sceneData?.roomSprite === "room-portrait"
+    ? "portrait"
+    : sceneData?.roomSprite === "room-wide"
+      ? "wide"
+      : "landscape";
   const input = sceneInput(items);
   // The seat memory lives in shared(), which a preview window's demo copy may share with the
   // window in use: a demo copy keeps out of it, so the two never overwrite each other's seats.
@@ -411,10 +476,9 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
   const byId = new Map(input.sessions.map((s) => [s.id, s]));
   const selected = view.sel && byId.has(view.sel) ? byId.get(view.sel) : null;
   const focus = view.camFocus && selected ? L.people[selected.id] : null;
-  // The person's look (zoom.js: pinch, ⌘ + scroll, drag) lies over the overview; a focus frame sets
-  // it aside. PiP and dock panels keep their own band height free.
+  // 概览与聚焦都传递 M.band，确保人物与气泡完整落在超薄顶栏下方不被遮挡。
   const base = camera(W, H, null, L.bounds, { inset: M.band }, sceneData);
-  const cam = focus ? camera(W, H, focus, L.bounds, { at: focusAt(W) }, sceneData) : lookCamera(base, view.look ?? null, L.bounds);
+  const cam = focus ? camera(W, H, focus, L.bounds, { inset: M.band, at: focusAt(W) }, sceneData) : lookCamera(base, view.look ?? null, L.bounds);
   view.cams = { base, shown: cam, room: L.bounds, W, H };
   const k = W / cam.w;
   const sx = (x) => (x - cam.x) * k, sy = (y) => (y - cam.y) * k;
@@ -482,7 +546,7 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
       .tooltip(personTip(s.item, input.spaces.find((sp) => sp.key === s.space)?.label, s.state));
     scene.push(el);
   });
-  const bubbles = sayLayer(view, says, W, H, k, M.band);
+  const bubbles = sayLayer(view, says, W, H, k, M.band, t, tone);
   // Bubbles go over the zone plates, so a plate never covers what someone says; while someone is
   // framed they stay in the scene, under the spotlight that dims everyone else.
   if (focus) scene.push(...bubbles);
@@ -505,25 +569,39 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
         .child(div().whitespace_nowrap().text_size(g.fs).font_family(FONT).font_weight(900).text_color(t.signText)
           .child(g.text)))));
 
-  const counts = { working: 0, needs: 0, approve: 0, done: 0 };
-  for (const s of input.sessions) if (s.state in counts) counts[s.state]++;
+  const counts = countsOverride ?? view.allCounts ?? (() => {
+    const out = { working: 0, needs: 0, approve: 0, done: 0 };
+    for (const s of input.sessions) if (s.state in out) out[s.state]++;
+    return out;
+  })();
 
   // In the PiP only the band moves the window, so its move cursor and tip live there (the scene
   // root keeps the default arrow over the room); a press on it is not stopped, so Herdr drags.
   const chrome = mini
     ? [div().id("o-pip-bar").absolute().left(0).top(0).right(0).h(M.band).cursor_move().tooltip("拖拽移动小窗")]
     : [];
-  chrome.push(...band(view, t, M, W, counts, focus, { mini, dock, orientMode }));
+  chrome.push(...band(view, t, tone, M, W, counts, focus, { mini, dock, orientMode }));
   if (L.hidden > 0) {
     chrome.push(div().id("o-hidden").absolute().left(10).bottom(8).h(22).px(9).flex().items_center().rounded(11).bg(t.chip)
-      .border(1).border_color(t.line).text_size(11).font_family(FONT).font_bold().text_color(t.chipMuted)
+      .border(1).border_color(t.line).text_size(11).font_family(FONT).font_semibold().text_color(t.chipMuted)
       .child(`大厅另有 +${L.hidden} 人`));
   }
-  if (focus) chrome.push(memo(view, t, selected, focus, sx, sy, W, H, now, M.band));
+  if (view.err) {
+    chrome.push(div().id("o-scan-err").absolute().left(10).bottom(L.hidden > 0 ? 34 : 8).h(24).px(9).flex().items_center().gap(6)
+      .rounded(12).bg(t.chip).border(1).border_color(`${stateHex(tone, "needs")}66`).shadow_sm()
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .child(div().max_w(Math.max(120, W - 110)).truncate().text_size(11).font_family(FONT).text_color(stateHex(tone, "needs")).child(view.err))
+      .child(div().id("o-scan-retry").px(6).h(18).flex().items_center().rounded(9).cursor_pointer()
+        .bg(t.hover).hover((s) => s.bg(t.line))
+        .text_size(10).font_family(FONT).font_semibold().text_color(t.chipText)
+        .on_click((_e, cx) => { view.requestScan?.(); cx.notify(); })
+        .child("重试")));
+  }
+  if (focus) chrome.push(memo(view, t, tone, selected, focus, sx, sy, W, H, now, M.band));
   if (!input.sessions.length) {
     chrome.push(div().id("o-empty").absolute().left(0).right(0).bottom(14).flex().justify_center()
       .child(div().px(12).h(26).flex().items_center().rounded(13).bg(t.chip).border(1).border_color(t.line)
-        .text_size(12).font_family(FONT).font_bold().text_color(t.chipMuted).child(view.emptyMessage?.() ?? "办公室暂时风平浪静")));
+        .text_size(12).font_family(FONT).font_semibold().text_color(t.chipMuted).child(view.emptyMessage?.() ?? "办公室暂时风平浪静")));
   }
 
   // Pinch and ⌘ + scroll zoom about the pointer, and dragging the room moves the view, here and in
@@ -653,59 +731,77 @@ export function focusAt(W) {
   return 0.36 * W + 46 + w <= W - 10 ? 0.36 : Math.max(30 / W, (W - 10 - w - 46) / W);
 }
 
-/** 计算 Memo 备忘卡片屏幕位置：优先右/左侧；左右均放不下时在窄屏下贴合人物下方或上方居中弹出。 */
+/** 计算 Memo 备忘卡片屏幕位置：优先右/左侧；极扁底部压缩卡片高度防溢出；窄屏居中于人物上/下方避让顶栏。 */
 export function memoRect(headX, headY, W, H, bandTop = BAND) {
-  const cardH = 150;
+  const flatBottom = H < 280;
+  const cardH = flatBottom ? Math.min(136, Math.max(96, H - bandTop - 12)) : 150;
   const w = Math.min(memoWidth(W), Math.max(120, W - 16));
-  const clampTop = (t) => Math.max(bandTop, Math.min(t, Math.max(bandTop, H - cardH)));
-  if (headX + 46 + w <= W - 10) {
-    return { left: headX + 46, top: clampTop(headY - 30), w, placement: "right" };
+  const minTop = bandTop + 4;
+  const maxTop = Math.max(minTop, H - cardH - 6);
+  const clampTop = (t) => Math.max(minTop, Math.min(t, maxTop));
+  const gapX = flatBottom ? 40 : 46;
+  if (headX + gapX + w <= W - 8) {
+    return { left: headX + gapX, top: clampTop(headY - (flatBottom ? cardH / 2 : 30)), w, h: cardH, placement: "right" };
   }
-  if (headX - 46 - w >= 10) {
-    return { left: headX - 46 - w, top: clampTop(headY - 30), w, placement: "left" };
+  if (headX - gapX - w >= 8) {
+    return { left: headX - gapX - w, top: clampTop(headY - (flatBottom ? cardH / 2 : 30)), w, h: cardH, placement: "left" };
   }
   const left = Math.max(8, Math.min(W - w - 8, Math.round((W - w) / 2)));
+  if (flatBottom) {
+    const placeRight = headX < W / 2;
+    return {
+      left: placeRight ? Math.max(8, W - w - 8) : 8,
+      top: clampTop(Math.round((bandTop + H - cardH) / 2)),
+      w,
+      h: cardH,
+      placement: placeRight ? "right" : "left",
+    };
+  }
   const belowTop = headY + 62;
   if (belowTop + cardH <= H - 8) {
-    return { left, top: Math.max(bandTop + 4, belowTop), w, placement: "bottom" };
+    return { left, top: Math.max(minTop, belowTop), w, h: cardH, placement: "bottom" };
   }
   const aboveTop = headY - 34 - cardH;
-  if (aboveTop >= bandTop + 4) {
-    return { left, top: aboveTop, w, placement: "top" };
+  if (aboveTop >= minTop) {
+    return { left, top: aboveTop, w, h: cardH, placement: "top" };
   }
-  return { left, top: Math.max(bandTop + 4, Math.min(belowTop, Math.max(bandTop + 4, H - cardH - 8))), w, placement: "center" };
+  return { left, top: clampTop(belowTop), w, h: cardH, placement: "center" };
 }
 
-function memo(view, t, s, focus, sx, sy, W, H, now, bandTop = BAND) {
+function memo(view, t, tone, s, focus, sx, sy, W, H, now, bandTop = BAND) {
   const item = s.item, state = s.state;
-  const { left, top, w } = memoRect(sx(focus.head[0]), sy(focus.head[1]), W, H, bandTop);
+  const flatBottom = H < 280;
+  const { left, top, w, h } = memoRect(sx(focus.head[0]), sy(focus.head[1]), W, H, bandTop);
+  const dotColor = stateHex(tone, state);
   const message = item.answer || item.message || item.topic || "";
   const steps = view.expanded?.has(item.sessionId) && item.steps?.length ? view.visibleSteps(item) : [];
-  const glyph = { done: ["✓", STATE_HEX.done], blocked: ["!", STATE_HEX.needs], now: ["•", STATE_HEX.working], side: ["•", STATE_HEX.working] };
-  return div().id("o-memo").absolute().left(left).top(top).w(w).p(12).flex().flex_col().gap(6).rounded(12)
+  const glyph = { done: ["✓", stateHex(tone, "done")], blocked: ["!", stateHex(tone, "needs")], now: ["•", stateHex(tone, "working")], side: ["•", stateHex(tone, "working")] };
+  return div().id("o-memo").absolute().left(left).top(top).w(w).max_h(h).overflow_hidden()
+    .p(flatBottom ? 9 : 12).flex().flex_col().gap(flatBottom ? 4 : 6).rounded(10)
     .bg(t.memo).border(1).border_color(t.line).shadow_md()
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .child(div().flex().items_center().gap(6)
-      .child(div().size(8).rounded(4).bg(STATE_HEX[state]))
-      .child(div().text_size(11).font_family(FONT).font_weight(900).text_color(STATE_HEX[state]).child(STATE_WORD[state]))
+      .child(div().size(7).rounded(4).bg(dotColor))
+      .child(div().text_size(11).font_family(FONT).font_semibold().text_color(dotColor).child(STATE_WORD[state]))
       .child(div().flex_1())
-      .child(div().text_size(11).font_family(FONT).font_semibold().text_color(t.chipMuted).child(view.timeText(item, now) ?? "")))
-    .child(div().text_size(14).font_family(FONT).font_weight(800).text_color(t.chipText).line_height("19px").max_h(38).overflow_hidden().child(item.title))
-    .when(Boolean(message) && message !== item.title, (el) => el.child(div().text_size(12).font_family(FONT).font_semibold()
-      .text_color(t.chipMuted).line_height("16px").max_h(48).overflow_hidden().child(message)))
+      .child(div().text_size(11).font_family(FONT).text_color(t.chipMuted).child(view.timeText(item, now) ?? "")))
+    .child(div().text_size(flatBottom ? 13 : 14).font_family(FONT).font_semibold().text_color(t.chipText)
+      .line_height(flatBottom ? "17px" : "19px").max_h(flatBottom ? 20 : 38).overflow_hidden().child(item.title))
+    .when(Boolean(message) && message !== item.title, (el) => el.child(div().text_size(12).font_family(FONT)
+      .text_color(t.chipMuted).line_height("16px").max_h(flatBottom ? 32 : 48).overflow_hidden().child(message)))
     .children(steps.map((step, n) => {
       const [g, c] = glyph[step.state] ?? ["○", t.chipMuted];
       return div().id(`o-step-${n}`).flex().items_center().gap(6).min_w(0)
-        .child(div().w(12).flex_none().text_size(11).font_family(FONT).font_weight(900).text_color(c).child(g))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(FONT).font_semibold()
+        .child(div().w(12).flex_none().text_size(11).font_family(FONT).font_bold().text_color(c).child(g))
+        .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(FONT)
           .text_color(step.state === "done" ? t.chipMuted : t.chipText).child(step.label));
     }))
-    .when(!steps.length && item.steps?.length > 0, (el) => el.child(div().text_size(11).font_family(FONT).font_semibold()
+    .when(!steps.length && item.steps?.length > 0, (el) => el.child(div().text_size(11).font_family(FONT)
       .text_color(t.chipMuted).child(`${item.steps.length} 个步骤 · ↓ 展开`)))
-    .child(div().flex().gap(10).pt(2)
-      .child(div().text_size(11).font_family(FONT).font_bold().text_color(t.chipMuted).child("↩ 打开"))
-      .child(div().text_size(11).font_family(FONT).font_bold().text_color(t.chipMuted).child("⌘↩ 链接"))
-      .child(div().text_size(11).font_family(FONT).font_bold().text_color(t.chipMuted).child("⌫ 已读")));
+    .child(div().flex().gap(10).pt(flatBottom ? 1 : 2)
+      .child(div().text_size(10).font_family(FONT).font_semibold().text_color(t.chipMuted).child("↩ 打开"))
+      .child(div().text_size(10).font_family(FONT).font_semibold().text_color(t.chipMuted).child("⌘↩ 链接"))
+      .child(div().text_size(10).font_family(FONT).font_semibold().text_color(t.chipMuted).child("⌫ 已读")));
 }
 
 const FENCE = /^\s*(?:```|~~~)/;
@@ -786,7 +882,7 @@ function hoverPerson(view, id, on, cx) {
 /** The office's speech bubbles, two slots a person like the glyph bubbles: the current slot shows
  *  the bubble (fading in on arrival after a walk), the other stays empty. People without a bubble
  *  keep their empty slots, so a bubble that comes later fades in instead of popping. */
-function sayLayer(view, says, W, H, k, top = BAND) {
+function sayLayer(view, says, W, H, k, top = BAND, t = TOKENS.light, tone = "light") {
   const boxes = sayBoxes(says, { W, H, k, top, hovered: view.hovered ?? null });
   const byId = new Map(boxes.map((b) => [b.id, b]));
   const spec = new Map(says.map((sp) => [sp.id, sp]));
@@ -802,7 +898,7 @@ function sayLayer(view, says, W, H, k, top = BAND) {
       if (on) {
         el = el.on_hover((over, cx) => hoverPerson(view, id, over, cx))
           .child(div().absolute().left(0).top(0).size_full().loop("top", { from: 0, to: -SAY.bob, period: 1600, easing: "ease-in-out" })
-            .child(sayBubble(b)));
+            .child(sayBubble(b, t, tone)));
       }
       out.push(el);
     }

@@ -8,6 +8,7 @@
 
 export const LOOK = {
   minW: 320, // the narrowest view, in world px: about one island of desks
+  minH: 140, // 极扁超宽底栏的最小世界高度保护，避免放大过度截掉人物
   step: 1.25, // one zoom_in / zoom_out
   pan: 0.2, // one pan_<dir>, as a share of the view
   wheel: 0.01, // ⌘ + scroll: zoom factor e^(delta.y × wheel)
@@ -23,20 +24,29 @@ function bounds(base, room) {
   return [Math.min(r[0] - p, base.x), Math.min(r[1] - p, base.y), Math.max(r[2] + p, base.x + base.w), Math.max(r[3] + p, base.y + base.h)];
 }
 
-/** The zoom range for this base camera: down to the whole room in view, up to adaptive minW world px wide. */
+/** The zoom range for this base camera: down to the whole room in view, up to adaptive minW/minH world px. */
 export function zoomRange(base, room) {
-  const R = bounds(base, room), aspect = base.w > 0 ? base.h / base.w : 1;
+  const bw = Number(base?.w) > 0 && Number.isFinite(base.w) ? Number(base.w) : 1;
+  const bh = Number(base?.h) > 0 && Number.isFinite(base.h) ? Number(base.h) : 1;
+  const safeBase = { ...base, w: bw, h: bh };
+  const R = bounds(safeBase, room);
+  const aspect = bh / bw;
   const fit = Math.max(R[2] - R[0], (R[3] - R[1]) / aspect);
-  // 竖屏容器按纵横比收缩 minW，确保窄高右侧栏也能放大查看工位与人物细节。
-  const minW = aspect > 1 ? Math.max(200, Math.round(LOOK.minW * (base.w / base.h) * 1.35)) : LOOK.minW;
-  return { lo: Math.min(1, base.w / fit), hi: Math.max(1, base.w / minW) };
+  // 极窄竖屏按纵横比收缩 minW 便于看清细节；极扁超宽底栏按 minH 限制放大上限，防止放大过度只剩半个人。
+  const minW = aspect > 1
+    ? Math.max(200, Math.round(LOOK.minW * (bw / bh) * 1.35))
+    : Math.max(LOOK.minW, Math.round(LOOK.minH / aspect));
+  return {
+    lo: fit > 0 && Number.isFinite(fit) ? Math.min(1, bw / fit) : 1,
+    hi: minW > 0 && Number.isFinite(minW) ? Math.max(1, bw / minW) : 1,
+  };
 }
 
 const clamp = (v, lo, hi) => (hi < lo ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)));
 
 /** The camera a look gives, in world px: base's aspect, w = base.w / z, kept inside the room. */
 export function lookCamera(base, look, room) {
-  if (!look) return base;
+  if (!look || !(Number(base?.w) > 0) || !(Number(base?.h) > 0)) return base;
   const { lo, hi } = zoomRange(base, room);
   const z = clamp(Number(look.z) || 1, lo, hi);
   const R = bounds(base, room);
@@ -49,7 +59,8 @@ export function lookCamera(base, look, room) {
 
 /** The look that shows `cam` (any camera of base's aspect): how a focus frame or the base becomes a look. */
 export function lookOf(cam, base) {
-  return { z: base.w / cam.w, c: [cam.x + cam.w / 2, cam.y + cam.h / 2] };
+  const cw = Number(cam?.w) > 0 ? cam.w : base.w || 1;
+  return { z: (base.w || 1) / cw, c: [cam.x + cw / 2, cam.y + cam.h / 2] };
 }
 
 // A look settled against its camera, so a centre pushed past the room does not keep running on.
@@ -64,20 +75,25 @@ function settle(base, look, room) {
  */
 export function zoomAt(look, base, room, W, H, factor, at = null, from = null) {
   const f = Number(factor);
-  if (!(f > 0) || !Number.isFinite(f)) return look;
+  const safeW = Number(W) > 0 ? Number(W) : 1;
+  const safeH = Number(H) > 0 ? Number(H) : 1;
+  if (!(f > 0) || !Number.isFinite(f) || !(Number(base?.w) > 0)) return look;
   const cur = look ? lookCamera(base, look, room) : from ?? base;
+  if (!(Number(cur?.w) > 0)) return look;
   const { lo, hi } = zoomRange(base, room);
   const z = clamp((base.w / cur.w) * f, lo, hi);
-  const [px, py] = at && Number.isFinite(at[0]) && Number.isFinite(at[1]) ? at : [W / 2, H / 2];
-  const wx = cur.x + (px / W) * cur.w, wy = cur.y + (py / H) * cur.h;
+  const [px, py] = at && Number.isFinite(at[0]) && Number.isFinite(at[1]) ? at : [safeW / 2, safeH / 2];
+  const wx = cur.x + (px / safeW) * cur.w, wy = cur.y + (py / safeH) * cur.h;
   const w = base.w / z, h = base.h / z;
-  return settle(base, { z, c: [wx - (px / W) * w + w / 2, wy - (py / H) * h + h / 2] }, room);
+  return settle(base, { z, c: [wx - (px / safeW) * w + w / 2, wy - (py / safeH) * h + h / 2] }, room);
 }
 
 /** Moves the view by a drag of dx, dy screen px of a W px wide view: the room follows the pointer. */
 export function panBy(look, base, room, W, dx, dy, from = null) {
+  const safeW = Number(W) > 0 ? Number(W) : 1;
   const cur = look ? lookCamera(base, look, room) : from ?? base;
-  const k = W / cur.w;
+  if (!(Number(cur?.w) > 0) || !(Number(base?.w) > 0)) return look;
+  const k = safeW / cur.w;
   const start = look ?? lookOf(cur, base);
   return settle(base, { z: base.w / cur.w, c: [start.c[0] - dx / k, start.c[1] - dy / k] }, room);
 }

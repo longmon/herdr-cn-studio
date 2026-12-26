@@ -1,16 +1,12 @@
-// Cozy office: every session is a pocket card, laid left to right in three groups
-// (Needs you, Working, Done) and scrolled sideways. The data, grouping, sort, keys and
-// opening are Pulse's (scan.sh every 3 s); Herdr agents Pulse doesn't list (other programs)
-// join the same groups. The office copy draws the scene with the old head row's chips (space,
-// branch, pages, search, PiP) in its top band. props().role "strip" is the button in the 30 px
-// tab strip PiP leaves; props().role "pip" is the window overlay the office and the strip open
-// while PiP is on (pip.js): it stays where it was put and closes itself when PiP goes off.
+// Studio Office: 极简现代研发室舞台（默认右侧停靠、底部超宽全景、悬浮小窗三态自适应）。
+// 仅消费 studio-bar 共享总线发布的 shared("studio-cn.scan")，不再内置定时扫描轮询。
 
 import { View, div, svg, PathBuilder, Background } from "gpui-kit";
 import { v_flex, h_flex, h_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { officeView, pipOn, setPip, appearance, lookCommand } from "./office-view.js";
 import S_LANDSCAPE from "./scene-data.js";
 import S_PORTRAIT from "./scene-portrait.js";
+import S_WIDE from "./scene-wide.js";
 import { typeJamo, eraseJamo } from "./hangul.js";
 import { demoModel, demoFocus } from "./demo.js";
 import { JIRA_BROWSE, SLACK_ARCHIVES, KEY_RE, KNOWN_REPOS, THREAD_LABEL, TOPIC_TAILS } from "./site.js";
@@ -18,21 +14,23 @@ import {
   pipSize, setPipSize, stepSize, dragCanvas, cornerRect, handKeys, keysFor, takeKeys, handLook, takeLook,
   pipPlace, setPipPlace, pipWindowKey, pipArea, windowBox, fitSize, clampPlace, defaultPlace, snapPlace, samePlace,
   showPlace, anchoredResize, halfOf,
-  originOf, boxFor, pipBeat, pipGone, markPipOpened, pipWindowLive, PIP_EDGE, PIP_SETTLE_MS,
+  originOf, boxFor, pipBeat, pipGone, markPipOpened, PIP_EDGE, PIP_SETTLE_MS,
 } from "./pip.js";
 import { exec, run, appHome, settings, readTextFile, writeTextFile, terminals, panes, agents, focused, nextCommand, props, shared, setShared, openOverlay, closeOverlay, theme, layout, window as appWindow } from "herdr";
 
-const SCENES = { landscape: S_LANDSCAPE, portrait: S_PORTRAIT };
+const SCENES = { landscape: S_LANDSCAPE, portrait: S_PORTRAIT, wide: S_WIDE };
 export const DOCK_KEY = "studio-cn.dock";
 export const DOCK_LAST_KEY = "studio-cn.dock-last";
 export const ORIENT_KEY = "studio-cn.orient";
 export const SCAN_SHARED_KEY = "studio-cn.scan";
 export const SCAN_REQ_KEY = "studio-cn.scan-req";
-const DOCK_MODES = new Set(["pip", "right", "bottom", "hidden"]);
-const DOCK_CYCLE = ["pip", "right", "bottom"];
+export const FILTER_KEY = "studio-cn.filter";
+export const PLACES_KEY = "studio-cn.places";
+const DOCK_MODES = new Set(["right", "bottom", "pip", "hidden"]);
+const DOCK_CYCLE = ["right", "bottom", "pip"];
 const DOCK_CYCLE_SET = new Set(DOCK_CYCLE);
-const ORIENT_MODES = new Set(["auto", "landscape", "portrait"]);
-const ORIENT_CYCLE = ["auto", "landscape", "portrait"];
+const ORIENT_MODES = new Set(["auto", "portrait", "wide", "landscape"]);
+const ORIENT_CYCLE = ["auto", "portrait", "wide", "landscape"];
 const prefKey = (base, demo) => (demo ? `${base}.demo` : base);
 
 function readPref(base, allowed, fallback, demo = false) {
@@ -54,8 +52,8 @@ function savePref(base, value, demo = false) {
   } catch {}
 }
 
-export const readDockMode = (demo = false) => readPref(DOCK_KEY, DOCK_MODES, "pip", demo);
-export const readDockLast = (demo = false) => readPref(DOCK_LAST_KEY, DOCK_CYCLE_SET, "pip", demo);
+export const readDockMode = (demo = false) => readPref(DOCK_KEY, DOCK_MODES, "right", demo);
+export const readDockLast = (demo = false) => readPref(DOCK_LAST_KEY, DOCK_CYCLE_SET, "right", demo);
 export const readOrientMode = (demo = false) => readPref(ORIENT_KEY, ORIENT_MODES, "auto", demo);
 const dockCopyId = (mode) => (mode === "right" ? "dock-right" : mode === "bottom" ? "dock-bottom" : mode);
 
@@ -73,7 +71,7 @@ function syncDockLayout(mode) {
 }
 
 function applyDockState(nextMode, demo = false) {
-  const mode = DOCK_MODES.has(nextMode) ? nextMode : "pip";
+  const mode = DOCK_MODES.has(nextMode) ? nextMode : "right";
   savePref(DOCK_KEY, mode, demo);
   if (mode !== "hidden") savePref(DOCK_LAST_KEY, mode, demo);
   setPip(mode === "pip", demo);
@@ -83,17 +81,21 @@ function applyDockState(nextMode, demo = false) {
 
 const INK_TONES = {
   light: {
-    bg: "#F6ECDC", chrome: "#F3E6D0", surface: "#FFF6E6", line: "#E3D2B8", edge: "#E8D9C2", rule: "#EADBC4",
-    t1: "#3B2E2A", t2: "#5E4C42", t3: "#8A7868", amber: "#E5B54F", amberInk: "#D9805F",
-    blue: "#7E9FC2", chipBg: "#FFFBF4",
+    bg: "#F7F8FA", chrome: "#F2F4F7", surface: "#FFFFFF", raised: "#F8FAFC",
+    line: "#E4E7EC", edge: "#E4E7EC", rule: "#EAECF0",
+    t1: "#111827", t2: "#344054", t3: "#667085",
+    accent: "#2563EB", amber: "#F59E0B", amberInk: "#D97706",
+    blue: "#2563EB", chipBg: "#F1F5F9",
   },
   dark: {
-    bg: "#262433", chrome: "#2A2838", surface: "#302D40", line: "#49445E", edge: "#3E3A52", rule: "#3A3650",
-    t1: "#F1E8DA", t2: "#D8CFC2", t3: "#A9A2B8", amber: "#E5B54F", amberInk: "#E5B54F",
-    blue: "#8FB0D8", chipBg: "#383449",
+    bg: "#11141C", chrome: "#0D1017", surface: "#181D29", raised: "#1F2636",
+    line: "#262D3D", edge: "#262D3D", rule: "#232A3B",
+    t1: "#F1F5F9", t2: "#CBD5E1", t3: "#94A3B8",
+    accent: "#38BDF8", amber: "#FBBF24", amberInk: "#FBBF24",
+    blue: "#38BDF8", chipBg: "#1F2636",
   },
 };
-// Every INK lookup reads the theme shown now, so the strip button, links menu and legend follow light and dark.
+// Every INK lookup reads the theme shown now, so menus, borders and legends follow light and dark.
 const INK = new Proxy({}, { get: (_target, key) => INK_TONES[appearance()][key] });
 const FLASH_KEY = "studio-cn.flash";
 // studio-cn.<command> names the PiP answers (keys.json can bind them); the arrows are also ⌥ + arrow.
@@ -102,8 +104,8 @@ const PIP_COMMANDS = {
   pip_grow: ["size", 1], pip_shrink: ["size", -1], pip_size_reset: ["size", 0],
 };
 const PIP_GRIP = 22;
-// The top grips' height: the PiP's chips start PIP_EDGE + MINI.chipTop = 11 px down the window.
-export const PIP_GRIP_TOP = 11;
+// The top grips' height: the PiP's chips start PIP_EDGE + MINI.chipTop = 10 px down the window.
+export const PIP_GRIP_TOP = 10;
 // A window copy reopened for a grip drag that hears no pointer at all (the pointer was let go
 // while the window was being swapped) ends its drag after this long.
 const GRIP_QUIET_MS = 1500;
@@ -112,20 +114,39 @@ export const LOOK_COMMANDS = new Set(["zoom_in", "zoom_out", "zoom_reset", "pan_
 export const NOTICE_KEY = "studio-cn.notice";
 export const NOTICE_ACT_KEY = "studio-cn.notice-act";
 export const NO_PAGE_FLASH = "页面尚未就绪，请等待扫描完成后重试";
-// Band, chip ink and dot per lane.
-const TONE = {
-  needs: { band: "#fbe4de", ink: "#a84a40", dot: "#e07a6f", label: "等你回" },
-  stall: { band: "#f3ece2", ink: "#7a5a3c", dot: "#c9a27a", label: "已停滞" },
-  working: { band: "#eef3fa", ink: "#3a68a6", dot: "#6f9fd8", label: "开发中" },
-  done: { band: "#e3f0e4", ink: "#41744c", dot: "#7fb88a", label: "已完成" },
+// 现代五态色板（跟随浅色纯净白 / 深色曜石主题切换）。
+const TONE_PALETTE = {
+  light: {
+    needs: { band: "#FEF2F2", ink: "#DC2626", dot: "#EF4444", label: "等你回" },
+    approve: { band: "#FFFBEB", ink: "#D97706", dot: "#F59E0B", label: "待确认" },
+    stall: { band: "#F8FAFC", ink: "#667085", dot: "#94A3B8", label: "已停滞" },
+    working: { band: "#EFF6FF", ink: "#2563EB", dot: "#2563EB", label: "开发中" },
+    done: { band: "#ECFDF5", ink: "#059669", dot: "#10B981", label: "已完成" },
+    idle: { band: "#F8FAFC", ink: "#64748B", dot: "#94A3B8", label: "空闲中" },
+  },
+  dark: {
+    needs: { band: "#2B161C", ink: "#FB7185", dot: "#FB7185", label: "等你回" },
+    approve: { band: "#292114", ink: "#FBBF24", dot: "#FBBF24", label: "待确认" },
+    stall: { band: "#1E2534", ink: "#94A3B8", dot: "#64748B", label: "已停滞" },
+    working: { band: "#152336", ink: "#38BDF8", dot: "#38BDF8", label: "开发中" },
+    done: { band: "#132922", ink: "#34D399", dot: "#34D399", label: "已完成" },
+    idle: { band: "#1B212E", ink: "#94A3B8", dot: "#64748B", label: "空闲中" },
+  },
 };
-const SEG = { done: "#7fb88a", now: "#6f9fd8", side: "#6f9fd8", blocked: "#e07a6f", left: "#ebe3d6" };
-const GROUP_COLOR = { attention: TONE.needs.dot, working: TONE.working.dot, done: TONE.done.dot };
+const TONE = new Proxy({}, { get: (_target, key) => TONE_PALETTE[appearance()][key] });
+const SEG_PALETTE = {
+  light: { done: "#10B981", now: "#2563EB", side: "#2563EB", blocked: "#EF4444", left: "#E4E7EC" },
+  dark: { done: "#34D399", now: "#38BDF8", side: "#38BDF8", blocked: "#FB7185", left: "#262D3D" },
+};
+const SEG = new Proxy({}, { get: (_target, key) => SEG_PALETTE[appearance()][key] });
+const GROUP_COLOR = {
+  get attention() { return TONE.needs.dot; },
+  get working() { return TONE.working.dot; },
+  get done() { return TONE.done.dot; },
+};
 const GROUP_TITLE = { attention: "等你回", working: "开发中", done: "已完成" };
-const FONT = "Nunito";
-// No Regular ships with Nunito here, so running text uses Herdr's Geist for a true Regular.
+const FONT = "Geist";
 const BODY_FONT = "Geist";
-const POLL_MS = 3000;
 const FOCUS_WATCH_MS = 100;
 const STALL_MS = 10 * 60 * 1000;
 const SNOOZE_MS = 10 * 60 * 1000;
@@ -396,7 +417,7 @@ export function toneKey(tone) {
 
 // A selected card's accent: amber while the strip has the keyboard, the cool border otherwise.
 export function selectedTone(focused) {
-  return focused ? { border: INK.amberInk, title: INK.amberInk } : { border: INK.blue, title: INK.t1 };
+  return focused ? { border: INK.accent, title: INK.accent } : { border: INK.blue, title: INK.t1 };
 }
 
 function clean(value) {
@@ -427,7 +448,7 @@ function fold(value) {
   }).join("").toLowerCase();
 }
 
-// Shares of `size` sit a little above CoreText measures of Nunito SemiBold 13 and Geist 12 (wide 0.865,
+// Shares of `size` sit a little above CoreText measures of Geist 12/13 (wide 0.865,
 // space/punctuation 0.25, capitals 0.67, digits 0.6), so a kept line still fits before gpui's truncate cuts it.
 export function textWidth(text, size) {
   let width = 0;
@@ -574,7 +595,7 @@ export function toolsParts(state = {}, branch = "") {
   return { branch: Boolean(branch), pageCount: pages.length + (state.unreadable ?? 0) };
 }
 
-// What a session is about, from scan.sh's identity: the handoff it started from, the Slack thread it
+// What a session is about, from the scanner's identity: the handoff it started from, the Slack thread it
 // answers, a pasted brief's heading, else the first sentence of its first prompt.
 export function topicOf(identity, key = null, objective = null) {
   if (!identity && !objective) return null;
@@ -785,40 +806,10 @@ async function openPageFiles(page) {
   return true;
 }
 
-export default class CozyOffice extends View {
+export default class StudioOffice extends View {
   init(_props, cx) {
-    this.role = props()?.role ?? "cards";
+    this.role = props()?.role ?? "dock-right";
     this.demo = Boolean(props()?.demo);
-    if (this.role === "strip") {
-      // 常驻单例：统一接管停靠模式、方向模式、PiP 浮窗生命周期与唯一 scan.sh 轮询。
-      const initialDock = this.demo ? "pip" : readDockMode(false);
-      const initialLast = this.demo ? "pip" : readDockLast(false);
-      const initialOrient = readOrientMode(this.demo);
-      savePref(DOCK_LAST_KEY, initialDock === "hidden" ? initialLast : initialDock, this.demo);
-      savePref(DOCK_KEY, initialDock, this.demo);
-      savePref(ORIENT_KEY, initialOrient, this.demo);
-      setPip(initialDock === "pip", this.demo);
-      if (!this.demo) syncDockLayout(initialDock);
-      this.appliedDock = initialDock;
-      // 预览窗可指定初始小窗尺寸。
-      if (this.demo && props()?.size) setPipSize(props().size, true);
-      this.history = { list: [], at: -1 };
-      this.navTarget = null;
-      this.scanning = false;
-      this.sessions = [];
-      this.meta = { roots: 0, pages: [], unreadablePages: [] };
-      this.err = null;
-      this.publishedScan = null;
-      this.lastScanReq = shared(SCAN_REQ_KEY)?.token ?? null;
-      cx.spawn(async (cx) => {
-        for (;;) await this.stripCommand(await nextCommand(), cx);
-      });
-      cx.timer.every(POLL_MS, (cx) => this.stripPoll(cx));
-      cx.timer.every(200, (cx) => this.stripTick(cx));
-      if (!this.demo) this.stripPoll(cx);
-      if (initialDock === "pip") this.ensurePip();
-      return;
-    }
     if (this.role === "links") {
       this.handle = cx.focus_handle();
       this.active = 0;
@@ -832,9 +823,9 @@ export default class CozyOffice extends View {
     this.handle = cx.focus_handle();
     this.camFocus = false;
     this.stage = this.role === "dock-right"
-      ? { w: 340, h: 720 }
+      ? { w: 380, h: 760 }
       : this.role === "dock-bottom"
-        ? { w: 1100, h: 240 }
+        ? { w: 1200, h: 250 }
         : null;
     this.scanAt = null;
     this.showAllDoneInOffice = true;
@@ -877,6 +868,8 @@ export default class CozyOffice extends View {
     }
     this.scanning = false;
     this.published = null;
+    this.publishedPlaces = null;
+    this.allCounts = { working: 0, needs: 0, approve: 0, done: 0 };
     this.history = { list: [], at: -1 };
     this.navTarget = null;
     this.syncScanSnapshot();
@@ -905,7 +898,7 @@ export default class CozyOffice extends View {
     cx.spawn(async (cx) => {
       for (;;) {
         const command = await nextCommand();
-        // toggle / dock_next / orient_next 统一由常驻单例 strip 协调，避免多副本重复循环切换。
+        // toggle / dock_next / orient_next 统一由 studio-bar 协调器处理，避免多副本重复循环切换。
         if (command === "toggle" || command === "dock_next" || command === "orient_next") continue;
         if (!this.isActiveDockMode()) continue;
         if (this.role === "pip") {
@@ -930,7 +923,7 @@ export default class CozyOffice extends View {
         }
       }
     });
-    // 视图实例不再自启 scan.sh 定时器，仅响应共享扫描快照与焦点变更。
+    // 零重复轮询：仅监听 studio-bar 共享扫描快照与焦点变更。
     cx.timer.every(FOCUS_WATCH_MS, (cx) => this.watchFocus(cx));
   }
 
@@ -950,54 +943,6 @@ export default class CozyOffice extends View {
     cx.notify();
   }
 
-  // 常驻单例 strip 的命令入口：字号调整、历史前进后退、四态停靠显隐/循环与方向切换。
-  async stripCommand(command, cx) {
-    if (command === "font_in" || command === "font_out" || command === "font_reset") {
-      await this.changeTermFont(command);
-    } else if (command === "back" || command === "forward") {
-      this.navigate(command === "back" ? -1 : 1);
-    } else if (command === "toggle") {
-      const cur = readDockMode(this.demo);
-      const next = cur === "hidden" ? readDockLast(this.demo) : "hidden";
-      const applied = applyDockState(next, this.demo);
-      this.appliedDock = applied;
-      if (applied === "pip") this.ensurePip();
-      if (cur === "hidden" && applied !== "hidden" && cx) this.stripPoll(cx, true);
-    } else if (command === "dock_next") {
-      const cur = readDockMode(this.demo);
-      const next = cur === "hidden"
-        ? readDockLast(this.demo)
-        : DOCK_CYCLE[(DOCK_CYCLE.indexOf(cur) + 1) % DOCK_CYCLE.length];
-      const applied = applyDockState(next, this.demo);
-      this.appliedDock = applied;
-      if (applied === "pip") this.ensurePip();
-      if (cur === "hidden" && applied !== "hidden" && cx) this.stripPoll(cx, true);
-    } else if (command === "orient_next") {
-      const cur = readOrientMode(this.demo);
-      const next = ORIENT_CYCLE[(ORIENT_CYCLE.indexOf(cur) + 1) % ORIENT_CYCLE.length];
-      savePref(ORIENT_KEY, next, this.demo);
-    }
-  }
-
-  // 常驻单例 strip 的 200ms 对账周期：同步外部切换的停靠态、维护 PiP 浮窗、响应强制重扫请求。
-  stripTick(cx) {
-    const dock = readDockMode(this.demo);
-    if (dock !== this.appliedDock) {
-      const wasHidden = this.appliedDock === "hidden";
-      this.appliedDock = dock;
-      setPip(dock === "pip", this.demo);
-      if (!this.demo) syncDockLayout(dock);
-      if (wasHidden && dock !== "hidden") this.stripPoll(cx, true);
-    }
-    if (dock === "pip") this.ensurePip();
-    this.trackVisit();
-    const req = shared(SCAN_REQ_KEY)?.token ?? null;
-    if (req && req !== this.lastScanReq) {
-      this.lastScanReq = req;
-      this.stripPoll(cx, true);
-    }
-  }
-
   dockMode() { return readDockMode(this.demo); }
   orientMode() { return readOrientMode(this.demo); }
 
@@ -1009,6 +954,9 @@ export default class CozyOffice extends View {
       else this.passKeys(dockCopyId(mode), true);
     }
     applyDockState(mode, this.demo);
+    if (mode === "pip" && this.role !== "pip") {
+      this.openPip();
+    }
     if (this.role === "pip" && mode !== "pip") {
       this.closing = true;
       pipGone(this.demo);
@@ -1022,6 +970,13 @@ export default class CozyOffice extends View {
     const cur = readOrientMode(this.demo);
     const next = ORIENT_CYCLE[(ORIENT_CYCLE.indexOf(cur) + 1) % ORIENT_CYCLE.length];
     savePref(ORIENT_KEY, next, this.demo);
+    cx?.notify?.();
+  }
+
+  toggleFilter(groupId, cx) {
+    const cur = strings(shared(FILTER_KEY)) ?? [];
+    const next = cur.length === 1 && cur[0] === groupId ? [] : [groupId];
+    setShared(FILTER_KEY, next);
     cx?.notify?.();
   }
 
@@ -1044,15 +999,29 @@ export default class CozyOffice extends View {
     const snap = shared(SCAN_SHARED_KEY);
     if (!snap || typeof snap !== "object" || snap.at === this.scanAt) return false;
     this.scanAt = snap.at;
-    this.sessions = Array.isArray(snap.sessions) ? snap.sessions : [];
-    this.meta = snap.meta && typeof snap.meta === "object" ? snap.meta : { roots: 0, pages: [], unreadablePages: [] };
+    this.sessions = Array.isArray(snap.items)
+      ? snap.items
+      : Array.isArray(snap.sessions)
+        ? snap.sessions
+        : [];
+    this.meta = snap.meta && typeof snap.meta === "object"
+      ? snap.meta
+      : { roots: 0, pages: [], unreadablePages: [] };
     this.err = snap.err ?? null;
     return true;
   }
 
+  // 递增 shared("studio-cn.scan-req") 通知 studio-bar 重新执行扫描（同时携带 seq 与 token 兼容读取）。
   requestScan() {
     if (this.demo) return;
-    setShared(SCAN_REQ_KEY, { token: `${Date.now()}-${Math.random()}` });
+    const cur = shared(SCAN_REQ_KEY);
+    const prev = typeof cur === "number" && Number.isFinite(cur)
+      ? cur
+      : typeof cur?.seq === "number" && Number.isFinite(cur.seq)
+        ? cur.seq
+        : 0;
+    const next = prev + 1;
+    setShared(SCAN_REQ_KEY, { seq: next, token: String(next) });
   }
 
   // settings.json is the person's file; a stale snapshot is retried like Herdr's Settings does.
@@ -1118,81 +1087,8 @@ export default class CozyOffice extends View {
     } catch {}
   }
 
-  // 唯一 scan.sh 轮询入口（仅常驻单例 strip 调用），结果通过 shared("studio-cn.scan") 广播。
-  stripPoll(cx, force = false) {
-    if (this.scanning || this.demo) return;
-    if (!force && appWindow()?.visible === false) return;
-    if (!force && readDockMode(this.demo) === "hidden") return;
-    this.scanning = true;
-    cx.spawn(async (cx) => {
-      let error = null;
-      let sessions = this.sessions;
-      let meta = this.meta;
-      try {
-        const result = await exec("sh", [`${appHome()}/mods/studio-office/scan.sh`]);
-        if (result.code !== 0) {
-          throw new Error((result.stderr || result.stdout || "").trim() || `scan.sh 异常退出（退出码 ${result.code}）`);
-        }
-        const parsed = this.parseScan(result.stdout ?? "");
-        if (!parsed.meta) throw new Error("扫描输出缺少元数据行");
-        sessions = parsed.sessions;
-        meta = parsed.meta;
-      } catch (error_) {
-        error = String(error_?.message ?? error_);
-      }
-      this.scanning = false;
-      if (error) {
-        this.err = String(error).replace(/\.$/, "");
-      } else {
-        this.err = meta.error ? String(meta.error).replace(/\.$/, "") : null;
-        this.sessions = sessions;
-        this.meta = meta;
-        if (!this.err) this.pruneSeen();
-      }
-      const payload = { sessions: this.sessions, meta: this.meta, err: this.err };
-      const text = JSON.stringify(payload);
-      if (text !== this.publishedScan) {
-        this.publishedScan = text;
-        setShared(SCAN_SHARED_KEY, { ...payload, at: Date.now() });
-      }
-      cx.notify();
-    });
-  }
-
   poll() {
     this.requestScan();
-  }
-
-  parseScan(output) {
-    const sessions = [];
-    let meta = null;
-    for (const line of output.split("\n")) {
-      if (!line.trim()) continue;
-      let value;
-      try {
-        value = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      if (value?.t === "s") sessions.push(value);
-      else if (value?.t === "meta") meta = value;
-    }
-    return { sessions, meta };
-  }
-
-  pruneSeen() {
-    const live = new Set(this.sessions.map((session) => session.sessionId));
-    for (const a of agents()) live.add(`agent:${a.address}`);
-    const curSeen = strings(shared(SEEN_SHARED));
-    if (curSeen) {
-      const kept = curSeen.filter((key) => live.has(ackSession(key)));
-      if (kept.length !== curSeen.length) setShared(SEEN_SHARED, kept);
-    }
-    const curViewed = strings(shared(VIEWED_SHARED));
-    if (curViewed) {
-      const viewed = curViewed.filter((key) => live.has(ackSession(key)));
-      if (viewed.length !== curViewed.length) setShared(VIEWED_SHARED, viewed);
-    }
   }
 
   flash(cx, message, action = null, ms = 4000) {
@@ -1498,7 +1394,7 @@ export default class CozyOffice extends View {
       { id: "working", title: GROUP_TITLE.working, color: GROUP_COLOR.working, items: working, count: working.length },
       { id: "done", title: GROUP_TITLE.done, color: GROUP_COLOR.done, items: doneVisible, count: doneAll.length },
     ];
-    const shown = filterGroups(groups, shared("cn-filter"));
+    const shown = filterGroups(groups, shared(FILTER_KEY));
     const doneShown = shown.some((group) => group.id === "done");
     return { model, groups: shown, allGroups: groups, hiddenDone: doneShown ? hiddenDone : 0, now, counts: model.counts };
   }
@@ -1868,9 +1764,9 @@ export default class CozyOffice extends View {
     } else if (key === "escape" && this.camFocus && !searching) {
       this.camFocus = false;
     } else if (key === "escape") {
-      const chipFilter = shared("cn-filter");
+      const chipFilter = shared(FILTER_KEY);
       if (searching) this.query = "";
-      else if (Array.isArray(chipFilter) && chipFilter.length) setShared("cn-filter", []);
+      else if (Array.isArray(chipFilter) && chipFilter.length) setShared(FILTER_KEY, []);
       else if (this.sel !== NONE && selected) this.sel = NONE;
       else {
         this.leaveKeys();
@@ -1949,14 +1845,20 @@ export default class CozyOffice extends View {
     }
   }
 
-  // What other mods read (the rail reads places): published only when it changes, since setShared redraws every mod.
+  // What other mods read (studio-pane / studio-bar read places): published only when changed.
   publish(_data, focused) {
+    const places = this.places ?? {};
+    const placesText = JSON.stringify(places);
+    if (placesText !== this.publishedPlaces) {
+      this.publishedPlaces = placesText;
+      setShared(PLACES_KEY, places);
+    }
     const value = {
       query: this.query,
       focused,
       pages: this.meta?.pages ?? [],
       unreadable: this.meta?.unreadablePages?.length ?? 0,
-      places: this.places ?? {},
+      places,
     };
     const text = JSON.stringify(value);
     if (text === this.published) return;
@@ -2208,7 +2110,7 @@ export default class CozyOffice extends View {
   stripView(data) {
     const g = this.geo ?? geometry(1);
     const strip = this.buildStrip(data);
-    const chipFilter = shared("cn-filter");
+    const chipFilter = shared(FILTER_KEY);
     const filtering = Array.isArray(chipFilter) && chipFilter.length > 0;
     if (!strip.length) {
       return h_flex().h(g.STRIP_H).flex_none().w_full().items_center().justify_center()
@@ -2403,7 +2305,7 @@ export default class CozyOffice extends View {
     });
   }
 
-  // http(s) goes to the system's URL handler; a local page file (scan.sh vouched it openable) to `open`.
+  // http(s) goes to the system's URL handler; a local page file (vouched openable by the scanner) to `open`.
   openLink(link, cx) {
     if (/^https?:\/\//.test(link.url)) cx.open_url(link.url);
     else exec("open", [link.url]);
@@ -2455,17 +2357,7 @@ export default class CozyOffice extends View {
   /** True for the window copy while PiP is on: the one that draws and scans. */
   pipShown() { return this.role === "pip" && pipOn(this.demo); }
 
-  // 仅常驻单例 strip 负责打开 PiP 浮窗，防止多副本模块内存隔离导致重复开窗。
-  ensurePip(now = Date.now()) {
-    if (this.role !== "strip") return;
-    if (!pipOn(this.demo)) return;
-    if (pipWindowLive(this.demo, now)) return;
-    this.openPip(now);
-  }
-
-  // Opens the window at the place the home gives at the app window's size now; the first time, the
-  // home is the terminal area's bottom-right corner at that size. A window at generation `gen` has
-  // its own overlay key, so a move can open a new one.
+  // Opens the PiP window at the place stored in shared("studio-cn.pip-place") or the bottom-right corner.
   openPip(now = Date.now()) {
     const z = zoomOf();
     const viewport = readViewport();
@@ -2718,7 +2610,7 @@ export default class CozyOffice extends View {
     const rect = drag ? drag.rect : { x: 0, y: 0, w: drawn.w, h: drawn.h };
     const canvas = drag ? drag.canvas : null;
     const focused = this.handle.is_focused();
-    return div().id("studio-cn-pip").relative().w(canvas ? canvas.w / z : drawn.w).h(canvas ? canvas.h / z : drawn.h)
+    return div().id("studio-pip").relative().w(canvas ? canvas.w / z : drawn.w).h(canvas ? canvas.h / z : drawn.h)
       .when(!drag, (el) => el.rounded(10).overflow_hidden().bg(INK.line))
       .when(drag, (el) => (drag.corner === "tl" || drag.corner === "br" ? el.cursor_nwse_resize() : el.cursor_nesw_resize()))
       .when(!drag, (el) => el.cursor_move())
@@ -2735,7 +2627,7 @@ export default class CozyOffice extends View {
         .w(rect.w).h(rect.h).rounded(10).overflow_hidden().bg(INK.line)
         .child(div().id("o-pip-scene").absolute().left(PIP_EDGE).top(PIP_EDGE).right(PIP_EDGE).bottom(PIP_EDGE).rounded(6).overflow_hidden()
           .on_size_change((box, cx) => this.sizeChanged(box, cx))
-          .child(officeView(this, data.groups.flatMap((group) => group.items), data.now, { mini: true, scenes: SCENES, orientMode: this.orientMode() })))
+          .child(officeView(this, data.groups.flatMap((group) => group.items), data.now, { mini: true, scenes: SCENES, orientMode: this.orientMode(), counts: this.allCounts })))
         .child(this.pipGrip("tl"))
         .child(this.pipGrip("tr"))
         .child(this.pipGrip("bl"))
@@ -2819,7 +2711,8 @@ export default class CozyOffice extends View {
     const before = this.pipDrawn();
     const here = this.pipHere();
     const half = halfOf(here, before, viewport, z);
-    const actualOrient = this.activeOrient ?? (this.orientMode() === "portrait" ? "portrait" : "landscape");
+    const actualOrient = this.activeOrient
+      ?? (this.orientMode() === "portrait" ? "portrait" : this.orientMode() === "wide" ? "wide" : "landscape");
     setPipSize(stepSize(pipSize(this.demo), dir, actualOrient), this.demo);
     const after = this.pipDrawn();
     const moved = anchoredResize(here, before, after, half, z);
@@ -2936,13 +2829,14 @@ export default class CozyOffice extends View {
 
   // ---- the office band's chips and the PiP strip ----
 
-  /** What the band shows besides the state counts: the pages to read and the search. */
+  /** What the band shows besides the state counts: pages, search and active group filter. */
   bandParts() {
     const parts = toolsParts({ pages: this.meta?.pages ?? [], unreadable: this.meta?.unreadablePages?.length ?? 0 });
     return {
       pageCount: this.demo ? 2 : parts.pageCount,
       query: this.query,
       searching: Boolean(this.handle?.is_focused?.()),
+      filter: strings(shared(FILTER_KEY)) ?? [],
     };
   }
 
@@ -2964,16 +2858,18 @@ export default class CozyOffice extends View {
     cx.spawn(async () => { await openPageFiles(page); });
   }
 
-  // The strip's copy only keeps the PiP window open; it draws nothing in the tab strip.
-  strip() {
-    return div();
-  }
-
-  // The steps the office and the PiP both draw through: their own geometry, data and selection, so
-  // the two scenes cannot drift.
+  // The steps the office and the PiP both draw through: their own geometry, data and selection.
   sceneData() {
     this.geo = geometry(this.k ?? 1);
     const data = this.viewData();
+    const needsCount = data.model.attention.filter((it) => it.raw?.waitingFor !== "permission prompt").length;
+    const approveCount = data.model.attention.length - needsCount;
+    this.allCounts = {
+      working: data.model.working.length,
+      needs: needsCount,
+      approve: approveCount,
+      done: data.model.done.length,
+    };
     this.drawnFocus = this.focusKey();
     this.followFocus(data);
     const selected = this.selectedItem(data);
@@ -2987,7 +2883,6 @@ export default class CozyOffice extends View {
 
   render(cx) {
     if (this.role === "pip") return this.pipView(cx);
-    if (this.role === "strip") return this.strip();
     if (this.role === "links") return this.linksMenu();
     if (!this.isActiveDockMode()) return div();
     this.syncScanSnapshot();
@@ -2998,13 +2893,14 @@ export default class CozyOffice extends View {
     this.catchKeys(this.copyId(), cx);
     this.publish(data, focused);
     this.publishNotice();
-    return v_flex().id(isDock ? `studio-cn-${this.role}` : "studio-cn").relative().size_full().min_h(0).rounded(12).bg(INK.surface).text_color(INK.t1)
+    return v_flex().id(isDock ? `studio-office-${this.role}` : "studio-office").relative().size_full().min_h(0)
+      .rounded(10).bg(INK.surface).border(1).border_color(INK.line).text_color(INK.t1)
       .font_family(FONT).text_size(g.TEXT.base)
       .track_focus(this.handle)
       .on_key_down((event, cx) => this.key(event, cx))
       .on_size_change((size, cx) => this.sizeChanged(size, cx))
-      .child(v_flex().flex_1().min_h(0).rounded(12).overflow_hidden()
-        .child(officeView(this, data.groups.flatMap((group) => group.items), data.now, { dock: isDock, scenes: SCENES, orientMode: this.orientMode() })))
+      .child(v_flex().flex_1().min_h(0).rounded(9).overflow_hidden()
+        .child(officeView(this, data.groups.flatMap((group) => group.items), data.now, { dock: isDock, scenes: SCENES, orientMode: this.orientMode(), counts: this.allCounts })))
       .when(this.showKeys, (el) => el.child(this.legend()))
       .when(focused, (el) => el.child(this.focusRing()));
   }
@@ -3023,7 +2919,7 @@ export default class CozyOffice extends View {
   }
 
   emptyMessage() {
-    const chipFilter = shared("cn-filter");
+    const chipFilter = shared(FILTER_KEY);
     return emptyText(this.query, Array.isArray(chipFilter) && chipFilter.length > 0);
   }
 
@@ -3033,10 +2929,9 @@ export default class CozyOffice extends View {
     cx.notify();
   }
 
-  // While the strip has the keyboard, a 2 px accent ring lies along the panel's 12 px edge,
-  // the way a focused work pane's frame turns amber. Drawn last so it paints over the cards.
+  // 舞台获得键盘焦点时沿 10 px 边缘绘制极简 2 px 主题强调环（Light #2563EB / Dark #38BDF8）。
   focusRing() {
-    return div().id("cards-focus-ring").absolute().left(0).top(0).right(0).bottom(0)
-      .rounded(12).border(2).border_color(INK.amberInk);
+    return div().id("office-focus-ring").absolute().left(0).top(0).right(0).bottom(0)
+      .rounded(10).border(2).border_color(INK.accent);
   }
 }

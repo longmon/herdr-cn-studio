@@ -1,7 +1,5 @@
-// The PiP window's place, size and keyboard hand-off. The PiP is a window overlay (openOverlay
-// with kind "window") that stays where it was put; the office and the strip's copy open it when it
-// is off, and its own copy keeps it inside the terminal area and moves it by opening a new window
-// at the new place and closing the old (Herdr has no command that moves an open window).
+// PiP 浮窗的位置、尺寸与键盘焦点交接。PiP 是 Herdr 的 kind="window" 浮层，
+// 可在 studio-bar 顶栏下方的主终端区域自由拖拽与边角缩放。
 import { shared, setShared } from "herdr";
 
 export const PIP_SIZE = { w: 360, h: 196, minW: 240, minH: 132, maxW: 800, maxH: 960, step: 1.25 };
@@ -52,7 +50,7 @@ export function setPipPlace(place, demo = false) {
 
 /** The overlay key of the window at generation `gen`: a move opens a new one, so each is its own. */
 export function pipWindowKey(gen, demo = false) {
-  return demo ? `cn-pip-demo-${gen}` : `cn-pip-${gen}`;
+  return demo ? `studio-pip-demo-${gen}` : `studio-pip-${gen}`;
 }
 
 /** The app window as a box: { x: 0, y: 0, w, h } in window px, or null when its size is unknown. */
@@ -72,25 +70,46 @@ function findNode(node, id) {
   return null;
 }
 
-/** The part of the app window the PiP may use: the terminal block's row, in window px. The layout
- *  tree gives the rail's width, the block's padding and the strip's height; `zoom` multiplies the
- *  logical px to window px. */
+/** The part of the app window the PiP may use: the terminal block's row, in window px.
+ *  适配 studio-cn 布局（studio-topbar / studio-body / office-right / office-bottom），同时兼容旧 work 布局树。 */
 export function pipArea(viewport, tree, zoom = 1) {
   const win = windowBox(viewport);
   if (!win) return null;
   const z = zoomOf(zoom);
+  const body = findNode(tree, "studio-body");
   const work = findNode(tree, "work");
   let x, y, w, h;
-  if (work) {
+  if (body) {
+    const pad = body.padding;
+    const [padT, padR, padB, padL] = Array.isArray(pad)
+      ? pad.length >= 4
+        ? [num(pad[0], 6), num(pad[1], 8), num(pad[2], 8), num(pad[3], 8)]
+        : [num(pad[0], 6), num(pad[1], 8), num(pad[0], 6), num(pad[1], 8)]
+      : [num(pad, 6), num(pad, 8), num(pad, 8), num(pad, 8)];
+    const gap = num(body.gap, 8);
+    const topbar = findNode(tree, "studio-topbar");
+    const topbarH = topbar && !topbar.hidden ? num(topbar.size?.px, 0) : 0;
+    const rightDock = findNode(tree, "office-right");
+    const rightW = rightDock && !rightDock.hidden ? num(rightDock.size?.px, 0) : 0;
+    const bottomDock = findNode(tree, "office-bottom");
+    const bottomH = bottomDock && !bottomDock.hidden ? num(bottomDock.size?.px, 0) : 0;
+    const left = padL + PIP_MARGIN;
+    const top = topbarH + padT + PIP_MARGIN;
+    const rightInset = padR + (rightW > 0 ? rightW + gap : 0) + PIP_MARGIN;
+    const bottomInset = padB + (bottomH > 0 ? bottomH + gap : 0) + PIP_MARGIN;
+    x = left * z;
+    y = top * z;
+    w = win.w - (left + rightInset) * z;
+    h = win.h - (top + bottomInset) * z;
+  } else if (work) {
     const pad = work.padding;
     const [padV, padH] = Array.isArray(pad) ? [num(pad[0], 8), num(pad[1], 8)] : [num(pad, 8), num(pad, 8)];
     const gap = num(work.gap, 8);
     const rail = findNode(tree, "rail");
     const railW = rail && !rail.hidden ? num(rail.size?.px, 0) : 0;
-    const strip = findNode(tree, "office-strip");
-    const stripH = strip ? num(strip.size?.px, 0) : 0;
+    const topH = 0;
     const left = railW + padH + PIP_MARGIN;
-    const top = padV + (stripH > 0 ? stripH + gap : 0) + PIP_MARGIN;
+    const top = padV + (topH > 0 ? topH + gap : 0) + PIP_MARGIN;
     const rightInset = padH + PIP_MARGIN;
     const bottomInset = padV + PIP_MARGIN;
     x = left * z;
@@ -280,7 +299,11 @@ export function setPipSize(size, demo = false) {
 
 /** One −/= press: shrink (-1), grow (+1) by `step` keeping the shape, or reset (0). */
 export function stepSize(size, dir, orient = "landscape") {
-  if (dir === 0) return orient === "portrait" ? { w: 320, h: 560 } : { w: PIP_SIZE.w, h: PIP_SIZE.h };
+  if (dir === 0) {
+    if (orient === "portrait") return { w: 320, h: 560 };
+    if (orient === "wide") return { w: 680, h: 184 };
+    return { w: PIP_SIZE.w, h: PIP_SIZE.h };
+  }
   const f = dir > 0 ? PIP_SIZE.step : 1 / PIP_SIZE.step;
   const next = clampSize({ w: size.w * f, h: size.h * f });
   // A side that hits its bound stops the other one too, so the shape stays.
