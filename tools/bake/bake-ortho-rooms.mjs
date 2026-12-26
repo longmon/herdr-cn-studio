@@ -159,7 +159,7 @@ function specWide() {
   const pendants = [
     { c: 4.15, i: 0.12 },
     { c: 16.55, i: 0.12 },
-    { c: 29.05, i: 0.12 },
+    { c: 27.60, i: 0.12 },
   ];
   const helpSign = { c: 32.55, i: 0.42, z: 1.95, z0: 0.95 };
   const loungeSign = { c: 5.45, i: 0.42, z: 1.95, z0: 0.95 };
@@ -230,26 +230,26 @@ function specWide() {
       { kind: "window", x: 34,  w: 224, seed: 101, mullions: 4 },
       { kind: "window", x: 424, w: 266, seed: 203, mullions: 5 },
       { kind: "board",  x: 734, w: 112 },
-      { kind: "shelf",  x: 876, w: 114 },
+      { kind: "screen", x: 876, w: 112 },
       { kind: "window", x: 1020, w: 260, seed: 307, mullions: 5 },
       { kind: "slats",  x: 1330, w: 248 },
-      { kind: "screen", x: 1412, w: 108 },
+      { kind: "logo",   x: 1454, y: -58, scale: 1.10 },
       { kind: "track",  x: 724, w: 274 },
       { kind: "track",  x: 1334, w: 242 },
     ],
   };
 }
 
-// 2. 右侧整片竖矩形 room-portrait (9.6 × 20.0 格，H/W ≈ 1.57)
+// 2. 右侧整片竖矩形 room-portrait (9.6 × 21.4 格，H/W ≈ 1.66)
 function specPortrait() {
-  const cols = 9.6, rows = 20.0;
+  const cols = 9.6, rows = 21.4;
   const islands = [
-    { c: 1.05, i: 12.65, color: 0 },
-    { c: 4.95, i: 12.65, color: 1 },
-    { c: 1.05, i: 15.25, color: 2 },
-    { c: 4.95, i: 15.25, color: 3 },
-    { c: 1.05, i: 17.85, color: 4 },
-    { c: 4.95, i: 17.85, color: 5 },
+    { c: 1.05, i: 13.85, color: 0 },
+    { c: 4.95, i: 13.85, color: 1 },
+    { c: 1.05, i: 16.45, color: 2 },
+    { c: 4.95, i: 16.45, color: 3 },
+    { c: 1.05, i: 19.05, color: 4 },
+    { c: 4.95, i: 19.05, color: 5 },
   ];
   const sofa = { c: 1.85, i: 3.85 };
   const bagY = { c: 1.55, i: 5.82 };
@@ -258,14 +258,14 @@ function specPortrait() {
   const pendants = [
     { c: 4.80, i: 0.12 },
   ];
-  const helpSign = { c: 7.35, i: 8.20, z: 1.95, z0: 0.95 };
+  const helpSign = { c: 7.35, i: 9.45, z: 1.95, z0: 0.95 };
   const loungeSign = { c: 6.40, i: 0.42, z: 1.95, z0: 0.95 };
   const helpSpots = [
-    { c: 2.95, i: 10.08 },
-    { c: 4.00, i: 10.45 },
-    { c: 5.05, i: 10.58 },
-    { c: 6.10, i: 10.45 },
-    { c: 7.15, i: 10.08 },
+    { c: 2.95, i: 11.30 },
+    { c: 4.00, i: 11.68 },
+    { c: 5.05, i: 11.80 },
+    { c: 6.10, i: 11.68 },
+    { c: 7.15, i: 11.30 },
   ];
   const loungeStand = [
     { c: 6.10, i: 2.30 },
@@ -292,16 +292,16 @@ function specPortrait() {
     ...makeBagDecor("yellow", bagY.c, bagY.i),
     ...makeBagDecor("blue", bagB.c, bagB.i),
     { s: "plant-snake", c: 0.55, i: 6.02, z: 0, key: 6.02, sh: { k: "ell", rx: 14, ry: 6 } },
-    // 中段 · 协作答疑枢纽（与上段留足垂直呼吸距）
-    { s: "planter", c: 1.45, i: 8.20, z: 0, key: 8.80, sh: { k: "box", w: 22, h: 92 } },
-    { s: "help-desk", c: 3.70, i: 8.70, z: 0, key: 9.10, sh: { k: "box", xOff: -4, w: 136, h: 34 } },
-    { s: "parcels", c: 0.72, i: 9.75, z: 0, key: 9.75, sh: { k: "box", w: 48, h: 18 } },
-    { s: "skateboard", c: 8.48, i: 9.45, z: 0, key: 9.45, sh: { k: "box", w: 44, h: 12 } },
+    // 中段 · 公司 LOGO 形象墙与协作答疑枢纽（形象墙完整露在 help-desk 上方！）
+    { s: "planter", c: 1.45, i: 9.40, z: 0, key: 10.00, sh: { k: "box", w: 22, h: 92 } },
+    { s: "help-desk", c: 3.70, i: 9.96, z: 0, key: 10.36, sh: { k: "box", xOff: -4, w: 136, h: 34 } },
+    { s: "parcels", c: 0.72, i: 11.00, z: 0, key: 11.00, sh: { k: "box", w: 48, h: 18 } },
+    { s: "skateboard", c: 8.48, i: 10.70, z: 0, key: 10.70, sh: { k: "box", w: 44, h: 12 } },
     // 下段 · 研发工区（2 列 × 3 排 6 岛 24 工位）
-    { s: "plant-white", c: 8.90, i: 12.60, z: 0, key: 12.60, sh: { k: "ell", rx: 20, ry: 8 } },
-    { s: "cabinet", c: 8.88, i: 15.30, z: 0, key: 15.30, sh: { k: "box", w: 46, h: 18 } },
-    { s: "plant-coral", c: 8.90, i: 18.00, z: 0, key: 18.00, sh: { k: "ell", rx: 18, ry: 8 } },
-    { s: "plant-snake", c: 0.50, i: 19.00, z: 0, key: 19.00, sh: { k: "ell", rx: 14, ry: 6 } },
+    { s: "plant-white", c: 8.90, i: 13.80, z: 0, key: 13.80, sh: { k: "ell", rx: 20, ry: 8 } },
+    { s: "cabinet", c: 8.88, i: 16.50, z: 0, key: 16.50, sh: { k: "box", w: 46, h: 18 } },
+    { s: "plant-coral", c: 8.90, i: 19.20, z: 0, key: 19.20, sh: { k: "ell", rx: 18, ry: 8 } },
+    { s: "plant-snake", c: 0.50, i: 20.20, z: 0, key: 20.20, sh: { k: "ell", rx: 14, ry: 6 } },
     ...pendants.map((p) => ({ s: "pendant", c: p.c, i: p.i, z: 0, key: 0.12 })),
   ];
   return {
@@ -317,9 +317,9 @@ function specPortrait() {
     zones: {
       barMats: [{ c: 0.35, i: 0.18, w: 8.90, d: 2.50 }],
       rugs: [{ c: 4.02, i: 4.88, rx: 150, ry: 62 }],
-      helpMats: [{ c: 1.90, i: 7.75, w: 7.05, d: 3.45 }],
-      devCarpets: [{ c: 0.65, i: 11.75, w: 7.65, d: 7.72 }],
-      lowStrip: { c: 3.25, i: 7.42, w: 3.70, h: 12 }, // 答疑台低矮橡木背饰条（零挡上层！）
+      helpMats: [{ c: 1.90, i: 8.95, w: 7.05, d: 3.45 }],
+      devCarpets: [{ c: 0.65, i: 12.95, w: 7.65, d: 7.72 }],
+      logoWall: { c: 2.95, i: 6.64, w: 4.10, h: 46 }, // 中段完整露出 C 位橡木竖格栅 LOGO 墙！
       padColors: [0, 1, 2, 0, 1, 2],
     },
     wallFeatures: [
@@ -345,7 +345,7 @@ function specLandscape() {
   const bagB = { c: 16.05, i: 8.45 };
   const lamp = { c: 17.65, i: 6.10 };
   const pendants = [
-    { c: 10.75, i: 0.12 },
+    { c: 10.05, i: 0.12 },
     { c: 15.20, i: 0.12 },
   ];
   const helpSign = { c: 13.85, i: 0.42, z: 1.95, z0: 0.95 };
@@ -414,7 +414,7 @@ function specLandscape() {
       { kind: "window", x: 26,  w: 212, seed: 601, mullions: 4 },
       { kind: "window", x: 256, w: 204, seed: 701, mullions: 4 },
       { kind: "slats",  x: 500, w: 196 },
-      { kind: "screen", x: 544, w: 108 },
+      { kind: "logo",   x: 598, y: -58, scale: 1.06 },
       { kind: "board",  x: 716, w: 80 },
       { kind: "shelf",  x: 810, w: 88 },
       { kind: "track",  x: 496, w: 404 },
@@ -607,15 +607,73 @@ function renderOrthoRoom(spec, theme) {
     parts.push(`<rect x="${f(px + 3.5)}" y="${f(py + 3.5)}" width="${pw - 7}" height="${ph - 7}" rx="4.5" fill="none" stroke="${p.rim}" stroke-width="1" stroke-opacity="0.85"/>`);
   });
 
-  // 竖版中段答疑台背后的极简矮橡木隔断背饰条（零挡上层空间！）
-  if (Z.lowStrip) {
-    const ls = Z.lowStrip;
-    const x = ls.c * PROJ.cx, y = ls.i * PROJ.iy, w = ls.w * PROJ.cx;
-    parts.push(`<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${ls.h}" rx="2" fill="${D ? "#3A3742" : "#D6BD9B"}"/>`);
-    for (let sx = x + 6; sx < x + w - 4; sx += 8) {
-      parts.push(`<line x1="${f(sx)}" y1="${f(y + 1)}" x2="${f(sx)}" y2="${f(y + ls.h - 1)}" stroke="${D ? "#25232B" : "#BE9F79"}" stroke-width="1"/>`);
+  // 绘制高级现代科技双棱镜交错立体公司 LOGO 形象标（纯矢量几何路径，零 <text>）
+// 以 (cx, cy) 为整组 LOGO（徽标 + 抽象几何品牌横幅）的视觉中心
+function drawCompanyLogo(parts, ctx, D, cx, cy, scale = 1) {
+  const s = scale;
+  // 暗色模式：柔和克制的青白色洗墙背光光晕
+  if (D) {
+    const gHalo = ctx.rad(cx, cy, 52 * s, [
+      ["0", "#38BDF8", 0.26],
+      ["0.48", "#7DD3FC", 0.11],
+      ["1", "#38BDF8", 0],
+    ]);
+    parts.push(`<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(60 * s)}" ry="${f(20 * s)}" fill="${gHalo}"/>`);
+  }
+  const ox = f(cx - 46 * s);
+  const oy = f(cy - 13 * s);
+  const gMetal = ctx.lin(0, 0, 26, 26, D ? [["0", "#F8FAFC"], ["1", "#94A3B8"]] : [["0", "#0F172A"], ["1", "#334155"]]);
+  const gAccent = ctx.lin(2, 0, 26, 26, D ? [["0", "#7DD3FC"], ["1", "#38BDF8"]] : [["0", "#2563EB"], ["1", "#60A5FA"]]);
+  const gEdge = ctx.lin(0, 0, 26, 0, D ? [["0", "#FFFFFF"], ["1", "#BAE6FD"]] : [["0", "#60A5FA"], ["1", "#93C5FD"]]);
+  const gBar = ctx.lin(34, 6, 92, 14, D ? [["0", "#F1F5F9"], ["1", "#CBD5E1"]] : [["0", "#1E293B"], ["1", "#334155"]]);
+  const shCol = D ? "#020617" : "#0F172A";
+  const shOp = D ? "0.42" : "0.22";
+
+  // 立体折棱几何图形（相对局部坐标 0..92 × 0..26）
+  const shapes = (fillMain, fillAcc, fillHi, fillBar, isShadow = false) => {
+    const out = [];
+    // 外六棱镜左翼（CNC 倒角折带）
+    out.push(`<polygon points="13,1 3,6.8 3,19.2 13,25 13,19.8 7.5,16.6 7.5,9.4 13,6.2" fill="${fillMain}"/>`);
+    // 外六棱镜右翼（科技钴蓝/冰青发光主棱面）
+    out.push(`<polygon points="13,1 23,6.8 23,19.2 13,25 13,19.8 18.5,16.6 18.5,9.4 13,6.2" fill="${fillAcc}"/>`);
+    // 中心交错双斜切光带（形成强识别度的双棱镜立体立方隐喻）
+    out.push(`<polygon points="13,7.2 18.2,10.2 13,13.2 7.8,10.2" fill="${fillHi}"${isShadow ? "" : ` opacity="${D ? "0.95" : "0.90"}"`}/>`);
+    out.push(`<polygon points="13,13.6 17.6,11.0 17.6,16.2 13,18.8" fill="${fillMain}"${isShadow ? "" : ' opacity="0.92"'}/>`);
+    out.push(`<polygon points="13,13.6 8.4,11.0 8.4,16.2 13,18.8" fill="${fillAcc}"${isShadow ? "" : ' opacity="0.92"'}/>`);
+    if (!isShadow) {
+      // 核心锐利钻石高光点
+      out.push(`<polygon points="13,8.6 15.2,10.2 13,11.8 10.8,10.2" fill="#FFFFFF" opacity="${D ? "0.92" : "0.85"}"/>`);
     }
-    parts.push(`<rect x="${f(x)}" y="${f(y + ls.h)}" width="${f(w)}" height="4" fill="${shadowInk}" opacity="${D ? "0.35" : "0.14"}"/>`);
+    // 右侧抽象品牌标识横幅（纯几何圆角块，零 <text>）
+    out.push(`<rect x="33" y="6.8" width="22" height="5.2" rx="1.6" fill="${fillBar}"/>`);
+    out.push(`<rect x="58" y="6.8" width="24" height="5.2" rx="1.6" fill="${fillBar}"${isShadow ? "" : ' opacity="0.92"'}/>`);
+    out.push(`<rect x="85" y="6.8" width="5.6" height="5.2" rx="1.5" fill="${fillAcc}"/>`);
+    // 下排极简品牌副标短线
+    out.push(`<rect x="33" y="15.8" width="14" height="2.4" rx="1.1" fill="${fillBar}"${isShadow ? "" : ` opacity="${D ? "0.52" : "0.42"}"`}/>`);
+    out.push(`<rect x="50" y="15.8" width="20" height="2.4" rx="1.1" fill="${fillBar}"${isShadow ? "" : ` opacity="${D ? "0.46" : "0.36"}"`}/>`);
+    out.push(`<rect x="73" y="15.8" width="11" height="2.4" rx="1.1" fill="${fillAcc}"${isShadow ? "" : ` opacity="${D ? "0.68" : "0.58"}"`}/>`);
+    return out.join("");
+  };
+
+  // 先绘右下方微偏投墙柔和阴影，再绘立体金属主体
+  parts.push(`<g transform="translate(${f(Number(ox) + 1.4 * s)} ${f(Number(oy) + 2.0 * s)}) scale(${s})" opacity="${shOp}">${shapes(shCol, shCol, shCol, shCol, true)}</g>`);
+  parts.push(`<g transform="translate(${ox} ${oy}) scale(${s})">${shapes(gMetal, gAccent, gEdge, gBar, false)}</g>`);
+}
+  // 竖版中段：完整浅橡木竖格栅公司 LOGO 形象墙（位于 help-desk 上方，零遮挡上方豆袋/茶几！）
+  if (Z.logoWall) {
+    const lw = Z.logoWall;
+    const x = lw.c * PROJ.cx, y = lw.i * PROJ.iy, w = lw.w * PROJ.cx, h = lw.h;
+    // 顶部极细哑光墙帽收边 + 底阴影
+    parts.push(`<rect x="${f(x - 2)}" y="${f(y + h)}" width="${f(w + 4)}" height="6" fill="${shadowInk}" opacity="${D ? "0.38" : "0.14"}"/>`);
+    parts.push(`<rect x="${f(x - 2)}" y="${f(y - 3)}" width="${f(w + 4)}" height="3.5" rx="0.8" fill="${D ? "#384159" : "#E5E7EB"}"/>`);
+    parts.push(`<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${h}" fill="${D ? "#22242E" : "#CEB99D"}"/>`);
+    for (let sx = x + 2; sx < x + w - 2; sx += 6) {
+      parts.push(`<rect x="${f(sx)}" y="${f(y)}" width="3.6" height="${h}" fill="${D ? "#3A3742" : "#E3CCA9"}"/>`);
+      parts.push(`<rect x="${f(sx + 2.8)}" y="${f(y)}" width="0.8" height="${h}" fill="${D ? "#292630" : "#C7AB86"}"/>`);
+    }
+    parts.push(`<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="1.5" fill="${D ? "#4C4752" : "#EFE0C5"}" opacity="0.72"/>`);
+    // 居正中挂立体双棱镜公司 LOGO
+    drawCompanyLogo(parts, ctx, D, x + w / 2, y + h / 2 - 1, 1.04);
   }
 
   // 4. 窗光柔射地板（严格对齐每扇 window）
@@ -683,6 +741,8 @@ function renderOrthoRoom(spec, theme) {
         parts.push(`<rect x="${x + 2.8}" y="-84" width="0.8" height="79" fill="${D ? "#292630" : "#C7AB86"}"/>`);
       }
       parts.push(`<rect x="${wf.x}" y="-84" width="${wf.w}" height="1.5" fill="${D ? "#4C4752" : "#EFE0C5"}" opacity="0.7"/>`);
+    } else if (wf.kind === "logo") {
+      drawCompanyLogo(parts, ctx, D, wf.x, wf.y, wf.scale ?? 1);
     } else if (wf.kind === "screen") {
       parts.push(`<rect x="${wf.x}" y="-76" width="${wf.w}" height="32" rx="2" fill="${D ? "#0F131D" : "#28303D"}"/>`);
       parts.push(`<rect x="${wf.x + 2.5}" y="-73.5" width="${wf.w - 5}" height="27" rx="1" fill="${D ? "#131C30" : "#1D263B"}"/>`);

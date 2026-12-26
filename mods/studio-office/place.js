@@ -68,11 +68,6 @@ function fxAt(name, x, y, key, extra = {}, scene = S) {
 }
 /** The shadow a standing person casts with their feet at [x, y] (world px): a walker's. */
 export const shadowBox = ([x, y], scene = S) => fxAt("shadow", x, y, 0, {}, scene);
-// A sign: the plate's anchor (x, y) and the foot of its post, both in world px.
-function signAt(at, extra, scene = S) {
-  const [x, y] = world(at.c, at.i, at.z, scene), [, foot] = world(at.c, at.i, at.z0, scene);
-  return { x, y, foot, ...extra };
-}
 
 const BUBBLE = { needs: "needs", approve: "ask", done: "done" };
 const ON_CHAIR = new Set(["sit", "back", "cup"]);
@@ -172,10 +167,8 @@ export function layout(sessions, prev, scene = S) {
   out.sort((a, b) => a.key - b.key);
   const [rw, rh] = roomSize(scene);
   out.unshift({ kind: "room", name: scene.roomSprite ?? "room", x: 0, y: 0, w: rw, h: rh, key: -1e9 });
-  const signs = [
-    signAt(scene.help.sign, { label: "答疑台", zone: true }, scene),
-    signAt(scene.lounge.sign, { label: "茶水间", zone: true }, scene),
-  ];
+  // 移除「答疑台」与「茶水间」文字路牌，保持墙面清爽仅展示公司几何 LOGO。
+  const signs = [];
   return { drawables: out, people, signs, hidden: seats.hidden.length, bounds: roomView(scene), seats };
 }
 
@@ -217,11 +210,19 @@ const MIN_FOCUS_W = 240;
 const MIN_FOCUS_BAND_H = 142;
 const HEAD_TOP_PAD = 54;
 const HEAD_BOTTOM_PAD = 56;
+/** 计算 0° 正交房间后墙底部（i=0 地平线/踢脚线）在当前相机与缩放 k 下的屏幕像素 Y 坐标。 */
+export function roomHorizonY(cam, k, scene = S) {
+  const safeK = Number(k);
+  if (!cam || !Number.isFinite(cam.y) || !(safeK > 0) || !Number.isFinite(safeK)) return 0;
+  const [, wy] = world(0, 0, 0, scene);
+  return (wy - cam.y) * safeK;
+}
+
 /**
  * Camera rectangle in world px for a view of `vw` × `vh` screen px.
  * focus: a person from layout().people to frame. Else the overview, which never moves with the
- * sessions: it shows the room's whole width and fits what keepView() holds into the band the top
- * chips leave free, so a wide view crops the room's far and near corners instead of shrinking it.
+ * sessions: for 0° ortho rooms it uses zero outer padding and fits keepView() edge-to-edge under
+ * the top band so the room fills the viewport tightly without postcard margins.
  * bounds: the room, which the camera does not leave while it is smaller than the room.
  * o.inset: the px the view keeps free at the top for its own chips (TOP_INSET by default).
  * o.at: the fraction of the view's width the framed head sits at (0.36 by default): a narrow view
@@ -233,7 +234,9 @@ export function camera(vw, vh, focus, bounds, o = {}, scene = S) {
   const aspect = safeH / safeW;
   const inset = Number.isFinite(o.inset) ? o.inset : TOP_INSET;
   const band = Math.max(1, safeH - inset);
-  const keep = keepView(scene), pad = 8;
+  const keep = keepView(scene);
+  const isOrtho = scene?.proj?.azimuth === 0;
+  const pad = isOrtho ? 0 : 8;
   if (focus) {
     // 同时满足 w <= FOCUS_W 与 w * (H/W) <= MAX_FOCUS_H（下限 MIN_FOCUS_W 保护），确保竖屏聚焦不缩成远景；
     // 在极扁底部窗口中若可用带高度不足以容纳人物与头顶气泡，适度拉远相机以防截顶或截底。
@@ -258,6 +261,23 @@ export function camera(vw, vh, focus, bounds, o = {}, scene = S) {
   }
   const b = bounds && Number.isFinite(bounds[0]) ? bounds : roomView(scene);
   const clamp = (v, lo, hi) => (hi < lo ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)));
+  if (isOrtho) {
+    // 0° 正交大平层满幅紧贴构图：零外留白，优先贴边占满宽或高，保证 keep 全部落于顶栏下方。
+    const keepW = Math.max(1, keep[2] - keep[0]);
+    const keepH = Math.max(1, keep[3] - keep[1]);
+    const w = Math.max(keepW, (keepH * safeW) / band);
+    const h = w * aspect;
+    const k = safeW / w;
+    let y = (keep[1] + keep[3]) / 2 - (inset + band / 2) / k;
+    if (keep[1] < y + inset / k) y = keep[1] - inset / k;
+    else if (keep[3] > y + safeH / k) y = keep[3] - safeH / k;
+    return {
+      x: (keep[0] + keep[2]) / 2 - w / 2,
+      y,
+      w,
+      h,
+    };
+  }
   // as wide as the room, and wide enough that the keep box fits the band under the chips
   let w = Math.max(b[2] - b[0], keep[2] - keep[0]) + pad * 2;
   w = Math.max(w, ((keep[3] - keep[1]) + pad * 2) * safeW / band);
