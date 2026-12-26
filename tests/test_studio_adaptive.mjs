@@ -1,5 +1,5 @@
 import { describe, expect, test, mock } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -133,6 +133,7 @@ import {
   camera,
   keepView,
   roomView,
+  roomHorizonY,
 } from "../mods/studio-office/place.js";
 const {
   faceIndex,
@@ -220,18 +221,21 @@ describe("CJK 路牌宽度测量与布局", () => {
     expect(measureEm("API")).toBeCloseTo(2.16, 2);
   });
 
-  test("三种场景的 答疑台 / 茶水间 路牌尺寸足够容纳中文文字", () => {
+  test("三种场景 layout().signs 默认为空（无「答疑台」/「茶水间」文字路牌遮挡）且 signPlates 纯函数仍正确计算宽度", () => {
     for (const scene of [S_LANDSCAPE, S_PORTRAIT, S_WIDE]) {
       const L = sceneLayout([], undefined, scene);
-      const labels = L.signs.map((s) => s.label);
-      expect(labels).toContain("答疑台");
-      expect(labels).toContain("茶水间");
-      const plates = signPlates(L.signs, 1, null);
-      expect(plates.length).toBe(2);
-      for (const p of plates) {
-        expect(p.w).toBeGreaterThan(measureEm(p.text) * p.fs);
-        expect(p.h).toBeGreaterThan(p.fs);
-      }
+      expect(L.signs).toEqual([]);
+      expect(signPlates(L.signs, 1, null)).toEqual([]);
+    }
+    const sampleSigns = [
+      { x: 100, y: 80, foot: 120, label: "答疑台", zone: true },
+      { x: 300, y: 80, foot: 120, label: "茶水间", zone: true },
+    ];
+    const plates = signPlates(sampleSigns, 1, null);
+    expect(plates.length).toBe(2);
+    for (const p of plates) {
+      expect(p.w).toBeGreaterThan(measureEm(p.text) * p.fs);
+      expect(p.h).toBeGreaterThan(p.fs);
     }
   });
 });
@@ -400,7 +404,7 @@ describe("pip.js 与顶栏/Memo 自适应契约", () => {
     expect(wide.orientLabel).toBe("自动·超宽");
   });
 
-  test("officeView 在深浅主题与三态视口下均能无异常渲染", () => {
+  test("officeView 在深浅主题与三态视口下均能无异常渲染且包含无缝建筑延展层", () => {
     const view = {
       demo: true,
       stage: { w: 1360, h: 250 },
@@ -416,21 +420,77 @@ describe("pip.js 与顶栏/Memo 自适应契约", () => {
       { sessionId: "d1", group: "attention", raw: { cwd: "/demo/a" }, title: "联调接口", lastSentence: "请确认迁移？", viewed: false },
       { sessionId: "d2", group: "working", raw: { cwd: "/demo/b" }, title: "写单测", lastSentence: "正在运行", viewed: false },
     ];
+    const findId = (el, id) => {
+      const rec = el?.__rec;
+      if (!rec) return null;
+      if (rec.id === id) return rec;
+      for (const child of rec.children) {
+        const hit = findId(child, id);
+        if (hit) return hit;
+      }
+      return null;
+    };
     for (const bg of ["#FFFFFF", "#131720"]) {
       mockThemeBg = bg;
       view.stage = { w: 380, h: 780 };
-      expect(officeView(view, items, Date.now(), { dock: true, scenes: SCENES, orientMode: "auto" })).toBeDefined();
+      let tree = officeView(view, items, Date.now(), { dock: true, scenes: SCENES, orientMode: "auto" });
+      expect(tree).toBeDefined();
       expect(view.activeOrient).toBe("portrait");
+      expect(findId(tree, "o-ext-backdrop")).not.toBeNull();
+      expect(findId(tree, "o-ext-wall")).not.toBeNull();
+      expect(findId(tree, "o-ext-skirt")).not.toBeNull();
+      expect(findId(tree, "o-ext-floor")).not.toBeNull();
+      expect(findId(tree, "o-ext-seam-1")).not.toBeNull();
 
       view.stage = { w: 1360, h: 250 };
-      expect(officeView(view, items, Date.now(), { dock: true, scenes: SCENES, orientMode: "auto" })).toBeDefined();
+      tree = officeView(view, items, Date.now(), { dock: true, scenes: SCENES, orientMode: "auto" });
+      expect(tree).toBeDefined();
       expect(view.activeOrient).toBe("wide");
+      expect(findId(tree, "o-ext-backdrop")).not.toBeNull();
 
       view.stage = { w: 480, h: 260 };
-      expect(officeView(view, items, Date.now(), { mini: true, scenes: SCENES, orientMode: "auto" })).toBeDefined();
+      tree = officeView(view, items, Date.now(), { mini: true, scenes: SCENES, orientMode: "auto" });
+      expect(tree).toBeDefined();
       expect(view.activeOrient).toBe("landscape");
+      expect(findId(tree, "o-ext-backdrop")).not.toBeNull();
     }
     mockThemeBg = "#FFFFFF";
+  });
+
+  test("0° 正交满幅紧贴构图与 roomHorizonY 在四种停靠尺寸下零外 pad 缩边且无越界", () => {
+    const viewports = [
+      { name: "380×780 竖屏默认", W: 380, H: 780, scene: S_PORTRAIT, inset: DOCK.band },
+      { name: "600×780 竖屏拉宽", W: 600, H: 780, scene: S_PORTRAIT, inset: DOCK.band },
+      { name: "1360×250 底栏默认", W: 1360, H: 250, scene: S_WIDE, inset: DOCK.band },
+      { name: "1360×420 底栏拉高", W: 1360, H: 420, scene: S_WIDE, inset: DOCK.band },
+    ];
+    for (const { W, H, scene, inset } of viewports) {
+      const L = sceneLayout([], undefined, scene);
+      const cam = camera(W, H, null, L.bounds, { inset }, scene);
+      const keep = keepView(scene);
+      const k = W / cam.w;
+      const sx = (x) => (x - cam.x) * k;
+      const sy = (y) => (y - cam.y) * k;
+
+      // keep 完整位于可用带内，无越界
+      expect(sx(keep[0])).toBeGreaterThanOrEqual(-0.5);
+      expect(sx(keep[2])).toBeLessThanOrEqual(W + 0.5);
+      expect(sy(keep[1])).toBeGreaterThanOrEqual(inset - 0.5);
+      expect(sy(keep[3])).toBeLessThanOrEqual(H + 0.5);
+
+      // 零外 pad：横向或纵向至少一轴精确贴边占满
+      const fullWidth = Math.abs(sx(keep[0])) < 0.5 && Math.abs(sx(keep[2]) - W) < 0.5;
+      const fullHeight = Math.abs(sy(keep[1]) - inset) < 0.5 && Math.abs(sy(keep[3]) - H) < 0.5;
+      expect(fullWidth || fullHeight).toBe(true);
+
+      // roomHorizonY 精确位于房间顶部与底部之间（合法有限数值）
+      const horizonY = roomHorizonY(cam, k, scene);
+      expect(Number.isFinite(horizonY)).toBe(true);
+      expect(horizonY).toBeGreaterThan(inset - 20);
+      expect(horizonY).toBeLessThan(H);
+    }
+    expect(roomHorizonY(null, 1, S_LANDSCAPE)).toBe(0);
+    expect(roomHorizonY({ y: 0 }, 0, S_LANDSCAPE)).toBe(0);
   });
 
   test("Memo 浮卡在窄屏 380×780 与极扁 1360×250 下均不溢出视口", () => {
@@ -594,7 +654,7 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
       "Claude:working",
       "终端:shell",
     ]);
-    expect(groups[0].sessions[0].avatar).toBe(`mods/studio-bar/faces/${lookIndex("t2", S_LANDSCAPE)}.svg`);
+    expect(groups[0].sessions[0].avatar).toBe(`mods/studio-bar/faces/${lookIndex("t2", S_LANDSCAPE)}.png`);
     expect(groups[0].sessions[1].active).toBe(true);
     expect(groups[0].sessions[1].jumpTarget).toEqual({ spaceId: "sp1", tabId: "tb1", paneId: "p1", terminalAddress: "t1" });
     expect(groups[0].sessions[2].title).toBe("日志监控");
@@ -792,10 +852,30 @@ describe("自定义空间与会话别名同步 (studio-cn.aliases)", () => {
     resetMocks();
   });
 
-  test("studio-bar/main.js 暴露 studio-cn.aliases / saveSpaceAlias / saveSessionAlias 契约", () => {
-    const src = readText("mods/studio-bar/main.js");
-    expect(src).toContain('ALIASES_KEY = "studio-cn.aliases"');
-    expect(src).toContain("export function saveSpaceAlias");
-    expect(src).toContain("export function saveSessionAlias");
+  test("studio-bar/main.js 暴露 studio-cn.aliases / saveSpaceAlias / saveSessionAlias 契约且 312 张真 3D PNG 资产就绪", () => {
+    const barSrc = readText("mods/studio-bar/main.js");
+    const viewSrc = readText("mods/studio-office/office-view.js");
+    expect(barSrc).toContain('ALIASES_KEY = "studio-cn.aliases"');
+    expect(barSrc).toContain("export function saveSpaceAlias");
+    expect(barSrc).toContain("export function saveSessionAlias");
+    expect(barSrc).not.toMatch(/mods\/studio-bar\/faces\/[^"']*\.svg/);
+    expect(viewSrc).toContain("/people/${d.look}-${d.pose}.png");
+
+    let count = 0;
+    for (let i = 0; i < 24; i++) {
+      const facePath = resolve(ROOT, `mods/studio-bar/faces/${i}.png`);
+      expect(existsSync(facePath)).toBe(true);
+      expect(statSync(facePath).size).toBeGreaterThan(0);
+      count++;
+      for (const tone of ["light", "dark"]) {
+        for (const pose of ["stand", "sit", "back", "wave", "cheer", "cup"]) {
+          const p = resolve(ROOT, `mods/studio-office/art/${tone}/people/${i}-${pose}.png`);
+          expect(existsSync(p)).toBe(true);
+          expect(statSync(p).size).toBeGreaterThan(0);
+          count++;
+        }
+      }
+    }
+    expect(count).toBe(312);
   });
 });

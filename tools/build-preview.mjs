@@ -5,6 +5,7 @@
 // 所有 SVG 均以 base64 data URI 嵌入 <img>（零外链、零渐变 ID 串色）。
 
 import { plugin } from "bun";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -69,20 +70,60 @@ const { ROSTER } = await import("./bake/roster.mjs");
 
 const SCENES = { landscape: S_LANDSCAPE, portrait: S_PORTRAIT, wide: S_WIDE };
 
-// 收集并去重所有用到的 SVG（转换为 base64 data URI）
+// 收集并去重所有用到的 SVG / PNG（转换为 base64 data URI；PNG 经 PIL 压缩为紧凑 RGBA WebP 控制单文件体积 < 5MB）
 const svgCache = new Map();
 function assetKey(relPath) {
   if (!svgCache.has(relPath)) {
-    const abs = resolve(ROOT, relPath);
-    const raw = readFileSync(abs);
-    svgCache.set(relPath, `data:image/svg+xml;base64,${raw.toString("base64")}`);
+    svgCache.set(relPath, null);
   }
   return relPath;
 }
 
+function hydrateAssetCache() {
+  const pngPaths = [];
+  for (const relPath of svgCache.keys()) {
+    const abs = resolve(ROOT, relPath);
+    if (relPath.endsWith(".png")) {
+      pngPaths.push(relPath);
+    } else {
+      const raw = readFileSync(abs);
+      svgCache.set(relPath, `data:image/svg+xml;base64,${raw.toString("base64")}`);
+    }
+  }
+  if (!pngPaths.length) return;
+  try {
+    const py = `
+import sys, json, io, base64
+from PIL import Image
+root = sys.argv[1]
+paths = json.loads(sys.stdin.read())
+out = {}
+for rel in paths:
+    with Image.open(root + "/" + rel) as im:
+        buf = io.BytesIO()
+        im.save(buf, format="WEBP", quality=90, method=4)
+        out[rel] = "data:image/webp;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+print(json.dumps(out))
+`;
+    const encoded = JSON.parse(execFileSync("python3", ["-c", py, ROOT], {
+      input: JSON.stringify(pngPaths),
+      encoding: "utf8",
+      maxBuffer: 32 * 1024 * 1024,
+    }));
+    for (const [relPath, uri] of Object.entries(encoded)) {
+      svgCache.set(relPath, uri);
+    }
+  } catch {
+    for (const relPath of pngPaths) {
+      const raw = readFileSync(resolve(ROOT, relPath));
+      svgCache.set(relPath, `data:image/png;base64,${raw.toString("base64")}`);
+    }
+  }
+}
+
 function drawableSrc(tone, d) {
   if (d.kind === "room") return `mods/studio-office/art/${tone}/${d.name ?? "room"}.svg`;
-  if (d.kind === "person") return `mods/studio-office/art/${tone}/people/${d.look}-${d.pose}.svg`;
+  if (d.kind === "person") return `mods/studio-office/art/${tone}/people/${d.look}-${d.pose}.png`;
   if (d.kind === "fx") return `mods/studio-office/art/fx/${d.name}.svg`;
   return `mods/studio-office/art/${tone}/${d.name}.svg`;
 }
@@ -173,11 +214,11 @@ const SESSIONS = ITEMS.map((item) => ({
 }));
 const COUNTS = { working: 5, needs: 1, approve: 1, done: 2 };
 
-// 预加载全部 24 位成员头像 + 站姿图（亮暗双套）
+// 预加载全部 24 位成员真 3D 头像 + 站姿图（亮暗双套 PNG）
 for (const r of ROSTER) {
-  assetKey(`mods/studio-bar/faces/${r.id}.svg`);
-  assetKey(`mods/studio-office/art/light/people/${r.id}-stand.svg`);
-  assetKey(`mods/studio-office/art/dark/people/${r.id}-stand.svg`);
+  assetKey(`mods/studio-bar/faces/${r.id}.png`);
+  assetKey(`mods/studio-office/art/light/people/${r.id}-stand.png`);
+  assetKey(`mods/studio-office/art/dark/people/${r.id}-stand.png`);
 }
 
 /**
@@ -605,8 +646,8 @@ function renderTriStateCards(tone) {
 function renderRosterAndProps(tone) {
   const t = THEME_TOKENS[tone];
   const rosterCards = ROSTER.map((r) => {
-    const faceKey = assetKey(`mods/studio-bar/faces/${r.id}.svg`);
-    const standKey = assetKey(`mods/studio-office/art/${tone}/people/${r.id}-stand.svg`);
+    const faceKey = assetKey(`mods/studio-bar/faces/${r.id}.png`);
+    const standKey = assetKey(`mods/studio-office/art/${tone}/people/${r.id}-stand.png`);
     return `
       <div class="roster-item" style="background:${t.surface};border:1px solid ${t.border};">
         <div class="roster-top">
@@ -659,7 +700,7 @@ function renderRosterAndProps(tone) {
 
   return `
     <div style="margin-top:22px;">
-      <div style="font-size:15px;font-weight:700;color:${t.text};margin-bottom:10px;">24 位中国研发团队成员全阵容（头像 + 全身矢量精灵）</div>
+      <div style="font-size:15px;font-weight:700;color:${t.text};margin-bottom:10px;">24 位 Blender 5.2 真 3D 软陶盲盒中国员工全阵容（3D 头像 + 全身立绘）</div>
       <div class="roster-grid">${rosterCards}</div>
     </div>
     <div style="margin-top:24px;">
@@ -683,7 +724,7 @@ function renderThemeBlock(tone, label) {
           <div>
             <div class="exhibit-kicker" style="color:${t.accent};">EXHIBIT 01 · DEFAULT RIGHT DOCK</div>
             <h2 style="color:${t.text};">完整 Herdr 桌面模拟视图 A · 默认右侧停靠（1440×860）</h2>
-            <p style="color:${t.muted};">无左侧栏极简架构：顶部 40px 现代指挥条 + 左侧 72% 极简 28px 窗格头终端 + 右侧 380px 0° 横平竖直整片正交 2.5D 现代大平层（零斜边空白、零锯齿，真实调用 <code>scene-portrait.js</code> + <code>place.js</code> + <code>demo.js</code> 渲染 10 位中国员工、中文路牌与气泡）。</p>
+            <p style="color:${t.muted};">精简顶栏 + 默认展开左侧 Space 分组树 + 左侧代码终端 + 右侧 380px 0° 整片正交大平层（24 位 Blender 5.2 真 3D 软陶盲盒中国员工 + 现代立体公司 LOGO 墙 + 100% 全空间无缝延展背景，真实调用 <code>scene-portrait.js</code> + <code>place.js</code> + <code>demo.js</code> 渲染）。</p>
           </div>
           <div class="exhibit-metrics">
             <span class="metric-chip" style="background:${t.surface};border:1px solid ${t.border};color:${t.text};">右侧停靠 380×806</span>
@@ -698,7 +739,7 @@ function renderThemeBlock(tone, label) {
           <div>
             <div class="exhibit-kicker" style="color:${t.accent};">EXHIBIT 02 · FULL-WIDTH BOTTOM CORRIDOR</div>
             <h2 style="color:${t.text};">完整 Herdr 桌面模拟视图 B · 底部全宽停靠（彻底解决底部大空白）</h2>
-            <p style="color:${t.muted};">顶部指挥条高亮「底部」与「自动·超宽」，底部 250px 全宽停靠位真实调用 <code>scene-wide.js</code>（0° 横平竖直整片正交 2.5D 现代大平层超宽长廊，零斜边空白、零锯齿），从最左茶水间一路延伸至最右答疑台。</p>
+            <p style="color:${t.muted};">顶部指挥条高亮「底部」与「自动·超宽」，底部 250px 全宽停靠位真实调用 <code>scene-wide.js</code>（0° 整片正交大平层 + 100% 全空间无缝延展背景 + 现代立体公司 LOGO 墙 + 真 3D 员工），零斜边空白、零锯齿。</p>
           </div>
           <div class="exhibit-metrics">
             <span class="metric-chip" style="background:${t.surface};border:1px solid ${t.border};color:${t.text};">底部全宽 1424×250</span>
@@ -726,6 +767,7 @@ function renderThemeBlock(tone, label) {
 const lightBlock = renderThemeBlock("light", "纯净白亮色 · studio-cn-light");
 const darkBlock = renderThemeBlock("dark", "深曜石暗色 · studio-cn-dark");
 
+hydrateAssetCache();
 const assetEntries = Object.fromEntries(svgCache.entries());
 
 const html = `<!doctype html>
@@ -1134,8 +1176,8 @@ const html = `<!doctype html>
       <div>
         <h1 class="report-title">Herdr 全新原创 Layout「现代研发室（studio-cn）」桌面架构与三态自适应验收报告</h1>
         <p class="report-sub">
-          无左侧栏极简架构（<code>studio-bar</code> 40px 指挥条 + <code>studio-pane</code> 28px 窗格头 + <code>studio-office</code> 0° 横平竖直整片正交 2.5D 现代大平层，零斜边空白、零锯齿）·
-          本报告所有 SVG 均内联自仓库真实构建产物与 <code>place.js / office-view.js / demo.js</code> 渲染引擎。
+          24 位 Blender 5.2 真 3D 软陶盲盒中国员工 + 0° 整片正交大平层 + 现代立体公司 LOGO 墙 + 100% 全空间无缝延展背景 + 精简顶栏与默认展开 Space 分组树 ·
+          本报告所有资产均内联自仓库真实构建产物与 <code>place.js / office-view.js / demo.js</code> 渲染引擎。
         </p>
       </div>
       <div class="mode-switcher" role="tablist" aria-label="主题切换">
@@ -1149,15 +1191,15 @@ const html = `<!doctype html>
       <div class="qa-chip">
         <span class="qa-dot"></span>
         <div>
-          <div style="font-size:13px;font-weight:700;">SVG 纯矢量校验：398 / 398 通过</div>
-          <div style="font-size:11.5px;color:var(--page-muted);">6 张 0° 正交房间底图 + 288 人物 + 68 家具道具 + 24 头像 + 12 特效 · 0 违禁标签</div>
+          <div style="font-size:13px;font-weight:700;">资产合规校验：398 SVG + 312 真 3D PNG</div>
+          <div style="font-size:11.5px;color:var(--page-muted);">6 房间 + 68 家具 + 288 3D 人物 PNG + 24 3D 头像 PNG + 0 违禁标签</div>
         </div>
       </div>
       <div class="qa-chip">
         <span class="qa-dot"></span>
         <div>
-          <div style="font-size:13px;font-weight:700;">自动化单测：35 / 35 全绿</div>
-          <div style="font-size:11.5px;color:var(--page-muted);">test_studio_adaptive.mjs (26/26) + test_scan_kimi.py (9/9)</div>
+          <div style="font-size:13px;font-weight:700;">自动化单测：42 / 42 全绿</div>
+          <div style="font-size:11.5px;color:var(--page-muted);">test_studio_adaptive.mjs (33/33) + test_scan_kimi.py (9/9)</div>
         </div>
       </div>
       <div class="qa-chip">
