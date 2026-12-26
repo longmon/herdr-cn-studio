@@ -1,13 +1,13 @@
 {
   "layout:studio-cn": {
-    "ctrl-alt-p": "studio-cn.toggle",
-    "ctrl-alt-d": "studio-cn.dock_next",
-    "ctrl-alt-o": "studio-cn.orient_next",
-    "cmd-=": "studio-cn.font_in",
-    "cmd-+": "studio-cn.font_in",
-    "cmd--": "studio-cn.font_out",
-    "cmd-0": "studio-cn.font_reset",
-    "cmd-[": "studio-cn.prev",
-    "cmd-]": "studio-cn.next"
+    "ctrl-alt-p": "studio-bar.toggle",
+    "ctrl-alt-d": "studio-bar.dock_next",
+    "ctrl-alt-o": "studio-bar.orient_next",
+    "cmd-=": "studio-bar.font_in",
+    "cmd-+": "studio-bar.font_in",
+    "cmd--": "studio-bar.font_out",
+    "cmd-0": "studio-bar.font_reset",
+    "cmd-[": "studio-bar.prev",
+    "cmd-]": "studio-bar.next"
   }
 }

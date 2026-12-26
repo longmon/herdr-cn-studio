@@ -1,0 +1,1929 @@
+// 现代研发室 · 40px 极简顶部指挥条（兼全局唯一单例引擎）
+// 角色：
+// - 默认 "bar"：左侧空间/标签轻切换，中段拖拽友好的五路 Agent 状态摘要与异常提醒，
+//   右侧四态停靠切换、方向切换、极简账号额度胶囊与设置入口；同时承担唯一 scan.sh 轮询、
+//   四态停靠协调、PiP 浮窗生命周期、全局快捷键响应与最近终端焦点历史。
+// - "popup"：280×340 轻量账号切换与额度弹窗（读取 mods/studio-bar/cca --porcelain）。
+
+import { View, div } from "gpui-kit";
+import { h_flex, v_flex, InputState, Input } from "gpui-base";
+import {
+  spaces,
+  agents,
+  terminals,
+  panes,
+  focused,
+  run,
+  exec,
+  appHome,
+  checking,
+  settings,
+  readTextFile,
+  writeTextFile,
+  openOverlay,
+  closeOverlay,
+  props,
+  shared,
+  setShared,
+  nextCommand,
+  theme,
+  layout,
+  window as appWindow,
+} from "herdr";
+
+// 共享状态键（与 studio-office 对齐）
+export const DOCK_KEY = "studio-cn.dock";
+export const DOCK_LAST_KEY = "studio-cn.dock-last";
+export const ORIENT_KEY = "studio-cn.orient";
+export const PIP_FLAG_KEY = "studio-cn.pip";
+export const PIP_PLACE_KEY = "studio-cn.pip-place";
+export const PIP_SIZE_KEY = "studio-cn.pip-size";
+export const SCAN_SHARED_KEY = "studio-cn.scan";
+export const SCAN_REQ_KEY = "studio-cn.scan-req";
+export const FILTER_KEY = "studio-cn.filter";
+export const NOTICE_KEY = "studio-cn.notice";
+export const NOTICE_ACT_KEY = "studio-cn.notice-act";
+export const ACCOUNT_UPDATED_KEY = "studio-cn.account-updated";
+
+const DOCK_MODES = new Set(["right", "bottom", "pip", "hidden"]);
+const DOCK_CYCLE = ["right", "bottom", "pip"];
+const DOCK_CYCLE_SET = new Set(DOCK_CYCLE);
+const ORIENT_MODES = new Set(["auto", "portrait", "wide", "landscape"]);
+const ORIENT_CYCLE = ["auto", "portrait", "wide", "landscape"];
+
+const DOCK_OPTIONS = [
+  { id: "right", label: "右侧", tip: "停靠在右侧（Ctrl+Option+D 切换停靠）" },
+  { id: "bottom", label: "底部", tip: "停靠在底部（Ctrl+Option+D 切换停靠）" },
+  { id: "pip", label: "浮窗", tip: "切换为悬浮小窗（Ctrl+Option+D 切换停靠）" },
+  { id: "hidden", label: "隐", tip: "隐藏办公室（Ctrl+Option+P 显隐）" },
+];
+
+const ORIENT_LABELS = {
+  auto: "自动",
+  portrait: "竖版",
+  wide: "超宽",
+  landscape: "横版",
+};
+
+const POLL_MS = 3000;
+const TICK_MS = 250;
+const ACCOUNT_POLL_MS = 30000;
+const PULSE_MS = 850;
+const STALL_MS = 10 * 60 * 1000;
+const HISTORY_MAX = 50;
+const TERM_FONT = 14;
+const TERM_FONT_MIN = 8;
+const TERM_FONT_MAX = 32;
+const PIP_DEFAULT_SIZE = { w: 360, h: 196 };
+const PIP_MARGIN = 10;
+const TOPBAR_H = 40;
+const POPUP_W = 280;
+const POPUP_H = 340;
+const ACCOUNT_NAME_RE = /^[A-Za-z0-9_-]+$/;
+const RESERVED_NAMES = new Set(["ls", "add", "share", "use", "current", "launch", "shell-init", "help"]);
+const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+const MONO = "Geist Mono";
+const CLEAR = "#00000000";
+
+const PALETTE = {
+  light: {
+    chrome: "#F2F4F7",
+    canvas: "#F7F8FA",
+    surface: "#FFFFFF",
+    raised: "#F8FAFC",
+    border: "#E4E7EC",
+    selected: "#EFF6FF",
+    hover: "#E8EDF3",
+    hoverSoft: "#F1F5F9",
+    text: "#111827",
+    muted: "#667085",
+    dim: "#98A2B3",
+    accent: "#2563EB",
+    accentText: "#FFFFFF",
+    working: "#2563EB",
+    blocked: "#EF4444",
+    warn: "#D97706",
+    done: "#10B981",
+    idle: "#94A3B8",
+    track: "#E2E8F0",
+  },
+  dark: {
+    chrome: "#0D1017",
+    canvas: "#11141C",
+    surface: "#181D29",
+    raised: "#1F2636",
+    border: "#262D3D",
+    selected: "#1B2A42",
+    hover: "#222A3A",
+    hoverSoft: "#1E2534",
+    text: "#F1F5F9",
+    muted: "#94A3B8",
+    dim: "#64748B",
+    accent: "#38BDF8",
+    accentText: "#0B1120",
+    working: "#38BDF8",
+    blocked: "#FB7185",
+    warn: "#FBBF24",
+    done: "#34D399",
+    idle: "#64748B",
+    track: "#263044",
+  },
+};
+
+const isDarkHex = (hex) => {
+  const clean = String(hex ?? "").replace("#", "");
+  if (clean.length < 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.45;
+};
+
+function tokens() {
+  const t = theme() ?? {};
+  const dark = isDarkHex(t.chrome ?? t.background ?? "#F2F4F7");
+  const base = dark ? PALETTE.dark : PALETTE.light;
+  return {
+    dark,
+    chrome: t.chrome ?? base.chrome,
+    canvas: t.canvas ?? base.canvas,
+    surface: t.surface ?? base.surface,
+    raised: t.raised ?? base.raised,
+    border: t.border ?? base.border,
+    selected: t.selected ?? base.selected,
+    hover: t.hover ?? base.hover,
+    hoverSoft: base.hoverSoft,
+    text: t.foreground ?? base.text,
+    muted: t.muted ?? base.muted,
+    dim: t.dim ?? base.dim,
+    accent: t.accent ?? base.accent,
+    accentText: t.accent_foreground ?? base.accentText,
+    working: t.working ?? base.working,
+    blocked: t.blocked ?? base.blocked,
+    warn: base.warn,
+    done: t.done ?? base.done,
+    idle: t.idle ?? base.idle,
+    track: base.track,
+  };
+}
+
+const ccaPath = () => `${appHome()}/mods/studio-bar/cca`;
+const scanPath = () => `${appHome()}/mods/studio-office/scan.sh`;
+const shellQuote = (s) => `'${String(s ?? "").replace(/'/g, "'\\''")}'`;
+const errorText = (res, fallback) => {
+  const msg = String(res?.stderr || res?.stdout || "").trim().replace(/\.$/, "");
+  return msg || fallback;
+};
+
+function readPref(key, allowed, fallback) {
+  try {
+    const stored = localStorage.getItem(key);
+    if (typeof stored === "string" && allowed.has(stored)) return stored;
+  } catch {}
+  const fromShared = shared(key);
+  if (typeof fromShared === "string" && allowed.has(fromShared)) return fromShared;
+  return fallback;
+}
+
+function readDockMode() {
+  const fromShared = shared(DOCK_KEY);
+  if (typeof fromShared === "string" && DOCK_MODES.has(fromShared)) return fromShared;
+  return readPref(DOCK_KEY, DOCK_MODES, "right");
+}
+
+function readDockLast() {
+  const fromShared = shared(DOCK_LAST_KEY);
+  if (typeof fromShared === "string" && DOCK_CYCLE_SET.has(fromShared)) return fromShared;
+  return readPref(DOCK_LAST_KEY, DOCK_CYCLE_SET, "right");
+}
+
+function readOrientMode() {
+  const fromShared = shared(ORIENT_KEY);
+  if (typeof fromShared === "string" && ORIENT_MODES.has(fromShared)) return fromShared;
+  return readPref(ORIENT_KEY, ORIENT_MODES, "auto");
+}
+
+function savePref(key, value) {
+  setShared(key, value);
+  try {
+    localStorage.setItem(key, value);
+  } catch {}
+}
+
+function zoomOf(s = settings()) {
+  const z = Number(s?.zoom);
+  return Number.isFinite(z) && z > 0 ? z : 1;
+}
+
+function readViewport() {
+  try {
+    return globalThis.window?.viewport_size?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function nextSettings(person, command, shown = TERM_FONT) {
+  const next = { ...(person && typeof person === "object" ? person : {}) };
+  if (command === "font_reset") {
+    delete next.font_size;
+    next.zoom = 1;
+    return next;
+  }
+  const delta = command === "font_in" ? 1 : command === "font_out" ? -1 : 0;
+  if (!delta) return null;
+  const current = Number(next.font_size ?? shown) || TERM_FONT;
+  next.font_size = Math.max(TERM_FONT_MIN, Math.min(TERM_FONT_MAX, Math.round(current) + delta));
+  return next;
+}
+
+export function visitHistory(history, terminal) {
+  if (!terminal || history.list[history.at] === terminal) return history;
+  let list = [...history.list.slice(0, history.at + 1), terminal];
+  if (list.length > HISTORY_MAX) list = list.slice(list.length - HISTORY_MAX);
+  return { list, at: list.length - 1 };
+}
+
+export function stepHistory(history, delta, alive) {
+  const { list, at } = history;
+  for (let i = at + delta; i >= 0 && i < list.length; i += delta) {
+    const candidate = list[i];
+    if (alive.has(candidate) && candidate !== list[at]) {
+      return { history: { list, at: i }, target: candidate };
+    }
+  }
+  return { history, target: null };
+}
+
+export function foldHandoffs(sessions) {
+  const list = Array.isArray(sessions) ? sessions : [];
+  const jobs = new Map(list.filter((raw) => raw?.kind === "bg" && raw.jobId).map((raw) => [raw.jobId, raw]));
+  const heirs = new Map();
+  for (const old of list) {
+    const bg = old?.kind !== "bg" && old?.parkedJobId ? jobs.get(old.parkedJobId) : null;
+    if (bg && !heirs.has(bg)) heirs.set(bg, old);
+  }
+  if (!heirs.size) return list;
+  const replaced = new Set(heirs.values());
+  return list.filter((raw) => !replaced.has(raw)).map((raw) => {
+    const old = heirs.get(raw);
+    return old ? { ...raw, where: old.where ?? raw.where, deadhd: raw.deadhd ?? old.deadhd } : raw;
+  });
+}
+
+function terminalOf(raw, live) {
+  const byPid = live.find((t) => Number(t.foreground?.pid) === Number(raw.pid));
+  if (byPid) return byPid;
+  const id = raw.where?.terminalId;
+  const t = id ? live.find((cand) => cand.address === id) : null;
+  if (!t || !raw.cwd) return null;
+  const norm = (p) => String(p ?? "").replace(/\/+$/, "");
+  const here = [t.foreground?.cwd, t.cwd].filter(Boolean).map(norm);
+  return here.includes(norm(raw.cwd)) ? t : null;
+}
+
+export function parseScan(output) {
+  const sessions = [];
+  let meta = null;
+  for (const line of String(output ?? "").split("\n")) {
+    if (!line.trim()) continue;
+    let obj;
+    try {
+      obj = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (obj?.t === "s") sessions.push(obj);
+    else if (obj?.t === "meta") meta = obj;
+  }
+  return { sessions, meta };
+}
+
+export function summarizeStatus(scanSessions, agentList, termList, now = Date.now()) {
+  const live = (Array.isArray(termList) ? termList : [])
+    .filter((t) => t?.state === "live" && !String(t.address ?? "").includes("/"));
+  const list = Array.isArray(agentList) ? agentList : [];
+  const agentByAddr = new Map(list.map((a) => [a.address, a]));
+  const claimed = new Set();
+  const termState = new Map();
+  let needs = 0;
+  let working = 0;
+  let done = 0;
+
+  for (const raw of foldHandoffs(scanSessions)) {
+    const term = terminalOf(raw, live);
+    if (term) claimed.add(term.address);
+
+    const deadhd = raw.deadhd ?? null;
+    const hasChecklist = Boolean(deadhd && !deadhd.off && deadhd.counts && (deadhd.total ?? 0) > 0);
+    const counts = hasChecklist ? deadhd.counts : null;
+    const bgTotal = raw.background?.total ?? 0;
+
+    let bucket;
+    if (raw.status === "waiting" || raw.status === "blocked" || raw.status === "needs" || raw.status === "approve") {
+      bucket = "needs";
+    } else if (raw.status === "busy" || raw.status === "working") {
+      bucket = bgTotal <= 0 && raw.lastMeaningfulAt && now - raw.lastMeaningfulAt > STALL_MS ? "needs" : "working";
+    } else if (raw.status === "shell") {
+      bucket = (counts?.blocked ?? 0) > 0 ? "needs" : "working";
+    } else if (raw.status === "idle" || raw.status === "done") {
+      bucket = "done";
+    } else {
+      bucket = "working";
+    }
+
+    if (raw.agent && raw.agent !== "claude" && term) {
+      const spoke = agentByAddr.get(term.address);
+      if (spoke?.status === "blocked" || spoke?.status === "needs" || spoke?.status === "approve") {
+        bucket = "needs";
+      }
+    }
+
+    if (bucket === "needs") needs += 1;
+    else if (bucket === "done") done += 1;
+    else working += 1;
+
+    if (term) {
+      const prev = termState.get(term.address);
+      const rank = { needs: 3, working: 2, done: 1 };
+      if (!prev || (rank[bucket] ?? 0) > (rank[prev] ?? 0)) termState.set(term.address, bucket);
+    }
+  }
+
+  for (const a of list) {
+    if (claimed.has(a.address) || a.app === "claude-code") continue;
+    const st = a.status;
+    let bucket;
+    if (st === "blocked" || st === "needs" || st === "approve" || st === "approval") {
+      needs += 1;
+      bucket = "needs";
+    } else if (st === "working" || st === "busy") {
+      working += 1;
+      bucket = "working";
+    } else {
+      done += 1;
+      bucket = "done";
+    }
+    const prev = termState.get(a.address);
+    const rank = { needs: 3, working: 2, done: 1 };
+    if (!prev || (rank[bucket] ?? 0) > (rank[prev] ?? 0)) termState.set(a.address, bucket);
+  }
+
+  return { needs, working, done, total: needs + working + done, termState };
+}
+
+export function normalizeCommand(raw) {
+  const text = String(raw ?? "").trim();
+  if (!text) return "";
+  return text.replace(/^(studio-cn|studio-bar)\./, "");
+}
+
+export function readScanReqToken(val) {
+  if (val == null) return null;
+  if (typeof val === "number" || typeof val === "string") {
+    const s = String(val).trim();
+    return s || null;
+  }
+  if (typeof val === "object") {
+    if (val.token != null && String(val.token).trim()) return String(val.token).trim();
+    if (val.seq != null && String(val.seq).trim()) return String(val.seq).trim();
+  }
+  return null;
+}
+
+function liveWindow(w, now = Date.now()) {
+  if (!w) return null;
+  if (w.reset && w.reset * 1000 <= now) return { used: 0, reset: null };
+  return w;
+}
+
+export function windowRemainingPct(w, now = Date.now()) {
+  const live = liveWindow(w, now);
+  if (!live || !Number.isFinite(live.used)) return null;
+  return Math.max(0, Math.min(100, Math.round(100 - live.used)));
+}
+
+function resetLabel(at, now = Date.now()) {
+  if (!at) return "";
+  const d = new Date(at * 1000);
+  if (d.getTime() - now < 86400000) {
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+  return WEEKDAYS[d.getDay()];
+}
+
+export function parsePorcelain(text) {
+  const out = {
+    current: "default",
+    globalDefault: "default",
+    accounts: [],
+    models: [],
+    labels: {},
+    codex: { active: "default", accounts: [] },
+  };
+  const byName = {};
+  const codexByName = {};
+  const win = (u, at) => (/^\d+(\.\d+)?$/.test(u ?? "")
+    ? { used: Number(u), reset: /^\d+$/.test(at ?? "") ? Number(at) : null }
+    : null);
+  const cleanEmail = (raw) => {
+    const val = String(raw ?? "").trim();
+    return val === "not signed in" || val === "未登录" ? "" : val;
+  };
+  const ensureCodex = (name) => {
+    if (name !== "default" && !ACCOUNT_NAME_RE.test(name ?? "")) return null;
+    if (!codexByName[name]) {
+      codexByName[name] = { name, email: "", usage: null, plan: null, label: null };
+      out.codex.accounts.push(codexByName[name]);
+    }
+    return codexByName[name];
+  };
+  ensureCodex("default");
+
+  for (const line of String(text ?? "").split("\n")) {
+    if (!line) continue;
+    const f = line.split("\t");
+    const kind = f[0];
+    const name = f[1];
+    if (kind === "C" && name) out.current = name;
+    else if (kind === "D" && ACCOUNT_NAME_RE.test(name ?? "")) out.globalDefault = name;
+    else if (kind === "A" && ACCOUNT_NAME_RE.test(name ?? "")) {
+      if (!byName[name]) {
+        byName[name] = { name, email: cleanEmail(f[2]), usage: null, label: null, plan: null };
+        out.accounts.push(byName[name]);
+      }
+    } else if (kind === "M" && ACCOUNT_NAME_RE.test(name ?? "")) {
+      if (!byName[name]) {
+        byName[name] = {
+          name,
+          kind: "model",
+          command: String(f[2] ?? "").trim(),
+          resumable: f[3] === "1",
+          email: "",
+          usage: null,
+          label: null,
+          plan: null,
+        };
+        out.models.push(byName[name]);
+      }
+    } else if (kind === "E" && byName[name]?.kind === "model") {
+      byName[name].email = cleanEmail(f[2]);
+    } else if (kind === "L" && name && String(f[2] ?? "").trim()) {
+      out.labels[name] = String(f[2]).trim();
+    } else if (kind === "U" && byName[name]) {
+      byName[name].usage = { five: win(f[2], f[3]), seven: win(f[4], f[5]), fable: win(f[6], f[7]) };
+    } else if (kind === "P" && byName[name]) {
+      byName[name].plan = String(f[2] ?? "").trim() || null;
+    } else if (kind === "Y" && (name === "default" || ACCOUNT_NAME_RE.test(name ?? ""))) {
+      out.codex.active = name;
+    } else if (kind === "X") {
+      const c = ensureCodex(name);
+      if (c) c.email = cleanEmail(f[2]);
+    } else if (kind === "V") {
+      const c = ensureCodex(name);
+      if (c) c.usage = { five: win(f[2], f[3]), seven: win(f[4], f[5]), fable: null };
+    } else if (kind === "Q") {
+      const c = ensureCodex(name);
+      if (c) c.plan = String(f[2] ?? "").trim() || null;
+    }
+  }
+
+  for (const a of out.accounts) a.label = out.labels[a.name] ?? null;
+  for (const m of out.models) m.label = out.labels[m.name] ?? null;
+  for (const c of out.codex.accounts) c.label = out.labels[`codex:${c.name}`] ?? null;
+  return out;
+}
+
+const accountLabel = (a) => a?.label || (a?.name === "default" ? "系统默认" : (a?.name || "账号"));
+const isUltra = (a) => /ultra/i.test(String(a?.plan ?? ""));
+
+function quotaColor(remaining, t) {
+  if (remaining == null) return t.idle;
+  if (remaining <= 10) return t.blocked;
+  if (remaining <= 30) return t.warn;
+  return t.done;
+}
+
+function spaceDisplayName(space) {
+  const raw = String(space?.name ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
+  if (!raw || raw === "~") return raw || `空间 ${space?.index ?? ""}`.trim();
+  return raw;
+}
+
+function tabDisplayName(tab, paneList, space) {
+  const lead = paneList.find((p) => p.tab === tab.id && p.program?.agent)
+    ?? paneList.find((p) => p.tab === tab.id && p.focused)
+    ?? paneList.find((p) => p.tab === tab.id);
+  const live = String(lead?.title ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
+  const telling = live && !/^[~/]/.test(live) && !live.includes("@") && live !== lead?.program?.name;
+  if (tab.named && !/^tb\d+$/.test(tab.name)) return tab.name;
+  if (telling) return live;
+  if (tab.named) return lead?.program?.name || `标签 ${tab.index ?? ""}`.trim();
+  return spaceDisplayName(space) || `标签 ${tab.index ?? ""}`.trim();
+}
+
+function pipDefaultPlace(viewport, size, z) {
+  const vw = Number(viewport?.width);
+  const vh = Number(viewport?.height);
+  if (!(vw > 0 && vh > 0)) return { x: 80, y: 60 };
+  const minY = (TOPBAR_H + PIP_MARGIN) * z;
+  const maxX = Math.max(PIP_MARGIN * z, vw - size.w * z - PIP_MARGIN * z);
+  const maxY = Math.max(minY, vh - size.h * z - PIP_MARGIN * z);
+  return { x: Math.round(maxX), y: Math.round(maxY) };
+}
+
+function readPipSize() {
+  const raw = shared(PIP_SIZE_KEY);
+  const w = Number(raw?.w);
+  const h = Number(raw?.h);
+  if (Number.isFinite(w) && w >= 240 && Number.isFinite(h) && h >= 132) {
+    return { w: Math.round(w), h: Math.round(h) };
+  }
+  return { ...PIP_DEFAULT_SIZE };
+}
+
+function orientIcon(mode, color) {
+  if (mode === "portrait") {
+    return div().w(9).h(12).rounded(2).border(1.5).border_color(color).flex_none();
+  }
+  if (mode === "wide") {
+    return div().w(14).h(8).rounded(2).border(1.5).border_color(color).flex_none();
+  }
+  if (mode === "landscape") {
+    return div().w(12).h(9).rounded(2).border(1.5).border_color(color).flex_none();
+  }
+  return h_flex().w(12).h(10).flex_none().items_center().justify_center()
+    .child(div().w(10).h(10).rounded(3).border(1.5).border_color(color).flex().items_center().justify_center()
+      .child(div().size(3).rounded(1.5).bg(color)));
+}
+
+function settingsIcon(color) {
+  const row = (dotLeft) => div().relative().w(12).h(3).flex().items_center()
+    .child(div().w_full().h(1.5).rounded(1).bg(color).opacity(0.65))
+    .child(div().absolute().left(dotLeft).top(0).size(3).rounded(1.5).bg(color));
+  return v_flex().w(12).h(11).flex_none().justify_between().items_center()
+    .child(row(2))
+    .child(row(7))
+    .child(row(4));
+}
+
+function plusIcon(color) {
+  return div().relative().size(10).flex_none()
+    .child(div().absolute().left(0).top(4).w(10).h(1.5).rounded(1).bg(color))
+    .child(div().absolute().left(4).top(0).w(1.5).h(10).rounded(1).bg(color));
+}
+
+function refreshIcon(color) {
+  return div().size(11).flex_none().rounded(5.5).border(1.5).border_color(color)
+    .relative()
+    .child(div().absolute().right(-1).top(-1).size(3).rounded(1.5).bg(color));
+}
+
+function accountAvatar(label, bg, fg, size = 18) {
+  const first = [...String(label ?? "?")][0]?.toUpperCase() ?? "?";
+  return div().size(size).flex_none().rounded_full().bg(bg)
+    .flex().items_center().justify_center()
+    .text_size(size <= 18 ? 10 : 11).font_weight(700).text_color(fg)
+    .child(first);
+}
+
+function stopDrag(_event, cx) {
+  cx.stop_propagation();
+}
+
+export default class StudioBar extends View {
+  init(_props, cx) {
+    const p = props() ?? {};
+    this.role = p.role === "popup" ? "popup" : "bar";
+    this.isCheck = Boolean(checking());
+
+    if (this.role === "popup") {
+      this.initPopup(p, cx);
+      return;
+    }
+
+    this.initBar(cx);
+  }
+
+  initBar(cx) {
+    const initialDock = readDockMode();
+    const initialLast = readDockLast();
+    const initialOrient = readOrientMode();
+
+    this.appliedDock = initialDock;
+    this.pipOverlayId = null;
+    this.pipOpenedAt = 0;
+
+    savePref(DOCK_KEY, initialDock);
+    savePref(DOCK_LAST_KEY, initialDock === "hidden" ? initialLast : initialDock);
+    savePref(ORIENT_KEY, initialOrient);
+    setShared(PIP_FLAG_KEY, initialDock === "pip");
+
+    const existingScan = shared(SCAN_SHARED_KEY);
+    this.scanSessions = Array.isArray(existingScan?.sessions) ? existingScan.sessions : [];
+    this.scanMeta = existingScan?.meta && typeof existingScan.meta === "object"
+      ? existingScan.meta
+      : { roots: 0, pages: [], unreadablePages: [] };
+    this.scanErr = existingScan?.err ?? null;
+    this.publishedScan = null;
+    this.scanning = false;
+    this.lastScanReq = readScanReqToken(shared(SCAN_REQ_KEY));
+    this.lastAccountSignal = shared(ACCOUNT_UPDATED_KEY) ?? null;
+
+    this.history = { list: [], at: -1 };
+    this.navTarget = null;
+    this.pulseOn = true;
+    this.hasPulseTarget = false;
+
+    this.accountState = {
+      current: "default",
+      globalDefault: "default",
+      accounts: [],
+      models: [],
+      codex: { active: "default", accounts: [] },
+      error: null,
+      loaded: false,
+    };
+    this.readingAccounts = false;
+
+    if (this.isCheck) return;
+
+    this.applyDockLayout(initialDock);
+
+    cx.spawn(async (later) => {
+      for (;;) {
+        const cmd = await nextCommand();
+        await this.handleCommand(cmd, later);
+      }
+    });
+
+    cx.timer.every(POLL_MS, (later) => this.pollScan(later));
+    cx.timer.every(TICK_MS, (later) => this.tick(later));
+    cx.timer.every(ACCOUNT_POLL_MS, (later) => this.pollAccounts(later));
+    cx.timer.every(PULSE_MS, (later) => {
+      if (!this.hasPulseTarget) return;
+      this.pulseOn = !this.pulseOn;
+      later.notify();
+    });
+
+    this.pollScan(cx, true);
+    this.pollAccounts(cx);
+  }
+
+  initPopup(p, cx) {
+    this.accountState = {
+      current: p.current ?? "default",
+      globalDefault: p.globalDefault ?? "default",
+      accounts: Array.isArray(p.accounts) ? p.accounts : [],
+      models: Array.isArray(p.models) ? p.models : [],
+      codex: p.codex && typeof p.codex === "object" ? p.codex : { active: "default", accounts: [] },
+      error: p.error ?? null,
+      loaded: Array.isArray(p.accounts) && p.accounts.length > 0,
+    };
+    this.readingAccounts = false;
+    this.switching = null;
+    this.addingOpen = false;
+    this.addingBusy = false;
+    this.actionMsg = null;
+    this.copied = false;
+    this.addInput = null;
+    this.popupHandle = cx.focus_handle();
+
+    if (this.isCheck) return;
+    this.popupHandle.focus();
+    this.pollAccounts(cx, true);
+  }
+
+  close() {
+    try {
+      this.addInput?.release?.();
+    } catch {}
+    this.addInput = null;
+  }
+
+  // ---- 四态停靠与 PiP 浮窗协调 ----
+
+  closePipWindow() {
+    setShared(PIP_FLAG_KEY, false);
+    if (this.pipOverlayId) {
+      const id = this.pipOverlayId;
+      this.pipOverlayId = null;
+      try {
+        closeOverlay(id);
+      } catch {}
+    }
+  }
+
+  openPipWindow() {
+    if (this.isCheck) return;
+    const now = Date.now();
+    if (this.pipOverlayId && now - this.pipOpenedAt < 1200) return;
+
+    const z = zoomOf();
+    const vp = readViewport();
+    const size = readPipSize();
+    let place = shared(PIP_PLACE_KEY);
+    if (!place || !Number.isFinite(place.x) || !Number.isFinite(place.y)) {
+      const def = pipDefaultPlace(vp, size, z);
+      place = {
+        x: def.x,
+        y: def.y,
+        gen: 0,
+        vw: Number.isFinite(vp?.width) ? Math.round(vp.width) : null,
+        vh: Number.isFinite(vp?.height) ? Math.round(vp.height) : null,
+      };
+      setShared(PIP_PLACE_KEY, place);
+    }
+    const gen = Number.isInteger(place.gen) && place.gen >= 0 ? place.gen : 0;
+    this.pipOpenedAt = now;
+    setShared(PIP_FLAG_KEY, true);
+    try {
+      this.pipOverlayId = openOverlay({
+        mod: "studio-office",
+        kind: "window",
+        key: `studio-pip-${gen}`,
+        frame: "none",
+        at: { x: Math.round(place.x), y: Math.round(place.y) },
+        props: { role: "pip", at: { x: Math.round(place.x), y: Math.round(place.y) } },
+      });
+    } catch {}
+  }
+
+  applyDockLayout(mode) {
+    if (this.isCheck) return;
+    if (mode === "right") {
+      this.closePipWindow();
+      run("layout.hide", { id: "office-bottom" });
+      run("layout.show", { id: "office-right" });
+    } else if (mode === "bottom") {
+      this.closePipWindow();
+      run("layout.hide", { id: "office-right" });
+      run("layout.show", { id: "office-bottom" });
+    } else if (mode === "pip") {
+      run("layout.hide", { id: "office-right" });
+      run("layout.hide", { id: "office-bottom" });
+      this.openPipWindow();
+    } else {
+      this.closePipWindow();
+      run("layout.hide", { id: "office-right" });
+      run("layout.hide", { id: "office-bottom" });
+    }
+  }
+
+  setDockMode(nextMode, cx) {
+    const mode = DOCK_MODES.has(nextMode) ? nextMode : "right";
+    const wasHidden = this.appliedDock === "hidden";
+    this.appliedDock = mode;
+    savePref(DOCK_KEY, mode);
+    if (mode !== "hidden") savePref(DOCK_LAST_KEY, mode);
+    this.applyDockLayout(mode);
+    if (wasHidden && mode !== "hidden" && cx) this.pollScan(cx, true);
+    cx?.notify?.();
+  }
+
+  cycleOrient(cx) {
+    const cur = readOrientMode();
+    const idx = ORIENT_CYCLE.indexOf(cur);
+    const next = ORIENT_CYCLE[(idx + 1) % ORIENT_CYCLE.length];
+    savePref(ORIENT_KEY, next);
+    cx?.notify?.();
+  }
+
+  // ---- 全局快捷键与焦点历史 ----
+
+  async handleCommand(raw, cx) {
+    const cmd = normalizeCommand(raw);
+    if (!cmd) return;
+    if (cmd === "toggle") {
+      const cur = readDockMode();
+      this.setDockMode(cur === "hidden" ? readDockLast() : "hidden", cx);
+      return;
+    }
+    if (cmd === "dock_next") {
+      const cur = readDockMode();
+      const next = cur === "hidden"
+        ? readDockLast()
+        : DOCK_CYCLE[(DOCK_CYCLE.indexOf(cur) + 1) % DOCK_CYCLE.length];
+      this.setDockMode(next, cx);
+      return;
+    }
+    if (cmd === "orient_next") {
+      this.cycleOrient(cx);
+      return;
+    }
+    if (cmd === "font_in" || cmd === "font_out" || cmd === "font_reset") {
+      await this.changeTermFont(cmd);
+      return;
+    }
+    if (cmd === "prev" || cmd === "back") {
+      this.navigateHistory(-1);
+      return;
+    }
+    if (cmd === "next" || cmd === "forward") {
+      this.navigateHistory(1);
+    }
+  }
+
+  async changeTermFont(command) {
+    if (this.isCheck) return;
+    const file = `${appHome()}/settings.json`;
+    for (let i = 0; i < 3; i += 1) {
+      try {
+        const raw = await readTextFile(file);
+        const person = raw ? JSON.parse(raw) : {};
+        const next = nextSettings(person, command, Number(settings()?.font_size) || TERM_FONT);
+        if (!next) return;
+        await writeTextFile(file, `${JSON.stringify(next, null, 2)}\n`, raw);
+        return;
+      } catch {}
+    }
+  }
+
+  trackVisit() {
+    const term = focused()?.terminal ?? null;
+    if (!term) return;
+    if (this.navTarget) {
+      if (term === this.navTarget.id || Date.now() > this.navTarget.until) {
+        this.navTarget = null;
+      } else {
+        return;
+      }
+    }
+    this.history = visitHistory(this.history, term);
+  }
+
+  navigateHistory(delta) {
+    const alive = new Set(terminals().filter((t) => t?.state === "live").map((t) => t.address));
+    const { history, target } = stepHistory(this.history, delta, alive);
+    this.history = history;
+    if (!target) return;
+    this.navTarget = { id: target, until: Date.now() + 1000 };
+    const pane = panes().find((p) => p.terminal === target);
+    run("pane.focus", pane ? { pane: pane.pane } : { terminal: target });
+  }
+
+  // ---- 唯一 scan.sh 轮询与协调心跳 ----
+
+  tick(cx) {
+    this.trackVisit();
+
+    const dock = readDockMode();
+    if (dock !== this.appliedDock) {
+      const wasHidden = this.appliedDock === "hidden";
+      this.appliedDock = dock;
+      if (dock !== "hidden") savePref(DOCK_LAST_KEY, dock);
+      this.applyDockLayout(dock);
+      if (wasHidden && dock !== "hidden") this.pollScan(cx, true);
+      cx.notify();
+    }
+
+    const req = readScanReqToken(shared(SCAN_REQ_KEY));
+    if (req && req !== this.lastScanReq) {
+      this.lastScanReq = req;
+      this.pollScan(cx, true);
+    }
+
+    const acctSig = shared(ACCOUNT_UPDATED_KEY) ?? null;
+    if (acctSig && acctSig !== this.lastAccountSignal) {
+      this.lastAccountSignal = acctSig;
+      this.pollAccounts(cx, true);
+    }
+  }
+
+  pollScan(cx, force = false) {
+    if (this.isCheck || this.scanning) return;
+    if (!force && appWindow()?.visible === false) return;
+
+    this.scanning = true;
+    cx.spawn(async (later) => {
+      let err = null;
+      let sessions = this.scanSessions;
+      let meta = this.scanMeta;
+      try {
+        const res = await exec("sh", [scanPath()]);
+        if (res.code !== 0) {
+          throw new Error(errorText(res, `扫描脚本退出码 ${res.code}`));
+        }
+        const parsed = parseScan(res.stdout ?? "");
+        if (!parsed.meta) {
+          throw new Error("扫描结果缺少元数据");
+        }
+        sessions = parsed.sessions;
+        meta = parsed.meta;
+        if (meta.error) err = String(meta.error).replace(/\.$/, "");
+      } catch (e) {
+        err = String(e?.message ?? e ?? "扫描失败").replace(/\.$/, "");
+      }
+
+      this.scanning = false;
+      this.scanSessions = sessions;
+      this.scanMeta = meta;
+      this.scanErr = err;
+
+      const curNotice = shared(NOTICE_KEY);
+      if (err) {
+        setShared(NOTICE_KEY, { text: err, tone: "err", action: "重试", source: "studio-bar" });
+      } else if (curNotice && typeof curNotice === "object" && curNotice.source === "studio-bar") {
+        setShared(NOTICE_KEY, null);
+      }
+
+      const payload = { sessions, items: sessions, meta, err };
+      const serialized = JSON.stringify(payload);
+      if (force || serialized !== this.publishedScan) {
+        this.publishedScan = serialized;
+        setShared(SCAN_SHARED_KEY, { ...payload, at: Date.now() });
+      }
+      later.notify();
+    });
+  }
+
+  requestRescan(cx) {
+    setShared(SCAN_REQ_KEY, { token: `${Date.now()}-${Math.random()}` });
+    setShared(NOTICE_ACT_KEY, { token: `${Date.now()}-${Math.random()}`, act: "retry" });
+    this.pollScan(cx, true);
+  }
+
+  // ---- 账号额度异步查询与切换 ----
+
+  pollAccounts(cx, force = false) {
+    if (this.isCheck || this.readingAccounts) return;
+    if (!force && this.role === "bar" && appWindow()?.visible === false) return;
+
+    this.readingAccounts = true;
+    cx.spawn(async (later) => {
+      let parsed = null;
+      let err = null;
+      try {
+        const res = await exec("sh", [ccaPath(), "--porcelain"]);
+        if (res.code === 127) {
+          err = "未找到账号工具 cca";
+        } else if (res.code !== 0) {
+          err = errorText(res, "读取账号额度失败");
+        } else {
+          parsed = parsePorcelain(res.stdout ?? "");
+        }
+      } catch {
+        err = "无法读取账号信息";
+      }
+
+      this.readingAccounts = false;
+      if (parsed && (parsed.accounts.length > 0 || parsed.models.length > 0 || parsed.codex.accounts.length > 0)) {
+        this.accountState = {
+          ...parsed,
+          error: null,
+          loaded: true,
+        };
+      } else if (err) {
+        this.accountState = {
+          ...this.accountState,
+          error: err,
+          loaded: true,
+        };
+      }
+      later.notify();
+    });
+  }
+
+  selectClaudeAccount(name, cx) {
+    if (!ACCOUNT_NAME_RE.test(name ?? "") || this.switching) return;
+    this.switching = `claude:${name}`;
+    this.actionMsg = null;
+    cx.notify();
+    cx.spawn(async (later) => {
+      let res = null;
+      try {
+        res = await exec("sh", [ccaPath(), "use", name]);
+      } catch {}
+      this.switching = null;
+      if (!res || res.code !== 0) {
+        this.actionMsg = { text: errorText(res, "切换账号失败"), err: true };
+      } else {
+        this.accountState.globalDefault = name;
+        this.accountState.current = name;
+        this.actionMsg = { text: `新会话默认使用「${name === "default" ? "系统默认" : name}」`, err: false };
+        setShared(ACCOUNT_UPDATED_KEY, Date.now());
+        this.pollAccounts(later, true);
+      }
+      later.notify();
+    });
+  }
+
+  selectCodexAccount(name, cx) {
+    if (!ACCOUNT_NAME_RE.test(name ?? "") || this.switching) return;
+    this.switching = `codex:${name}`;
+    this.actionMsg = null;
+    cx.notify();
+    cx.spawn(async (later) => {
+      let res = null;
+      try {
+        res = await exec("sh", [ccaPath(), "codex", "use", name]);
+      } catch {}
+      this.switching = null;
+      if (!res || res.code !== 0) {
+        this.actionMsg = { text: errorText(res, "切换 Codex 账号失败"), err: true };
+      } else {
+        this.accountState.codex.active = name;
+        this.actionMsg = { text: `Codex 默认切换为「${name === "default" ? "系统默认" : name}」`, err: false };
+        setShared(ACCOUNT_UPDATED_KEY, Date.now());
+        this.pollAccounts(later, true);
+      }
+      later.notify();
+    });
+  }
+
+  startModelInPane(model) {
+    if (!model?.command) return;
+    const overlayId = props()?.overlay;
+    const cmd = `unset CLAUDE_CONFIG_DIR; CCA_ACCOUNT=${model.name} exec "\${SHELL:-/bin/zsh}" -ic ${shellQuote(model.command)}`;
+    run("pane.split", { direction: "right", argv: ["sh", "-lc", cmd] });
+    if (overlayId) closeOverlay(overlayId);
+  }
+
+  toggleAddAccount(cx) {
+    if (this.addingOpen) {
+      this.addingOpen = false;
+      this.actionMsg = null;
+      cx.notify();
+      return;
+    }
+    if (!this.addInput) {
+      this.addInput = InputState.new({ placeholder: "输入账号名（字母/数字/-/_）" });
+      this.addInput.on("submit", (_e, later) => this.submitAddAccount(later));
+    }
+    this.addingOpen = true;
+    this.actionMsg = null;
+    this.addInput.focus();
+    cx.timer.after(120, () => {
+      if (this.addingOpen) this.addInput?.focus?.();
+    });
+    cx.notify();
+  }
+
+  submitAddAccount(cx) {
+    if (this.addingBusy || !this.addInput) return;
+    const name = String(this.addInput.value() ?? "").trim();
+    if (!ACCOUNT_NAME_RE.test(name)) {
+      this.actionMsg = { text: "仅支持字母、数字、- 或 _", err: true };
+      cx.notify();
+      return;
+    }
+    if (name === "default" || RESERVED_NAMES.has(name) || name.startsWith("-")) {
+      this.actionMsg = { text: `「${name}」为保留名称，请换一个`, err: true };
+      cx.notify();
+      return;
+    }
+    this.addingBusy = true;
+    this.actionMsg = null;
+    cx.notify();
+    cx.spawn(async (later) => {
+      let res = null;
+      try {
+        res = await exec("sh", [ccaPath(), "--porcelain-add", name]);
+      } catch {}
+      this.addingBusy = false;
+      if (!res || res.code !== 0) {
+        this.actionMsg = { text: errorText(res, "创建账号目录失败"), err: true };
+        later.notify();
+        return;
+      }
+      const overlayId = props()?.overlay;
+      const env = `CLAUDE_CONFIG_DIR="$HOME/.claude-accounts/${name}" CCA_ACCOUNT=${name}`;
+      run("pane.split", { direction: "right", argv: ["sh", "-lc", `${env} exec claude`] });
+      setShared(ACCOUNT_UPDATED_KEY, Date.now());
+      if (overlayId) closeOverlay(overlayId);
+    });
+  }
+
+  openAccountPopup() {
+    if (this.isCheck) return;
+    const s = this.accountState;
+    openOverlay({
+      mod: "studio-bar",
+      kind: "popup",
+      width: POPUP_W,
+      height: POPUP_H,
+      props: {
+        role: "popup",
+        current: s.current,
+        globalDefault: s.globalDefault,
+        accounts: s.accounts,
+        models: s.models,
+        codex: s.codex,
+        error: s.error,
+      },
+    });
+  }
+
+  openNewMenu() {
+    if (this.isCheck) {
+      run("space.new");
+      return;
+    }
+    try {
+      openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 });
+    } catch {
+      run("space.new");
+    }
+  }
+
+  // ---- 状态筛选联动 ----
+
+  toggleStatusFilter(groupId, cx) {
+    const cur = Array.isArray(shared(FILTER_KEY)) ? shared(FILTER_KEY) : [];
+    const active = cur.length === 1 && cur[0] === groupId;
+    setShared(FILTER_KEY, active ? [] : [groupId]);
+    if (!active && readDockMode() === "hidden") {
+      this.setDockMode(readDockLast(), cx);
+      return;
+    }
+    cx.notify();
+  }
+
+  // ---- 顶栏渲染 ----
+
+  renderSpacePills(t, spaceList, paneList, termState) {
+    const hasTabState = (space, target) => {
+      const tabIds = new Set((space.tabs ?? []).map((tab) => tab.id));
+      for (const pane of paneList) {
+        if (!pane.terminal || !tabIds.has(pane.tab)) continue;
+        if (termState.get(pane.terminal) === target) return true;
+      }
+      return false;
+    };
+
+    const items = spaceList.map((space) => {
+      const active = Boolean(space.active);
+      const alert = space.status === "blocked" || hasTabState(space, "needs");
+      const working = !alert && (space.status === "working" || hasTabState(space, "working"));
+      const label = spaceDisplayName(space);
+      const dotColor = alert ? (t.dark ? t.warn : t.blocked) : t.working;
+
+      return h_flex()
+        .id(`sb-space-${space.id}`)
+        .relative()
+        .h(24)
+        .px(10)
+        .flex_none()
+        .items_center()
+        .gap(5)
+        .rounded(7)
+        .cursor_pointer()
+        .role("tab")
+        .aria_selected(active)
+        .tooltip(alert ? `${label} · 有会话等待你回复` : working ? `${label} · 开发中` : label)
+        .when(active, (el) => el.bg(t.accent).shadow_xs())
+        .when(!active, (el) => el.hover((h) => h.bg(t.hover)))
+        .on_mouse_down("left", stopDrag)
+        .on_click(() => run("space.select", { id: space.id }))
+        .on_mouse_down("right", (_e, cx) => {
+          cx.stop_propagation();
+          if (!this.isCheck) {
+            openOverlay({
+              mod: "menu",
+              kind: "popup",
+              width: 200,
+              height: 260,
+              props: { tab: "space", target: { id: space.id } },
+            });
+          }
+        })
+        .child(
+          div()
+            .max_w(108)
+            .truncate()
+            .text_size(12)
+            .font_weight(active ? 600 : 500)
+            .text_color(active ? t.accentText : t.muted)
+            .child(label),
+        )
+        .when(alert, (el) => el.child(
+          div()
+            .absolute()
+            .right(-1)
+            .top(-1)
+            .size(7)
+            .rounded_full()
+            .border(1.5)
+            .border_color(t.chrome)
+            .bg(dotColor)
+            .opacity(this.pulseOn ? 1 : 0.42),
+        ))
+        .when(!alert && working && !active, (el) => el.child(
+          div().size(5).flex_none().rounded_full().bg(t.working).opacity(0.85),
+        ));
+    });
+
+    const addBtn = h_flex()
+      .id("sb-space-add")
+      .size(24)
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .rounded(7)
+      .cursor_pointer()
+      .role("button")
+      .accessibility_label("新建空间或标签")
+      .tooltip("新建空间或标签（右键直接新建空间）")
+      .hover((h) => h.bg(t.hover))
+      .on_mouse_down("left", stopDrag)
+      .on_click(() => this.openNewMenu())
+      .on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation();
+        run("space.new");
+      })
+      .child(plusIcon(t.muted));
+
+    return h_flex()
+      .flex_none()
+      .items_center()
+      .gap(4)
+      .children(items)
+      .child(addBtn);
+  }
+
+  renderTabPills(t, activeSpace, paneList) {
+    const tabs = activeSpace?.tabs ?? [];
+    if (tabs.length <= 1) return null;
+
+    const pills = tabs.map((tab) => {
+      const active = Boolean(tab.active);
+      const name = tabDisplayName(tab, paneList, activeSpace);
+      const dotColor = tab.status === "blocked"
+        ? t.blocked
+        : tab.status === "working"
+          ? t.working
+          : tab.status === "done"
+            ? t.done
+            : null;
+      return h_flex()
+        .id(`sb-tab-${tab.id}`)
+        .h(22)
+        .px(8)
+        .flex_none()
+        .items_center()
+        .gap(5)
+        .rounded(6)
+        .cursor_pointer()
+        .role("tab")
+        .aria_selected(active)
+        .tooltip(tab.zoomed ? `${name}（已放大）` : name)
+        .when(active, (el) => el.bg(t.surface).border(1).border_color(t.border).shadow_xs())
+        .when(!active, (el) => el.border(1).border_color(CLEAR).hover((h) => h.bg(t.hover)))
+        .on_mouse_down("left", stopDrag)
+        .on_click(() => run("tab.select", { id: tab.id }))
+        .on_mouse_down("right", (_e, cx) => {
+          cx.stop_propagation();
+          if (!this.isCheck) {
+            openOverlay({
+              mod: "menu",
+              kind: "popup",
+              width: 200,
+              props: { tab: "tab", target: { id: tab.id, space: activeSpace.id } },
+            });
+          }
+        })
+        .when(Boolean(dotColor), (el) => el.child(div().size(5).flex_none().rounded_full().bg(dotColor)))
+        .child(
+          div()
+            .max_w(88)
+            .truncate()
+            .text_size(11)
+            .font_weight(active ? 600 : 500)
+            .text_color(active ? t.text : t.muted)
+            .child(name),
+        );
+    });
+
+    return h_flex()
+      .flex_none()
+      .items_center()
+      .gap(6)
+      .child(div().w(1).h(14).flex_none().bg(t.border))
+      .child(h_flex().items_center().gap(2).children(pills));
+  }
+
+  renderStatusCluster(t, summary) {
+    const notice = shared(NOTICE_KEY);
+    const noticeText = notice && typeof notice === "object" ? String(notice.text ?? "").trim() : "";
+    const activeFilter = Array.isArray(shared(FILTER_KEY)) ? shared(FILTER_KEY) : [];
+
+    const noticePill = noticeText
+      ? h_flex()
+        .id("sb-notice")
+        .h(24)
+        .max_w(260)
+        .min_w(0)
+        .pl(9)
+        .pr(4)
+        .gap(6)
+        .items_center()
+        .rounded_full()
+        .bg(t.dark ? "#3B1D27" : "#FEF2F2")
+        .border(1)
+        .border_color(t.dark ? "#5C2738" : "#FECACA")
+        .on_mouse_down("left", stopDrag)
+        .child(div().size(6).flex_none().rounded_full().bg(t.blocked))
+        .child(div().min_w(0).truncate().text_size(11).font_weight(500).text_color(t.blocked).child(noticeText))
+        .child(
+          h_flex()
+            .id("sb-notice-retry")
+            .h(18)
+            .px(7)
+            .flex_none()
+            .items_center()
+            .rounded_full()
+            .cursor_pointer()
+            .bg(t.surface)
+            .border(1)
+            .border_color(t.border)
+            .hover((h) => h.bg(t.hoverSoft))
+            .on_mouse_down("left", stopDrag)
+            .on_click((_e, cx) => this.requestRescan(cx))
+            .child(div().whitespace_nowrap().text_size(10).font_weight(600).text_color(t.text).child("重试")),
+        )
+      : null;
+
+    if (summary.total === 0) {
+      return h_flex()
+        .flex_1()
+        .min_w(16)
+        .h_full()
+        .items_center()
+        .justify_center()
+        .gap(6)
+        .when(Boolean(noticePill), (el) => el.child(noticePill))
+        .when(!noticePill, (el) => el.child(
+          h_flex()
+            .id("sb-idle-badge")
+            .h(22)
+            .px(10)
+            .gap(6)
+            .flex_none()
+            .items_center()
+            .rounded_full()
+            .cursor_pointer()
+            .bg(t.surface)
+            .border(1)
+            .border_color(t.border)
+            .opacity(0.88)
+            .hover((h) => h.opacity(1).bg(t.hoverSoft))
+            .tooltip("点击唤醒现代研发室")
+            .on_mouse_down("left", stopDrag)
+            .on_click((_e, cx) => {
+              if (readDockMode() === "hidden") this.setDockMode(readDockLast(), cx);
+            })
+            .child(div().size(6).flex_none().rounded_full().bg(t.idle))
+            .child(div().whitespace_nowrap().text_size(11).font_weight(500).text_color(t.muted).child("现代研发室 · 待命中")),
+        ));
+    }
+
+    const statusPill = (id, groupId, label, count, dotColor, pulse) => {
+      const selected = activeFilter.length === 1 && activeFilter[0] === groupId;
+      return h_flex()
+        .id(id)
+        .h(24)
+        .px(9)
+        .gap(5)
+        .flex_none()
+        .items_center()
+        .rounded_full()
+        .cursor_pointer()
+        .bg(selected ? t.selected : t.surface)
+        .border(1)
+        .border_color(selected ? dotColor : t.border)
+        .when(selected, (el) => el.shadow_xs())
+        .hover((h) => h.bg(selected ? t.selected : t.hoverSoft))
+        .tooltip(selected ? `取消筛选「${label}」` : `筛选并查看「${label}」会话`)
+        .on_mouse_down("left", stopDrag)
+        .on_click((_e, cx) => this.toggleStatusFilter(groupId, cx))
+        .child(
+          div()
+            .size(6)
+            .flex_none()
+            .rounded_full()
+            .bg(dotColor)
+            .when(pulse, (el) => el.opacity(this.pulseOn ? 1 : 0.4)),
+        )
+        .child(div().whitespace_nowrap().text_size(11).font_weight(selected ? 600 : 500).text_color(selected ? t.text : t.muted).child(label))
+        .child(div().whitespace_nowrap().text_size(11).font_family(MONO).font_weight(600).text_color(count > 0 ? t.text : t.dim).child(String(count)));
+    };
+
+    return h_flex()
+      .flex_1()
+      .min_w(16)
+      .h_full()
+      .items_center()
+      .justify_center()
+      .gap(6)
+      .when(Boolean(noticePill), (el) => el.child(noticePill))
+      .when(!noticePill, (el) => el
+        .child(statusPill("sb-stat-working", "working", "开发中", summary.working, t.working, summary.working > 0))
+        .child(statusPill("sb-stat-needs", "attention", "等你回", summary.needs, t.blocked, summary.needs > 0))
+        .child(statusPill("sb-stat-done", "done", "已完成", summary.done, t.done, false)));
+  }
+
+  renderRightControls(t) {
+    const dockMode = readDockMode();
+    const orientMode = readOrientMode();
+
+    // 四态停靠切换胶囊组
+    const dockSwitch = h_flex()
+      .id("sb-dock-group")
+      .h(26)
+      .px(2)
+      .gap(1)
+      .flex_none()
+      .items_center()
+      .rounded(8)
+      .bg(t.surface)
+      .border(1)
+      .border_color(t.border)
+      .children(DOCK_OPTIONS.map((opt) => {
+        const active = dockMode === opt.id;
+        return h_flex()
+          .id(`sb-dock-${opt.id}`)
+          .h(20)
+          .px(7)
+          .flex_none()
+          .items_center()
+          .justify_center()
+          .rounded(6)
+          .cursor_pointer()
+          .role("button")
+          .aria_selected(active)
+          .tooltip(opt.tip)
+          .when(active, (el) => el.bg(t.selected).border(1).border_color(t.accent))
+          .when(!active, (el) => el.border(1).border_color(CLEAR).hover((h) => h.bg(t.hoverSoft)))
+          .on_mouse_down("left", stopDrag)
+          .on_click((_e, cx) => this.setDockMode(opt.id, cx))
+          .child(
+            div()
+              .whitespace_nowrap()
+              .text_size(11)
+              .font_weight(active ? 600 : 500)
+              .text_color(active ? t.accent : t.muted)
+              .child(opt.label),
+          );
+      }));
+
+    // 方向切换单胶囊
+    const orientWord = ORIENT_LABELS[orientMode] ?? ORIENT_LABELS.auto;
+    const orientBtn = h_flex()
+      .id("sb-orient-btn")
+      .h(26)
+      .px(8)
+      .gap(5)
+      .flex_none()
+      .items_center()
+      .rounded(8)
+      .cursor_pointer()
+      .bg(t.surface)
+      .border(1)
+      .border_color(t.border)
+      .hover((h) => h.bg(t.hoverSoft))
+      .role("button")
+      .tooltip(`切换办公室布局方向（Ctrl+Option+O）· 当前：${orientWord}`)
+      .on_mouse_down("left", stopDrag)
+      .on_click((_e, cx) => this.cycleOrient(cx))
+      .child(orientIcon(orientMode, t.accent))
+      .child(div().whitespace_nowrap().text_size(11).font_weight(600).text_color(t.text).child(orientWord));
+
+    // 极简账号额度胶囊
+    const pillInfo = this.activeAccountSummary();
+    const dotCol = quotaColor(pillInfo.pct, t);
+    const acctBtn = h_flex()
+      .id("sb-account-btn")
+      .h(26)
+      .pl(4)
+      .pr(9)
+      .gap(5)
+      .flex_none()
+      .items_center()
+      .rounded_full()
+      .cursor_pointer()
+      .bg(t.surface)
+      .border(1)
+      .border_color(t.border)
+      .hover((h) => h.bg(t.hoverSoft))
+      .role("button")
+      .tooltip(pillInfo.tip)
+      .on_mouse_down("left", stopDrag)
+      .on_click(() => this.openAccountPopup())
+      .child(
+        div()
+          .relative()
+          .size(18)
+          .flex_none()
+          .child(accountAvatar(pillInfo.label, t.selected, t.accent, 18))
+          .child(
+            div()
+              .absolute()
+              .right(-1)
+              .bottom(-1)
+              .size(6)
+              .rounded_full()
+              .border(1)
+              .border_color(t.surface)
+              .bg(dotCol),
+          ),
+      )
+      .child(
+        div()
+          .whitespace_nowrap()
+          .text_size(11)
+          .when(pillInfo.mono, (el) => el.font_family(MONO))
+          .font_weight(600)
+          .text_color(pillInfo.pct != null && pillInfo.pct <= 10 ? t.blocked : t.text)
+          .child(pillInfo.text),
+      );
+
+    // 极简设置按钮
+    const settingsBtn = h_flex()
+      .id("sb-settings-btn")
+      .size(26)
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .rounded(7)
+      .cursor_pointer()
+      .role("button")
+      .accessibility_label("打开设置")
+      .tooltip("打开 Herdr 设置")
+      .hover((h) => h.bg(t.hover))
+      .on_mouse_down("left", stopDrag)
+      .on_click(() => run("app.settings"))
+      .child(settingsIcon(t.muted));
+
+    return h_flex()
+      .flex_none()
+      .items_center()
+      .gap(6)
+      .child(dockSwitch)
+      .child(orientBtn)
+      .child(acctBtn)
+      .child(settingsBtn);
+  }
+
+  activeAccountSummary() {
+    const s = this.accountState;
+    const list = s.accounts ?? [];
+    const targetName = s.globalDefault || s.current || "default";
+    const acct = list.find((a) => a.name === targetName) ?? list[0] ?? null;
+    if (!acct) {
+      return {
+        label: "账",
+        text: "账号",
+        pct: null,
+        mono: false,
+        tip: s.error ? `账号状态：${s.error}` : "点击查看与切换账号额度",
+      };
+    }
+    const label = accountLabel(acct);
+    const five = windowRemainingPct(acct.usage?.five);
+    const seven = windowRemainingPct(acct.usage?.seven);
+    const ultra = isUltra(acct);
+    if (!ultra && five != null) {
+      return {
+        label,
+        text: `5时 ${five}%`,
+        pct: five,
+        mono: true,
+        tip: `${label} · 5时剩余 ${five}%${seven != null ? ` · 7天剩余 ${seven}%` : ""}（点击切换账号）`,
+      };
+    }
+    if (seven != null) {
+      return {
+        label,
+        text: `7天 ${seven}%`,
+        pct: seven,
+        mono: true,
+        tip: `${label} · 7天剩余 ${seven}%（点击切换账号）`,
+      };
+    }
+    return {
+      label,
+      text: label.length > 5 ? `${label.slice(0, 4)}…` : label,
+      pct: null,
+      mono: false,
+      tip: `${label} · 暂无额度记录（点击切换账号）`,
+    };
+  }
+
+  renderBar() {
+    const t = tokens();
+    const spaceList = spaces();
+    const activeSpace = spaceList.find((s) => s.active) ?? spaceList[0] ?? null;
+    const paneList = panes();
+    const summary = summarizeStatus(this.scanSessions, agents(), terminals());
+    const hasAlert = summary.needs > 0 || spaceList.some((s) => s.status === "blocked");
+    this.hasPulseTarget = hasAlert || summary.working > 0;
+
+    const isMac = (appWindow()?.platform ?? "macos") === "macos";
+    const leftPad = isMac ? 76 : 12;
+
+    return h_flex()
+      .id("studio-bar-root")
+      .size_full()
+      .min_w(0)
+      .pl(leftPad)
+      .pr(12)
+      .gap(8)
+      .items_center()
+      .bg(t.chrome)
+      .border_b(1)
+      .border_color(t.border)
+      .child(
+        h_flex()
+          .id("sb-left-cluster")
+          .min_w(0)
+          .max_w(460)
+          .h_full()
+          .items_center()
+          .gap(6)
+          .overflow_x_scrollbar()
+          .child(this.renderSpacePills(t, spaceList, paneList, summary.termState))
+          .when(Boolean(activeSpace && activeSpace.tabs?.length > 1), (el) =>
+            el.child(this.renderTabPills(t, activeSpace, paneList))),
+      )
+      .child(this.renderStatusCluster(t, summary))
+      .child(this.renderRightControls(t));
+  }
+
+  // ---- 280×340 轻量账号切换与额度弹窗 ----
+
+  renderMeterRow(t, label, winObj) {
+    const remaining = windowRemainingPct(winObj);
+    const barColor = quotaColor(remaining, t);
+    const pctText = remaining == null ? "–" : `剩 ${remaining}%`;
+    const reset = winObj?.reset && winObj.reset * 1000 > Date.now() ? resetLabel(winObj.reset) : "";
+
+    return h_flex()
+      .w_full()
+      .h(16)
+      .items_center()
+      .gap(6)
+      .child(div().w(26).flex_none().text_size(10).font_weight(600).text_color(t.muted).child(label))
+      .child(
+        div()
+          .flex_1()
+          .min_w(0)
+          .h(4)
+          .rounded_full()
+          .bg(t.track)
+          .overflow_hidden()
+          .when(remaining != null, (el) => el.child(
+            div().h_full().w(`${remaining}%`).rounded_full().bg(barColor),
+          )),
+      )
+      .child(div().w(44).flex_none().flex().justify_end().text_size(10).font_family(MONO).text_color(remaining != null && remaining <= 10 ? t.blocked : t.text).child(pctText))
+      .when(Boolean(reset), (el) => el.child(div().w(30).flex_none().flex().justify_end().text_size(9).font_family(MONO).text_color(t.dim).child(reset)));
+  }
+
+  renderAccountCard(t, acct, kind, isActive, onClick) {
+    const label = accountLabel(acct);
+    const email = acct.email || "未登录";
+    const windows = isUltra(acct)
+      ? [["7天", acct.usage?.seven], ["额外", acct.usage?.fable]]
+      : [["5时", acct.usage?.five], ["7天", acct.usage?.seven]];
+    const busy = this.switching === `${kind}:${acct.name}`;
+
+    return v_flex()
+      .id(`sb-pop-${kind}-${acct.name}`)
+      .w_full()
+      .flex_none()
+      .p(8)
+      .gap(5)
+      .rounded(10)
+      .cursor_pointer()
+      .bg(isActive ? t.selected : t.surface)
+      .border(1)
+      .border_color(isActive ? t.accent : t.border)
+      .when(!isActive, (el) => el.hover((h) => h.bg(t.hoverSoft)))
+      .on_click(onClick)
+      .child(
+        h_flex()
+          .w_full()
+          .items_center()
+          .gap(7)
+          .child(accountAvatar(label, isActive ? t.accent : t.raised, isActive ? t.accentText : t.text, 22))
+          .child(
+            v_flex()
+              .flex_1()
+              .min_w(0)
+              .gap(1)
+              .child(
+                h_flex()
+                  .w_full()
+                  .items_center()
+                  .gap(5)
+                  .child(div().min_w(0).truncate().text_size(12).font_weight(600).text_color(t.text).child(label))
+                  .when(Boolean(acct.plan), (el) => el.child(
+                    div().flex_none().px(4).py(1).rounded(4).bg(t.raised).border(1).border_color(t.border)
+                      .text_size(9).font_weight(600).text_color(t.muted).child(String(acct.plan)),
+                  )),
+              )
+              .child(div().truncate().text_size(10).font_family(MONO).text_color(t.muted).child(email)),
+          )
+          .child(
+            div()
+              .flex_none()
+              .text_size(10)
+              .font_weight(600)
+              .text_color(isActive ? t.accent : t.dim)
+              .child(busy ? "切换中" : isActive ? "默认" : "切换"),
+          ),
+      )
+      .child(v_flex().w_full().gap(2).children(windows.map(([lbl, w]) => this.renderMeterRow(t, lbl, w))));
+  }
+
+  renderPopup() {
+    const t = tokens();
+    const s = this.accountState;
+    const claudeList = s.accounts ?? [];
+    const codexList = s.codex?.accounts ?? [];
+    const showCodex = codexList.length > 1 || codexList.some((c) => c.email || c.usage);
+    const models = s.models ?? [];
+
+    return v_flex()
+      .id("studio-account-popup")
+      .size_full()
+      .bg(t.raised)
+      .border(1)
+      .border_color(t.border)
+      .rounded(12)
+      .overflow_hidden()
+      .track_focus(this.popupHandle)
+      .tab_index(0)
+      .on_key_down((e) => {
+        if (e.key === "escape" && props()?.overlay) closeOverlay(props().overlay);
+      })
+      .child(
+        h_flex()
+          .h(38)
+          .flex_none()
+          .px(12)
+          .items_center()
+          .justify_between()
+          .bg(t.surface)
+          .border_b(1)
+          .border_color(t.border)
+          .child(div().text_size(13).font_weight(700).text_color(t.text).child("账号与额度"))
+          .child(
+            h_flex()
+              .id("sb-pop-refresh")
+              .h(22)
+              .px(7)
+              .gap(4)
+              .flex_none()
+              .items_center()
+              .rounded(6)
+              .cursor_pointer()
+              .bg(t.raised)
+              .border(1)
+              .border_color(t.border)
+              .hover((h) => h.bg(t.hoverSoft))
+              .tooltip("刷新额度数据")
+              .on_click((_e, later) => this.pollAccounts(later, true))
+              .child(refreshIcon(t.muted))
+              .child(div().text_size(10).font_weight(600).text_color(t.muted).child(this.readingAccounts ? "刷新中" : "刷新")),
+          ),
+      )
+      .child(
+        v_flex()
+          .flex_1()
+          .min_h(0)
+          .p(10)
+          .gap(8)
+          .overflow_y_scroll()
+          .when(Boolean(s.error), (el) => el.child(
+            v_flex()
+              .p(10)
+              .gap(6)
+              .rounded(9)
+              .bg(t.dark ? "#3B1D27" : "#FEF2F2")
+              .border(1)
+              .border_color(t.dark ? "#5C2738" : "#FECACA")
+              .child(div().text_size(11).font_weight(600).text_color(t.blocked).child(s.error))
+              .child(div().text_size(10).text_color(t.muted).child("可在终端运行 cca ls 检查本机账号配置。")),
+          ))
+          .when(claudeList.length > 0, (el) => el
+            .child(div().text_size(10).font_weight(600).text_color(t.dim).child("Claude 账号（点击切换默认）"))
+            .children(claudeList.map((a) => this.renderAccountCard(
+              t,
+              a,
+              "claude",
+              a.name === (s.globalDefault || "default"),
+              (_e, later) => this.selectClaudeAccount(a.name, later),
+            ))))
+          .when(!claudeList.length && !s.error, (el) => el.child(
+            div().py(14).flex().items_center().justify_center().text_size(11).text_color(t.muted)
+              .child(this.readingAccounts ? "正在读取账号额度…" : "暂无可用账号记录"),
+          ))
+          .when(showCodex, (el) => el
+            .child(div().pt(2).text_size(10).font_weight(600).text_color(t.dim).child("Codex 账号"))
+            .children(codexList.map((c) => this.renderAccountCard(
+              t,
+              c,
+              "codex",
+              c.name === (s.codex?.active || "default"),
+              (_e, later) => this.selectCodexAccount(c.name, later),
+            ))))
+          .when(models.length > 0, (el) => el
+            .child(div().pt(2).text_size(10).font_weight(600).text_color(t.dim).child("自定义命令（点击新窗格启动）"))
+            .children(models.map((m) => h_flex()
+              .id(`sb-pop-model-${m.name}`)
+              .w_full()
+              .h(32)
+              .px(9)
+              .gap(8)
+              .flex_none()
+              .items_center()
+              .rounded(8)
+              .cursor_pointer()
+              .bg(t.surface)
+              .border(1)
+              .border_color(t.border)
+              .hover((h) => h.bg(t.hoverSoft))
+              .on_click(() => this.startModelInPane(m))
+              .child(accountAvatar(accountLabel(m), t.raised, t.text, 18))
+              .child(div().flex_1().min_w(0).truncate().text_size(11).font_weight(600).text_color(t.text).child(accountLabel(m)))
+              .child(div().flex_none().text_size(10).text_color(t.accent).child("启动"))))),
+      )
+      .child(
+        v_flex()
+          .flex_none()
+          .p(10)
+          .gap(6)
+          .bg(t.surface)
+          .border_t(1)
+          .border_color(t.border)
+          .when(Boolean(this.actionMsg), (el) => el.child(
+            div().truncate().text_size(10).font_weight(500)
+              .text_color(this.actionMsg.err ? t.blocked : t.done)
+              .child(this.actionMsg.text),
+          ))
+          .when(this.addingOpen && Boolean(this.addInput), (el) => el.child(
+            h_flex()
+              .w_full()
+              .gap(6)
+              .items_center()
+              .child(
+                Input.new(this.addInput)
+                  .h(26)
+                  .flex_1()
+                  .min_w(0)
+                  .px(8)
+                  .rounded(7)
+                  .border(1)
+                  .border_color(t.accent)
+                  .bg(t.raised)
+                  .text_size(11)
+                  .font_family(MONO)
+                  .text_color(t.text),
+              )
+              .child(
+                h_flex()
+                  .id("sb-pop-add-ok")
+                  .h(26)
+                  .px(9)
+                  .flex_none()
+                  .items_center()
+                  .rounded(7)
+                  .cursor_pointer()
+                  .bg(t.accent)
+                  .on_click((_e, later) => this.submitAddAccount(later))
+                  .child(div().text_size(11).font_weight(600).text_color(t.accentText).child(this.addingBusy ? "…" : "创建")),
+              ),
+          ))
+          .child(
+            h_flex()
+              .w_full()
+              .items_center()
+              .justify_between()
+              .child(
+                h_flex()
+                  .id("sb-pop-add-toggle")
+                  .h(24)
+                  .px(8)
+                  .gap(5)
+                  .flex_none()
+                  .items_center()
+                  .rounded(6)
+                  .cursor_pointer()
+                  .bg(t.raised)
+                  .border(1)
+                  .border_color(t.border)
+                  .hover((h) => h.bg(t.hoverSoft))
+                  .on_click((_e, later) => this.toggleAddAccount(later))
+                  .child(div().text_size(11).font_weight(600).text_color(t.text).child(this.addingOpen ? "收起添加" : "+ 添加账号")),
+              )
+              .child(div().text_size(10).text_color(t.dim).child("新会话生效 · 按 Esc 关闭")),
+          ),
+      );
+  }
+
+  render() {
+    if (this.role === "popup") return this.renderPopup();
+    return this.renderBar();
+  }
+}

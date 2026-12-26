@@ -1,0 +1,252 @@
+// 现代研发室 28px 极简窗格标题栏。
+// 消费 shared("studio-cn.places") 与 agents() 渲染左侧状态呼吸圆点、语义标题、Git 分支微标，
+// 以及右侧纯矢量放大/关闭按钮（零外部 SVG 文件依赖）。
+
+import { View, div, PathBuilder } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { panes, agents, props, run, shared, theme } from "herdr";
+
+const PLACES_KEY = "studio-cn.places";
+const FONT = "Geist";
+const MONO_FONT = "Geist Mono";
+
+const TOKENS = {
+  light: {
+    surface: "#FFFFFF",
+    raised: "#F8FAFC",
+    border: "#E4E7EC",
+    hover: "#F1F5F9",
+    dangerHover: "#FEE2E2",
+    text: "#111827",
+    muted: "#667085",
+    dim: "#98A2B3",
+    accent: "#2563EB",
+    needs: "#EF4444",
+    approve: "#F59E0B",
+    working: "#2563EB",
+    done: "#10B981",
+    idle: "#94A3B8",
+  },
+  dark: {
+    surface: "#181D29",
+    raised: "#1F2636",
+    border: "#262D3D",
+    hover: "#242C3D",
+    dangerHover: "#3F1D26",
+    text: "#F1F5F9",
+    muted: "#94A3B8",
+    dim: "#64748B",
+    accent: "#38BDF8",
+    needs: "#FB7185",
+    approve: "#FBBF24",
+    working: "#38BDF8",
+    done: "#34D399",
+    idle: "#64748B",
+  },
+};
+
+function appearance() {
+  const bg = String(theme()?.background ?? "#ffffff").replace("#", "");
+  if (bg.length < 6) return "light";
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(bg.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.45 ? "dark" : "light";
+}
+
+function readPlace(terminal) {
+  if (!terminal) return null;
+  const map = shared(PLACES_KEY);
+  if (!map || typeof map !== "object" || Array.isArray(map)) return null;
+  const entry = map[terminal];
+  return entry && typeof entry === "object" ? entry : null;
+}
+
+function statusMeta(t, status) {
+  if (status === "blocked") {
+    return { kind: "needs", color: t.needs, label: "等你回", pulse: true, period: 1000, minOpacity: 0.28 };
+  }
+  if (status === "working") {
+    return { kind: "working", color: t.working, label: "开发中", pulse: true, period: 1200, minOpacity: 0.35 };
+  }
+  if (status === "done") {
+    return { kind: "done", color: t.done, label: "已完成", pulse: false };
+  }
+  if (status === "idle") {
+    return { kind: "idle", color: t.idle, label: "", pulse: false };
+  }
+  return null;
+}
+
+function vectorIcon(kind, color, size = 12) {
+  const pb = PathBuilder.stroke(1.35);
+  if (kind === "zoom") {
+    pb.move_to("58%", "17%").line_to("83%", "17%").line_to("83%", "42%")
+      .move_to("83%", "17%").line_to("56%", "44%")
+      .move_to("42%", "83%").line_to("17%", "83%").line_to("17%", "58%")
+      .move_to("17%", "83%").line_to("44%", "56%");
+  } else if (kind === "unzoom") {
+    pb.move_to("58%", "17%").line_to("58%", "42%").line_to("83%", "42%")
+      .move_to("42%", "83%").line_to("42%", "58%").line_to("17%", "58%");
+  } else {
+    pb.move_to("24%", "24%").line_to("76%", "76%")
+      .move_to("76%", "24%").line_to("24%", "76%");
+  }
+  return div().size(size).flex_none()
+    .child(window.paint_path(pb.build(), color).size_full());
+}
+
+const DEMO_PANE = {
+  pane: "demo",
+  terminal: null,
+  title: "云账单对账重构",
+  name: null,
+  cwd: null,
+  branch: "feat/reconcile",
+  program: { name: "claude", agent: true, shell: false },
+  status: "working",
+  focused: true,
+  zoomed: false,
+};
+
+export default class StudioPane extends View {
+  init() {
+    this.hovered = false;
+  }
+
+  me() {
+    if (props()?.demo === true) return DEMO_PANE;
+    const paneId = props()?.pane;
+    return panes().find((item) => item.pane === paneId) ?? null;
+  }
+
+  agentFor(p) {
+    if (!p) return null;
+    const list = agents();
+    if (!Array.isArray(list)) return null;
+    if (p.terminal) {
+      const byTerm = list.find((a) => a.address === p.terminal);
+      if (byTerm) return byTerm;
+    }
+    return list.find((a) => a.pane === p.pane) ?? null;
+  }
+
+  titleOf(p, place) {
+    const manual = typeof p.name === "string" ? p.name.trim() : "";
+    if (manual) return manual;
+    const topic = typeof place?.topic === "string" ? place.topic.trim() : "";
+    if (topic) return topic;
+    if ((p.program?.agent || p.program?.shell) && p.program?.name) return p.program.name;
+    return (typeof p.title === "string" && p.title.trim()) || p.program?.name || "终端";
+  }
+
+  actionButton(t, id, kind, tip, active, danger, onClick) {
+    const iconColor = active ? t.accent : t.muted;
+    return h_flex()
+      .id(id)
+      .size(20)
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .rounded(5)
+      .cursor_pointer()
+      .opacity(active || this.hovered ? 1 : 0.45)
+      .hover((s) => s.bg(danger ? t.dangerHover : t.hover).opacity(1))
+      .tooltip(tip)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        onClick();
+      })
+      .child(vectorIcon(kind, iconColor, 11));
+  }
+
+  render() {
+    const t = TOKENS[appearance()];
+    const demo = props()?.demo === true;
+    const p = this.me();
+    if (!p) return div().size_full().bg(t.surface);
+
+    const agent = demo ? null : this.agentFor(p);
+    const place = demo ? null : readPlace(p.terminal ?? agent?.address ?? null);
+    const status = statusMeta(t, agent?.status ?? p.status ?? null);
+    const title = this.titleOf(p, place);
+    const keyTag = typeof place?.key === "string" && place.key.trim() && place.key.trim() !== title
+      ? place.key.trim()
+      : null;
+    const branch = typeof p.branch === "string" && p.branch.trim() ? p.branch.trim() : null;
+    const pane = p.pane;
+
+    const statusDot = status
+      ? div().id(`sp-dot-${pane}`).size(7).flex_none().rounded(4).bg(status.color)
+        .when(status.pulse, (el) => el.loop("opacity", {
+          from: 1,
+          to: status.minOpacity,
+          period: status.period,
+          easing: "ease-in-out",
+        }))
+      : div().id(`sp-dot-${pane}`).size(6).flex_none().rounded(3)
+        .bg(p.focused ? t.accent : t.dim)
+        .opacity(p.focused ? 0.75 : 0.45);
+
+    return h_flex()
+      .id(`studio-pane-${pane}`)
+      .size_full()
+      .px(10)
+      .gap(7)
+      .items_center()
+      .rounded_tl(9)
+      .rounded_tr(9)
+      .bg(t.surface)
+      .border_b(1)
+      .border_color(t.border)
+      .font_family(FONT)
+      .text_size(12)
+      .on_hover((hovered, cx) => {
+        if (this.hovered === hovered) return;
+        this.hovered = hovered;
+        cx.notify();
+      })
+      .on_click(() => {
+        if (!demo) run("pane.focus", { pane });
+      })
+      .child(statusDot)
+      .when(Boolean(keyTag), (el) => el.child(
+        h_flex().flex_none().h(17).px(5).rounded(4).items_center()
+          .bg(t.raised).border(1).border_color(t.border)
+          .child(div().text_size(10).font_family(MONO_FONT).font_semibold().text_color(t.muted).child(keyTag)),
+      ))
+      .child(div().flex_none().min_w(0).max_w(280).truncate()
+        .font_weight(p.focused ? 600 : 500)
+        .text_color(p.focused ? t.text : t.muted)
+        .child(title))
+      .when(Boolean(status?.label) && (status.kind === "needs" || status.kind === "working"), (el) => el.child(
+        h_flex().flex_none().h(17).px(6).rounded(9).items_center()
+          .bg(`${status.color}18`)
+          .child(div().whitespace_nowrap().text_size(10).font_semibold().text_color(status.color).child(status.label)),
+      ))
+      .when(Boolean(branch), (el) => el.child(
+        h_flex().flex_none().max_w(160).h(17).px(6).rounded(5).items_center()
+          .bg(t.raised).border(1).border_color(t.border)
+          .child(div().truncate().text_size(10).font_family(MONO_FONT).text_color(t.muted).child(branch)),
+      ))
+      .child(div().flex_1().min_w(0))
+      .when(!demo, (el) => el
+        .child(this.actionButton(
+          t,
+          `sp-zoom-${pane}`,
+          p.zoomed ? "unzoom" : "zoom",
+          p.zoomed ? "还原窗格" : "放大窗格",
+          Boolean(p.zoomed),
+          false,
+          () => run("pane.zoom", { pane }),
+        ))
+        .child(this.actionButton(
+          t,
+          `sp-close-${pane}`,
+          "close",
+          "关闭窗格",
+          false,
+          true,
+          () => run("pane.close", { pane }),
+        )));
+  }
+}
