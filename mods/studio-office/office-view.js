@@ -294,7 +294,7 @@ export function sceneInput(items, agentList = agents(), spaceList = spaces()) {
 
 function src(tone, d) {
   if (d.kind === "room") return `${ART}/${tone}/${d.name ?? "room"}.svg`;
-  if (d.kind === "person") return `${ART}/${tone}/people-3d/${d.look}-${d.pose}.png`;
+  if (d.kind === "person") return `${ART}/${tone}/people-3d-v2/${d.look}-${d.pose}.png`;
   if (d.kind === "fx") return `${ART}/fx/${d.name}.svg`;
   return `${ART}/${tone}/${d.name}.svg`;
 }
@@ -442,7 +442,6 @@ function dockControlBar(view, t, M, W, orientMode, actualOrient) {
 function band(view, t, tone, M, W, counts, focus, opts = {}) {
   const parts = view.bandParts?.() ?? {};
   const pages = parts.pageCount ?? 0;
-  const filter = Array.isArray(parts.filter) ? parts.filter : [];
   const needs = counts.needs + counts.approve;
   const mini = Boolean(opts.mini);
   const dock = Boolean(opts.dock);
@@ -451,28 +450,27 @@ function band(view, t, tone, M, W, counts, focus, opts = {}) {
   const actualOrient = view.activeOrient ?? "landscape";
   const ctrl = showControls ? dockControlBar(view, t, M, W, orientMode, actualOrient) : null;
   const compact = ctrl ? ctrl.compact : false;
-  const hasFilter = (id) => filter.includes(id);
   const spec = {
     "o-overview": () => ["← 总览", { tip: "返回办公室全景 (Esc)", click: (cx) => { view.camFocus = false; cx.notify(); } }],
     "o-read": () => [`${pages} 待读`, { tip: `${pages} 个待读页面：打开最早的一个 (Tab)`, click: (cx) => view.openPages?.(cx) }],
-    "o-search": () => [parts.query || (compact ? "⌕" : "⌕ 搜索"), { muted: !parts.query, ring: parts.searching, tip: "搜索成员：获得焦点后直接输入 · 按 ? 查看快捷键", click: (cx) => view.focusSearch?.(cx) }],
+    "o-search": () => [parts.query || (compact ? "⌕" : "⌕ 定位"), { muted: !parts.query, ring: parts.searching, tip: "定位成员：获得焦点后直接输入定位（不会隐藏其他人） · 按 ? 查看快捷键", click: (cx) => view.focusSearch?.(cx) }],
     "o-working": () => [`${STATE_WORD.working} ${counts.working}`, {
       dot: stateHex(tone, "working"),
-      on: hasFilter("working"),
-      tip: `${counts.working} 人正在工位开发 · 点击筛选`,
-      click: (cx) => view.toggleFilter?.("working", cx),
+      on: false,
+      tip: `${counts.working} 人正在工位开发 · 点击跳转`,
+      click: (cx) => view.officeJump?.("working", cx),
     }],
     "o-needs": () => [`${STATE_WORD.needs} ${needs}`, {
       dot: stateHex(tone, "needs"),
-      on: hasFilter("attention"),
-      tip: `${needs} 人正在等你 · 点击筛选（空格跳转最久待回复）`,
-      click: (cx) => (view.toggleFilter ? view.toggleFilter("attention", cx) : view.officeJump?.("reply", cx)),
+      on: false,
+      tip: `${needs} 人正在等你 · 点击跳转（空格切换）`,
+      click: (cx) => view.officeJump?.("reply", cx),
     }],
     "o-done": () => [`${STATE_WORD.done} ${counts.done}`, {
       dot: stateHex(tone, "done"),
-      on: hasFilter("done"),
-      tip: `${counts.done} 人已完成 · 点击筛选（⇧空格依次跳转）`,
-      click: (cx) => (view.toggleFilter ? view.toggleFilter("done", cx) : view.officeJump?.("done", cx)),
+      on: false,
+      tip: `${counts.done} 人已完成 · 点击跳转（⇧空格切换）`,
+      click: (cx) => view.officeJump?.("done", cx),
     }],
   };
   const chips = bandChips(W, {

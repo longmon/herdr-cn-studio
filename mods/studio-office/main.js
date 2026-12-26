@@ -920,8 +920,9 @@ export default class StudioOffice extends View {
     this.expanded = new Set();
     this.stepTop = {};
     this.replyCursor = null;
+    this.workingCursor = null;
     this.noticeAction = null;
-    this.showAllDone = false;
+    this.showAllDone = true;
     this.showKeys = false;
     this.snoozed = {};
     this.since = {}; // agent address -> { s, at }: when this view saw its status change
@@ -1039,11 +1040,10 @@ export default class StudioOffice extends View {
     cx?.notify?.();
   }
 
+  // 办公室永不筛选隐藏人物；若仍有外部调用旧入口，直接转为跳转聚焦对应状态成员。
   toggleFilter(groupId, cx) {
-    const cur = strings(shared(FILTER_KEY)) ?? [];
-    const next = cur.length === 1 && cur[0] === groupId ? [] : [groupId];
-    setShared(FILTER_KEY, next);
-    cx?.notify?.();
+    const kind = groupId === "working" ? "working" : groupId === "done" ? "done" : "reply";
+    this.officeJump(kind, cx);
   }
 
   copyId() {
@@ -1377,8 +1377,7 @@ export default class StudioOffice extends View {
       const ackKey = `${raw.sessionId}+${since != null ? Math.floor(since / 1000) : "none"}`;
       const sortDate = since ?? updatedAt;
 
-      if (group === "done" && seen.has(ackKey)) continue;
-
+      // 办公室何时何地都显示全部会话人物；已标 seen 的已完成会话仅转为 viewed（茶水间休闲态），不再隐藏。
       items.push({
         sessionId: raw.sessionId,
         pid: raw.pid,
@@ -1422,7 +1421,7 @@ export default class StudioOffice extends View {
         pages,
         where: raw.where ?? {},
         ackKey,
-        viewed: this.viewedOf(ackKey, terminal?.address ?? null),
+        viewed: this.viewedOf(ackKey, terminal?.address ?? null) || (group === "done" && seen.has(ackKey)),
         badge: BADGES[raw.where?.kind] ?? null,
         terminal: terminal?.address ?? null,
         charKey: terminal?.address ?? raw.sessionId,
@@ -1431,7 +1430,7 @@ export default class StudioOffice extends View {
     }
 
     for (const item of this.agentItems(now, claimed, aliases)) {
-      if (item.group === "done" && seen.has(item.ackKey)) continue;
+      if (item.group === "done" && seen.has(item.ackKey)) item.viewed = true;
       items.push(item);
     }
 
@@ -1485,22 +1484,18 @@ export default class StudioOffice extends View {
   viewData(now = Date.now()) {
     const model = this.buildModel(now);
     const aliases = this.demo ? { spaces: {}, sessions: {} } : readAliases();
-    this.places = placesOf([...model.attention, ...model.working, ...model.done], aliases);
+    const allItems = [...model.attention, ...model.working, ...model.done];
+    this.places = placesOf(allItems, aliases);
     const tokens = fold(this.query).split(/\s+/).filter(Boolean);
-    const filter = (list) => (tokens.length ? list.filter((item) => this.matches(item, tokens)) : list);
-    const attention = filter(model.attention);
-    const working = filter(model.working);
-    const doneAll = filter(model.done);
-    const doneVisible = this.showAllDone || this.showAllDoneInOffice || tokens.length ? doneAll : doneAll.slice(0, MAX_DONE);
-    const hiddenDone = doneAll.length - doneVisible.length;
+    // 搜索仅用于定位/聚焦（matchedItems），绝不从办公室隐藏任何人物。
+    const matchedItems = tokens.length ? allItems.filter((item) => this.matches(item, tokens)) : allItems;
+    // 办公室视图忽略 FILTER_KEY 与 MAX_DONE 截断，何时何地始终展示全部会话人物。
     const groups = [
-      { id: "attention", title: GROUP_TITLE.attention, color: GROUP_COLOR.attention, items: attention, count: attention.length },
-      { id: "working", title: GROUP_TITLE.working, color: GROUP_COLOR.working, items: working, count: working.length },
-      { id: "done", title: GROUP_TITLE.done, color: GROUP_COLOR.done, items: doneVisible, count: doneAll.length },
+      { id: "attention", title: GROUP_TITLE.attention, color: GROUP_COLOR.attention, items: model.attention, count: model.attention.length },
+      { id: "working", title: GROUP_TITLE.working, color: GROUP_COLOR.working, items: model.working, count: model.working.length },
+      { id: "done", title: GROUP_TITLE.done, color: GROUP_COLOR.done, items: model.done, count: model.done.length },
     ];
-    const shown = filterGroups(groups, shared(FILTER_KEY));
-    const doneShown = shown.some((group) => group.id === "done");
-    return { model, groups: shown, allGroups: groups, hiddenDone: doneShown ? hiddenDone : 0, now, counts: model.counts };
+    return { model, groups, allGroups: groups, allItems, matchedItems, hiddenDone: 0, now, counts: model.counts };
   }
 
   stepWindow(steps) {
@@ -1700,17 +1695,23 @@ export default class StudioOffice extends View {
     if (left && item.sessionId === this.sel) this.handoff = true;
   }
 
-  // Space: the session that has waited longest for a reply, cycling on repeat; stalls are skipped.
-  // Shift+Space: every Done card from the right end (the oldest) leftward, cycling on repeat, viewed or
-  // not. Dimming only marks a card as opened; ⌫ is what takes one out of the cycle.
+  // 顶栏状态胶囊与快捷键循环跳转：reply（待回复）/ working（开发中）/ done（已完成），均基于全量人物。
   jump(kind, data, cx) {
     let target = null;
     if (kind === "reply") {
-      const candidates = data.model.attention.filter((item) => item.bucket !== "stall");
+      const nonStall = data.model.attention.filter((item) => item.bucket !== "stall");
+      const candidates = nonStall.length ? nonStall : data.model.attention;
       if (candidates.length) {
         const at = candidates.findIndex((item) => item.sessionId === this.replyCursor);
         target = at < 0 ? candidates[0] : candidates[(at + 1) % candidates.length];
         this.replyCursor = target.sessionId;
+      }
+    } else if (kind === "working") {
+      const candidates = data.model.working;
+      if (candidates.length) {
+        const at = candidates.findIndex((item) => item.sessionId === this.workingCursor);
+        target = at < 0 ? candidates[0] : candidates[(at + 1) % candidates.length];
+        this.workingCursor = target.sessionId;
       }
     } else {
       const candidates = [...data.model.done].reverse();
@@ -1721,11 +1722,15 @@ export default class StudioOffice extends View {
       }
     }
     if (!target) {
-      this.flash(cx, kind === "reply" ? "当前没有等待回复的会话" : "当前没有已完成的会话");
+      const msg = kind === "working"
+        ? "当前没有开发中的会话"
+        : kind === "reply"
+          ? "当前没有等待回复的会话"
+          : "当前没有已完成的会话";
+      this.flash(cx, msg);
       return;
     }
     this.goTo(target, cx);
-    if (kind === "done") this.showAllDone = true;
     this.sel = target.sessionId;
     this.reveal(target.sessionId, data);
   }
@@ -2736,7 +2741,7 @@ export default class StudioOffice extends View {
         .w(rect.w).h(rect.h).rounded(10).overflow_hidden().bg(INK.line)
         .child(div().id("o-pip-scene").absolute().left(PIP_EDGE).top(PIP_EDGE).right(PIP_EDGE).bottom(PIP_EDGE).rounded(6).overflow_hidden()
           .on_size_change((box, cx) => this.sizeChanged(box, cx))
-          .child(officeView(this, data.groups.flatMap((group) => group.items), data.now, { mini: true, scenes: SCENES, orientMode: this.orientMode(), counts: this.allCounts })))
+          .child(officeView(this, data.allItems, data.now, { mini: true, scenes: SCENES, orientMode: this.orientMode(), counts: this.allCounts })))
         .child(this.pipGrip("tl"))
         .child(this.pipGrip("tr"))
         .child(this.pipGrip("bl"))
@@ -2938,14 +2943,13 @@ export default class StudioOffice extends View {
 
   // ---- the office band's chips and the PiP strip ----
 
-  /** What the band shows besides the state counts: pages, search and active group filter. */
+  /** 顶栏右侧状态胶囊所需的辅助信息：待读页面数、搜索定位词与焦点状态（无筛选隐藏）。 */
   bandParts() {
     const parts = toolsParts({ pages: this.meta?.pages ?? [], unreadable: this.meta?.unreadablePages?.length ?? 0 });
     return {
       pageCount: this.demo ? 2 : parts.pageCount,
       query: this.query,
       searching: Boolean(this.handle?.is_focused?.()),
-      filter: strings(shared(FILTER_KEY)) ?? [],
     };
   }
 
@@ -2981,10 +2985,15 @@ export default class StudioOffice extends View {
     };
     this.drawnFocus = this.focusKey();
     this.followFocus(data);
+    // 搜索仅用于定位高亮到匹配成员，绝不隐藏其余人物。
+    if (this.query && data.matchedItems?.length) {
+      const hasMatch = data.matchedItems.some((item) => item.sessionId === this.sel);
+      if (!hasMatch) this.sel = data.matchedItems[0].sessionId;
+    }
     const selected = this.selectedItem(data);
     if (selected) {
       this.sel = selected.sessionId;
-      this.selIndex = Math.max(0, data.groups.flatMap((group) => group.items).indexOf(selected));
+      this.selIndex = Math.max(0, data.allItems.indexOf(selected));
       this.handoff = false;
     }
     return data;
@@ -3009,7 +3018,7 @@ export default class StudioOffice extends View {
       .on_key_down((event, cx) => this.key(event, cx))
       .on_size_change((size, cx) => this.sizeChanged(size, cx))
       .child(v_flex().flex_1().min_h(0).rounded(9).overflow_hidden()
-        .child(officeView(this, data.groups.flatMap((group) => group.items), data.now, { dock: isDock, scenes: SCENES, orientMode: this.orientMode(), counts: this.allCounts })))
+        .child(officeView(this, data.allItems, data.now, { dock: isDock, scenes: SCENES, orientMode: this.orientMode(), counts: this.allCounts })))
       .when(this.showKeys, (el) => el.child(this.legend()))
       .when(focused, (el) => el.child(this.focusRing()));
   }
@@ -3028,8 +3037,7 @@ export default class StudioOffice extends View {
   }
 
   emptyMessage() {
-    const chipFilter = shared(FILTER_KEY);
-    return emptyText(this.query, Array.isArray(chipFilter) && chipFilter.length > 0);
+    return emptyText("", false);
   }
 
   officeJump(kind, cx) {

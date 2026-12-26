@@ -593,7 +593,7 @@ export function buildSpaceSessionTree(
       key,
       aliasKeys,
       face,
-      avatar: `mods/studio-bar/faces-3d/${face}.png`,
+      avatar: `mods/studio-bar/faces-3d-v2/${face}.png`,
       state,
       stateWord: SESSION_STATE_WORD[state] ?? "会话",
       title,
@@ -653,7 +653,7 @@ export function buildSpaceSessionTree(
       key,
       aliasKeys,
       face,
-      avatar: `mods/studio-bar/faces-3d/${face}.png`,
+      avatar: `mods/studio-bar/faces-3d-v2/${face}.png`,
       state,
       stateWord: SESSION_STATE_WORD[state] ?? "智能体",
       title,
@@ -705,7 +705,7 @@ export function buildSpaceSessionTree(
           key,
           aliasKeys,
           face,
-          avatar: `mods/studio-bar/faces-3d/${face}.png`,
+          avatar: `mods/studio-bar/faces-3d-v2/${face}.png`,
           state: "shell",
           stateWord: "终端",
           title,
@@ -734,7 +734,7 @@ export function buildSpaceSessionTree(
           key,
           aliasKeys,
           face,
-          avatar: `mods/studio-bar/faces-3d/${face}.png`,
+          avatar: `mods/studio-bar/faces-3d-v2/${face}.png`,
           state: "shell",
           stateWord: "终端",
           title,
@@ -1864,16 +1864,38 @@ export default class StudioBar extends View {
     }
   }
 
-  // ---- 状态筛选联动 ----
+  // ---- 状态统计与会话跳转（配合办公室全员常显，不再写入 studio-cn.filter） ----
 
-  toggleStatusFilter(groupId, cx) {
-    const cur = Array.isArray(shared(FILTER_KEY)) ? shared(FILTER_KEY) : [];
-    const active = cur.length === 1 && cur[0] === groupId;
-    setShared(FILTER_KEY, active ? [] : [groupId]);
-    if (!active && readDockMode() === "hidden") {
+  focusStatusGroup(groupId, cx) {
+    if (readDockMode() === "hidden") {
       this.setDockMode(readDockLast(), cx);
+    }
+    const rawPlaces = shared(PLACES_KEY);
+    const groups = buildSpaceSessionTree(
+      spaces(),
+      agents(),
+      terminals(),
+      panes(),
+      this.scanSessions,
+      rawPlaces && typeof rawPlaces === "object" ? rawPlaces : {},
+      { focusedTerminal: focused()?.terminal ?? null },
+    );
+    const matchesState = (state) => {
+      if (groupId === "working") return state === "working";
+      if (groupId === "done") return state === "done";
+      return state === "needs" || state === "approve";
+    };
+    const targets = groups
+      .flatMap((g) => g.sessions)
+      .filter((s) => matchesState(s.state) && s.jumpTarget);
+    if (!targets.length) {
+      cx.notify();
       return;
     }
+    const prev = this.statusJumpCursor;
+    const nextIndex = prev && prev.groupId === groupId ? (prev.index + 1) % targets.length : 0;
+    this.statusJumpCursor = { groupId, index: nextIndex };
+    jumpToSession(targets[nextIndex].jumpTarget);
     cx.notify();
   }
 
@@ -1943,7 +1965,6 @@ export default class StudioBar extends View {
   renderStatusCluster(t, summary) {
     const notice = shared(NOTICE_KEY);
     const noticeText = notice && typeof notice === "object" ? String(notice.text ?? "").trim() : "";
-    const activeFilter = Array.isArray(shared(FILTER_KEY)) ? shared(FILTER_KEY) : [];
 
     const noticePill = noticeText
       ? h_flex()
@@ -2015,36 +2036,32 @@ export default class StudioBar extends View {
         ));
     }
 
-    const statusPill = (id, groupId, label, count, dotColor, pulse) => {
-      const selected = activeFilter.length === 1 && activeFilter[0] === groupId;
-      return h_flex()
-        .id(id)
-        .h(24)
-        .px(9)
-        .gap(5)
-        .flex_none()
-        .items_center()
-        .rounded_full()
-        .cursor_pointer()
-        .bg(selected ? t.selected : t.surface)
-        .border(1)
-        .border_color(selected ? dotColor : t.border)
-        .when(selected, (el) => el.shadow_xs())
-        .hover((h) => h.bg(selected ? t.selected : t.hoverSoft))
-        .tooltip(selected ? `取消筛选「${label}」` : `筛选并查看「${label}」会话`)
-        .on_mouse_down("left", stopDrag)
-        .on_click((_e, cx) => this.toggleStatusFilter(groupId, cx))
-        .child(
-          div()
-            .size(6)
-            .flex_none()
-            .rounded_full()
-            .bg(dotColor)
-            .when(pulse, (el) => el.opacity(this.pulseOn ? 1 : 0.4)),
-        )
-        .child(div().whitespace_nowrap().text_size(11).font_weight(selected ? 600 : 500).text_color(selected ? t.text : t.muted).child(label))
-        .child(div().whitespace_nowrap().text_size(11).font_family(MONO).font_weight(600).text_color(count > 0 ? t.text : t.dim).child(String(count)));
-    };
+    const statusPill = (id, groupId, label, count, dotColor, pulse) => h_flex()
+      .id(id)
+      .h(24)
+      .px(9)
+      .gap(5)
+      .flex_none()
+      .items_center()
+      .rounded_full()
+      .cursor_pointer()
+      .bg(t.surface)
+      .border(1)
+      .border_color(t.border)
+      .hover((h) => h.bg(t.hoverSoft))
+      .tooltip(count > 0 ? `当前 ${count} 个${label}会话（点击依次跳转）` : `当前暂无${label}会话（点击唤醒办公室）`)
+      .on_mouse_down("left", stopDrag)
+      .on_click((_e, cx) => this.focusStatusGroup(groupId, cx))
+      .child(
+        div()
+          .size(6)
+          .flex_none()
+          .rounded_full()
+          .bg(dotColor)
+          .when(pulse, (el) => el.opacity(this.pulseOn ? 1 : 0.4)),
+      )
+      .child(div().whitespace_nowrap().text_size(11).font_weight(500).text_color(t.muted).child(label))
+      .child(div().whitespace_nowrap().text_size(11).font_family(MONO).font_weight(600).text_color(count > 0 ? t.text : t.dim).child(String(count)));
 
     return h_flex()
       .flex_1()

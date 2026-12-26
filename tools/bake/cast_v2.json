@@ -1,0 +1,1402 @@
+{
+  "version": "2.0",
+  "project": "herdr-cn-studio",
+  "title": "现代中国互联网大厂/独立工作室 24 位潮酷研发团队 3D 盲盒角色蓝图 V2",
+  "target_model": "gpt-image-2.6",
+  "sheet_spec": {
+    "canvas": "1536x1024",
+    "aspect_ratio": "3:2",
+    "grid": "3x2",
+    "background": "#FFFFFF",
+    "head_to_body_ratio": "1:2.6",
+    "camera": "straight-on orthographic front/back camera angle with subtle 10-degree elevated eye level",
+    "poses": [
+      {
+        "key": "stand",
+        "slot": "top-left",
+        "desc": "正面全姿松弛自信站立（每位角色独特微姿态）"
+      },
+      {
+        "key": "sit",
+        "slot": "top-center",
+        "desc": "正面隐形键盘打字坐姿（不画椅子）"
+      },
+      {
+        "key": "back",
+        "slot": "top-right",
+        "desc": "纯背面坐姿（展示发型/配饰/外套背面，不画椅子）"
+      },
+      {
+        "key": "wave",
+        "slot": "bottom-left",
+        "desc": "挥手招呼站姿"
+      },
+      {
+        "key": "cheer",
+        "slot": "bottom-center",
+        "desc": "庆祝欢呼站姿"
+      },
+      {
+        "key": "cup",
+        "slot": "bottom-right",
+        "desc": "手持专属饮品杯休息坐姿（不画椅子）"
+      }
+    ]
+  },
+  "style_anchor": "Modern Chinese tech-company and indie-studio 3D blind-box designer vinyl-clay hybrid character style (Pop Mart caliber). Soft matte clay-like skin and tactile matte woven fabric textures with zero harsh specular glare and zero plastic shine on hair. Stylized 1:2.6 head-to-body ratio—slender, fashionable, expressive, and instantly readable in small UI sprites. Soft diffused studio global illumination calibrated for a 0-degree orthographic light-oak and micro-cement studio room with a subtle 10-degree elevated eye level. Pure flat #FFFFFF background with NO borders, NO grid lines, NO text, NO labels, NO watermarks, and NO floor drop shadows. Strictly NO chest lanyard ID badges (at most 2 of 24 characters wear a tiny decorative enamel pin).",
+  "negative_rules": [
+    "NO lanyard ID badge hanging on chest",
+    "NO duplicate generic round-head doll faces or identical dot-eye smiles",
+    "NO glossy plastic specular highlights on hair",
+    "NO harsh rim glare or dark dramatic shadows",
+    "NO borders, grid lines, dividers, text, captions, numbers, or watermarks",
+    "NO chairs, desks, keyboards, laptops, or ground drop shadows drawn in any pose",
+    "NO outfit, hairstyle, or identity drift between the 6 poses"
+  ],
+  "characters": [
+    {
+      "id": 0,
+      "name": "林晓",
+      "role": "视觉/前端架构师",
+      "archetype": "清冷时髦极简派",
+      "gender": "f",
+      "faceBg": "#F2E6D8",
+      "skin": {
+        "tone": "cool_fair",
+        "label": "冷白皮"
+      },
+      "face": {
+        "eyes": "细长杏眼",
+        "brows": "利落微挑平眉",
+        "expression": "微酷干练自信微笑",
+        "details": "清透伪素颜妆感，豆沙哑光唇"
+      },
+      "hair": {
+        "style": "黑茶底色配耳侧雾霾银灰挑染齐肩微卷短发",
+        "color": "tea_black + smoky_silver_streak",
+        "silhouette_tag": "银灰挂耳挑染齐肩微卷"
+      },
+      "accessories": {
+        "head_neck": "细钛金多边形眼镜",
+        "extra": "极简小银圈耳钉",
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "cropped_cardigan_pleated_skirt_loafers",
+        "category": "法式短开衫百褶学院",
+        "top": "奶油杏短款针织开衫内搭炭灰高领打底",
+        "bottom": "深灰A字百褶短裙",
+        "socks": "白色中筒袜",
+        "shoes": "厚底黑乐福鞋",
+        "palette": [
+          "#EFE4D4",
+          "#3E424A",
+          "#4A4E57",
+          "#23252A"
+        ]
+      },
+      "drink": {
+        "key": "iced_americano",
+        "label": "透明杯冰美式咖啡（带冰块与吸管）"
+      },
+      "poses_note": {
+        "stand": "一手轻扶胯，松弛干练微酷站立",
+        "sit": "正面坐姿双手虚敲隐形键盘，神态专注",
+        "back": "纯背面坐姿展示黑茶微卷发尾、耳侧银灰挑染及短开衫背面",
+        "wave": "单手齐肩礼貌轻挥，微扬嘴角打招呼",
+        "cheer": "单手酷飒比V轻抬庆祝，从容惊喜微笑",
+        "cup": "放松坐姿单手轻握透明冰美式杯，另一手搭膝"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Woman, cool-fair skin, sleek almond eyes, cool confident slight smile; tea-black wavy shoulder lob with smoky silver ear streak, thin titanium polygon glasses, tiny silver hoops. Cream-apricot cropped knit cardigan over charcoal turtleneck, dark-grey pleated A-line mini skirt, white crew socks, chunky black loafers. Top-left stand: poised, hand on hip. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, wavy bob & silver streak, no chair. Bottom-left wave: calm friendly wave. Bottom-center cheer: cool one-hand V-sign smile. Bottom-right cup: seated holding clear iced americano with ice and straw, no chair."
+    },
+    {
+      "id": 1,
+      "name": "陈默",
+      "role": "极客全栈/算法",
+      "archetype": "松弛机能极客派",
+      "gender": "m",
+      "faceBg": "#D8E4EE",
+      "skin": {
+        "tone": "warm_fair",
+        "label": "自然暖肤"
+      },
+      "face": {
+        "eyes": "半睁松弛酷感眼",
+        "brows": "英气平直微扬眉",
+        "expression": "清爽微酷单边扬眉淡笑",
+        "details": "干净少年感轮廓，眉尾利落"
+      },
+      "hair": {
+        "style": "蓬松黑色韩系微分碎盖短发",
+        "color": "jet_black",
+        "silhouette_tag": "蓬松微分碎盖+颈挂耳机"
+      },
+      "accessories": {
+        "head_neck": "颈挂银灰金属质感头戴式降噪大耳机",
+        "extra": null,
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "tech_shell_jacket_cargo_pants_runners",
+        "category": "都市机能冲锋工装",
+        "top": "雾霾蓝拼浅灰机能风短款冲锋夹克内搭白T",
+        "bottom": "宽松卡其多袋工装裤",
+        "socks": "浅灰运动短袜",
+        "shoes": "白灰复古跑鞋",
+        "palette": [
+          "#6F8DA6",
+          "#C8CCD0",
+          "#A99374",
+          "#E5E7E8"
+        ]
+      },
+      "drink": {
+        "key": "obsidian_thermos",
+        "label": "哑光曜石黑极简保温杯"
+      },
+      "poses_note": {
+        "stand": "双手轻插工装裤兜，重心微偏松弛酷站",
+        "sit": "正面坐姿身体微前倾专注打字",
+        "back": "纯背面坐姿展示碎盖后脑勺纹理、颈挂耳机头梁与冲锋夹克拼接背片",
+        "wave": "随性抬单手低幅挥手致意，单边扬眉",
+        "cheer": "双手比轻松握拳欢呼，难得露出舒展笑意",
+        "cup": "松弛坐姿双手握哑光曜石黑极简保温杯"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Man, natural warm skin, relaxed half-lidded cool eyes, one-brow slight smirk; fluffy jet-black textured fringe short hair, neck-worn silver-grey metallic over-ear ANC headphones. Haze-blue and light-grey colorblock cropped tech shell jacket over white tee, baggy khaki cargo pants, white-grey retro running shoes. Top-left stand: relaxed, hands in pockets. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, fluffy nape, headphone band & jacket back, no chair. Bottom-left wave: casual one-hand wave. Bottom-center cheer: happy fist pump. Bottom-right cup: seated holding matte obsidian-black minimalist thermos, no chair."
+    },
+    {
+      "id": 2,
+      "name": "苏晴",
+      "role": "元气交互/产品",
+      "archetype": "古灵精怪元气派",
+      "gender": "f",
+      "faceBg": "#E3ECD9",
+      "skin": {
+        "tone": "warm_fair",
+        "label": "暖白皮"
+      },
+      "face": {
+        "eyes": "弯弯月牙笑眼",
+        "brows": "柔和微弯细眉",
+        "expression": "灿烂元气露齿笑",
+        "details": "浅杏元气腮红，元气明朗笑容"
+      },
+      "hair": {
+        "style": "温暖栗棕色俏皮高双丸子头配薄空气刘海",
+        "color": "chestnut",
+        "silhouette_tag": "高双丸子头+奶黄发卡"
+      },
+      "accessories": {
+        "head_neck": "一枚奶黄小发卡别在刘海侧边",
+        "extra": null,
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "argyle_vest_shirt_denim_overalls_canvas",
+        "category": "复古学院叠穿背带裤",
+        "top": "牛油果绿复古菱格针织马甲叠穿白衬衫",
+        "bottom": "浅丹宁蓝宽松牛仔背带裤",
+        "socks": "奶白罗纹短袜",
+        "shoes": "奶油白帆布鞋",
+        "palette": [
+          "#8AA168",
+          "#F7F6F0",
+          "#95B0C7",
+          "#EFECE2"
+        ]
+      },
+      "drink": {
+        "key": "boba_milktea",
+        "label": "手摇波霸珍珠奶茶透明杯配彩色吸管"
+      },
+      "poses_note": {
+        "stand": "微歪头双手轻搭背带裤前胸带，元气俏皮站姿",
+        "sit": "正面坐姿欢快敲打隐形键盘，笑容明亮",
+        "back": "纯背面坐姿展示高双丸子头可爱对称轮廓、牛仔背带交叉带与针织马甲",
+        "wave": "高举右手元气大挥手，弯弯月牙眼",
+        "cheer": "双手高举比耶欢呼，元气满分大笑",
+        "cup": "开心坐姿双手抱手摇波霸珍珠奶茶透明杯"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Woman, warm-fair skin, curved crescent eyes, bright toothy smile; warm chestnut high double buns, thin airy bangs, one butter-yellow hairpin. Avocado-green argyle knit vest layered over crisp white shirt, light-blue relaxed denim overalls, cream ankle socks, cream canvas sneakers. Top-left stand: perky tilt, hands on straps. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, double buns & crossed straps, no chair. Bottom-left wave: lively high wave. Bottom-center cheer: both hands peace signs. Bottom-right cup: seated holding clear boba milk tea with colorful straw, no chair."
+    },
+    {
+      "id": 3,
+      "name": "周扬",
+      "role": "后端架构师",
+      "archetype": "儒雅松弛绅士派",
+      "gender": "m",
+      "faceBg": "#D7E6DF",
+      "skin": {
+        "tone": "ivory_gold",
+        "label": "象牙暖金"
+      },
+      "face": {
+        "eyes": "温和窄长笑眼",
+        "brows": "舒展修长自然眉",
+        "expression": "沉稳温和浅笑，带浅酒窝",
+        "details": "左颊极浅酒窝，气质松弛稳重"
+      },
+      "hair": {
+        "style": "深茶黑复古三七侧分微卷短发",
+        "color": "tea_black",
+        "silhouette_tag": "三七侧分微卷+半框眼镜"
+      },
+      "accessories": {
+        "head_neck": "复古玳瑁半框眼镜",
+        "extra": "棕色皮表带极简腕表",
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "relaxed_blazer_turtleneck_tapered_chelsea",
+        "category": "智感松弛休闲西装",
+        "top": "墨绿宽松休闲西装外套内搭燕麦白高领针织衫",
+        "bottom": "深炭灰九分锥形西裤",
+        "socks": "深灰细罗纹长袜",
+        "shoes": "深棕切尔西短靴",
+        "palette": [
+          "#35554A",
+          "#EAE2D3",
+          "#3D4249",
+          "#5C3D2E"
+        ]
+      },
+      "drink": {
+        "key": "ceramic_pour_over_mug",
+        "label": "陶土灰釉手冲咖啡马克杯"
+      },
+      "poses_note": {
+        "stand": "一手轻搭西装前襟一手自然垂落，儒雅从容",
+        "sit": "正面端正坐姿稳定打字",
+        "back": "纯背面坐姿展示三七微卷短发后部与墨绿西装利落垫肩背面",
+        "wave": "礼貌稳重抬手挥动微笑",
+        "cheer": "单手轻握拳微笑赞许",
+        "cup": "放松坐姿单手端灰釉手冲马克杯，姿态舒展"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Man, ivory-gold skin, warm narrow eyes, gentle dimpled smile; tea-black retro side-part wavy short hair, tortoiseshell half-rim glasses, brown leather watch. Forest-green relaxed blazer over oatmeal turtleneck knit, charcoal cropped tapered trousers, dark-brown Chelsea boots. Top-left stand: calm upright stance. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, side-part crown & blazer back, no chair. Bottom-left wave: gentle polite wave. Bottom-center cheer: warm thumbs-up cheer. Bottom-right cup: seated holding clay-grey ceramic coffee mug, no chair."
+    },
+    {
+      "id": 4,
+      "name": "唐糖",
+      "role": "动效/创意开发",
+      "archetype": "甜酷复古海魂派",
+      "gender": "f",
+      "faceBg": "#F3E1DA",
+      "skin": {
+        "tone": "warm_fair",
+        "label": "暖白皮"
+      },
+      "face": {
+        "eyes": "圆溜元气亮眼",
+        "brows": "自然微拱甜眉",
+        "expression": "俏皮歪头甜甜笑",
+        "details": "水光珊瑚粉腮红，灵动翘睫毛"
+      },
+      "hair": {
+        "style": "莓果深棕高马尾配奶油白大鲨鱼夹",
+        "color": "berry_brown",
+        "silhouette_tag": "高马尾大鲨鱼夹+头顶墨镜"
+      },
+      "accessories": {
+        "head_neck": "奶白复古猫眼墨镜架在头顶",
+        "extra": "奶油白宽大醋酸鲨鱼夹",
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "breton_tee_corduroy_pinafore_platform",
+        "category": "法式海魂叠穿背带裙",
+        "top": "复古蓝白条纹海魂长袖衫",
+        "bottom": "暖咖灯芯绒A字背带短裙",
+        "socks": "奶咖软糯堆堆袜",
+        "shoes": "米白厚底帆布板鞋",
+        "palette": [
+          "#2E5380",
+          "#F6F3EC",
+          "#A37250",
+          "#ECE5D8"
+        ]
+      },
+      "drink": {
+        "key": "coconut_latte",
+        "label": "冰摇生椰拿铁透明杯配橙色细吸管"
+      },
+      "poses_note": {
+        "stand": "单脚微点地微微歪头，一手轻捏裙边",
+        "sit": "正面坐姿轻快敲击隐形键盘",
+        "back": "纯背面坐姿突出奶白大鲨鱼夹夹住的高马尾与灯芯绒背带交叉背面",
+        "wave": "活力摆手甜甜歪头笑",
+        "cheer": "双手扬起比心或握拳雀跃欢呼",
+        "cup": "惬意坐姿单手捧生椰拿铁透明杯"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Woman, warm-fair skin, big sparkly round eyes, playful head-tilt sweet smile; berry-brown high ponytail secured with chunky cream claw clip, cream cat-eye sunglasses resting on head. Navy-white Breton striped long-sleeve tee, warm-brown corduroy A-line pinafore dress, oat slouch socks, cream platform canvas shoes. Top-left stand: playful tilt, toe tap. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, claw clip ponytail & straps, no chair. Bottom-left wave: bright bouncy wave. Bottom-center cheer: joyful raised-arms cheer. Bottom-right cup: seated holding clear iced coconut latte with orange straw, no chair."
+    },
+    {
+      "id": 5,
+      "name": "吴越",
+      "role": "SRE/基础架构",
+      "archetype": "硬朗美式街头派",
+      "gender": "m",
+      "faceBg": "#E2E0E6",
+      "skin": {
+        "tone": "wheat",
+        "label": "健康小麦"
+      },
+      "face": {
+        "eyes": "锐利丹凤微挑眼",
+        "brows": "浓黑剑眉",
+        "expression": "松弛酷感抿嘴笑",
+        "details": "下巴清爽淡青微胡茬，轮廓分明"
+      },
+      "hair": {
+        "style": "极利落青黑美式寸头",
+        "color": "jet_black",
+        "silhouette_tag": "反戴酒红棒球帽+寸头"
+      },
+      "accessories": {
+        "head_neck": "反戴复古酒红帆布棒球帽",
+        "extra": "极简银色粗环耳钉（单侧）",
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "bomber_hoodie_layer_straight_jeans",
+        "category": "美式飞行员卫衣叠穿",
+        "top": "炭黑哑光飞行员棒球夹克（袖口米白拼色）内搭浅灰连帽卫衣露帽兜",
+        "bottom": "浅水洗直筒牛仔裤",
+        "socks": "白色运动中袜",
+        "shoes": "黑白复古板鞋",
+        "palette": [
+          "#2C2E33",
+          "#E9E4DA",
+          "#99A8B8",
+          "#B5B8BD"
+        ]
+      },
+      "drink": {
+        "key": "titanium_straw_bottle",
+        "label": "哑光钛灰运动大吸管冷萃水壶"
+      },
+      "poses_note": {
+        "stand": "微侧肩抱胸或单手插兜，硬朗街头站姿",
+        "sit": "正面坐姿干练沉稳敲击键盘",
+        "back": "纯背面坐姿展示反戴酒红帽檐、寸头后颈与炭黑夹克+灰卫衣帽兜层次",
+        "wave": "酷酷单手抬高摆两下招呼",
+        "cheer": "单臂有力握拳向上庆祝",
+        "cup": "放松坐姿单手拎握钛灰大吸管冷萃水壶"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Man, healthy wheat skin, sharp upturned phoenix eyes, thick brows, light chin stubble, cool smirk; jet-black buzz cut under backward burgundy canvas baseball cap, single silver stud. Matte charcoal-black bomber jacket with cream cuffs over light-grey hoodie (hood out), light-wash straight jeans, black-white skate shoes. Top-left stand: confident arms lightly crossed. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, backward cap & hoodie hood, no chair. Bottom-left wave: cool brisk wave. Bottom-center cheer: strong upward fist pump. Bottom-right cup: seated holding matte titanium sport straw bottle, no chair."
+    },
+    {
+      "id": 6,
+      "name": "许诺",
+      "role": "数据产品/分析",
+      "archetype": "法式温柔文艺派",
+      "gender": "f",
+      "faceBg": "#EFE1E5",
+      "skin": {
+        "tone": "ivory_gold",
+        "label": "象牙暖金"
+      },
+      "face": {
+        "eyes": "细长温柔含笑眼",
+        "brows": "轻柔微垂弯眉",
+        "expression": "专注恬静微笑",
+        "details": "温润豆沙腮红与淡雅唇色"
+      },
+      "hair": {
+        "style": "黑茶色法式低盘丸子发髻配八字刘海",
+        "color": "tea_black",
+        "silhouette_tag": "焦糖红棕贝雷帽+低盘髻"
+      },
+      "accessories": {
+        "head_neck": "焦糖红棕毛呢法式贝雷帽斜戴",
+        "extra": "小颗温润珍珠耳钉",
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "puff_sleeve_knit_pleated_midi_maryjane",
+        "category": "法式泡泡袖半身长裙",
+        "top": "烟粉灰泡泡袖短款针织衫",
+        "bottom": "奶白垂感高腰百褶半身长裙",
+        "socks": "薄奶白短袜",
+        "shoes": "奶杏玛丽珍平底单鞋",
+        "palette": [
+          "#C9AEB2",
+          "#F5F0E6",
+          "#8B4E3E",
+          "#E6D5C3"
+        ]
+      },
+      "drink": {
+        "key": "peach_oolong_tea",
+        "label": "透明冰萃蜜桃乌龙茶（浮桃片）"
+      },
+      "poses_note": {
+        "stand": "双手轻叠于裙前，优雅温润微微倾身",
+        "sit": "正面坐姿端雅安静敲键盘",
+        "back": "纯背面坐姿展示斜戴焦糖贝雷帽、低盘丸子发髻与泡泡袖背面褶皱",
+        "wave": "柔美轻抬手优雅招呼",
+        "cheer": "双手捧脸旁轻轻鼓掌微笑庆祝",
+        "cup": "惬意坐姿双手轻握透明蜜桃乌龙茶杯"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Woman, ivory-gold skin, soft smiling narrow eyes, serene gentle smile; tea-black low French chignon with curtain bangs, tilted rust-brown wool beret, tiny pearl studs. Dusty rose-grey puff-sleeve cropped knit top, flowing cream pleated midi skirt, apricot flat Mary Jane shoes. Top-left stand: graceful, hands folded low. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, wool beret & low chignon, no chair. Bottom-left wave: soft elegant wave. Bottom-center cheer: gentle clapping smile. Bottom-right cup: seated holding clear iced peach oolong tea with peach slice, no chair."
+    },
+    {
+      "id": 7,
+      "name": "陆离",
+      "role": "图形/渲染工程师",
+      "archetype": "先锋潮酷廓形派",
+      "gender": "m",
+      "faceBg": "#F2E6C8",
+      "skin": {
+        "tone": "cool_fair",
+        "label": "冷白皮"
+      },
+      "face": {
+        "eyes": "微眯文艺倦怠酷眼",
+        "brows": "微平细冷感眉",
+        "expression": "单侧嘴角轻勾淡笑",
+        "details": "清瘦精致下颌线，冷白艺术感"
+      },
+      "hair": {
+        "style": "炭灰微挑层次感狼尾中短发",
+        "color": "cool_charcoal",
+        "silhouette_tag": "层次感狼尾发+透明方镜"
+      },
+      "accessories": {
+        "head_neck": "透明浅灰醋酸大框方镜",
+        "extra": "单侧银色耳骨夹",
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "oversized_sweatshirt_joggers_dad_shoes",
+        "category": "高街廓形卫衣老爹鞋",
+        "top": "姜黄拼深藏青廓形落肩卫衣（极简色块拼接）",
+        "bottom": "深灰束脚慢跑卫裤",
+        "socks": "纯白高筒运动袜",
+        "shoes": "荧光绿点缀白老爹鞋",
+        "palette": [
+          "#DFB14B",
+          "#2F3C54",
+          "#4A4E54",
+          "#DCE7D0"
+        ]
+      },
+      "drink": {
+        "key": "ice_blue_soda_can",
+        "label": "冰蓝色易拉罐苏打气泡饮"
+      },
+      "poses_note": {
+        "stand": "懒散微微后仰，一手插卫衣兜一手自然摆",
+        "sit": "正面坐姿修长手指轻松打字",
+        "back": "纯背面坐姿展示标志性炭灰狼尾外翘发尾与姜黄藏青拼色卫衣背面",
+        "wave": "随性微翘手指懒懒打招呼",
+        "cheer": "单手斜扬举拳酷感欢呼",
+        "cup": "松弛坐姿单手晃拿冰蓝易拉罐气泡水"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Man, cool-fair skin, slightly narrowed arty eyes, slight corner smirk; cool-charcoal layered mullet mid-short hair, translucent light-grey acetate square glasses, single silver ear cuff. Mustard-yellow and navy colorblock oversized drop-shoulder sweatshirt, dark-grey cuffed joggers, white chunky dad shoes with lime accents. Top-left stand: slouchy chic, hand in pocket. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, layered mullet & colorblock back, no chair. Bottom-left wave: lazy cool finger wave. Bottom-center cheer: laid-back fist raise. Bottom-right cup: seated holding ice-blue aluminum sparkling soda can, no chair."
+    },
+    {
+      "id": 8,
+      "name": "沈知",
+      "role": "AI 算法研究员",
+      "archetype": "清冷新中式智性派",
+      "gender": "f",
+      "faceBg": "#E6E0EE",
+      "skin": {
+        "tone": "warm_fair",
+        "label": "暖白皮"
+      },
+      "face": {
+        "eyes": "微微上挑丹凤酷眼",
+        "brows": "锐利修长柳叶眉",
+        "expression": "高冷优雅抿嘴笑",
+        "details": "干净清冷眼妆，梅子玫瑰哑光唇"
+      },
+      "hair": {
+        "style": "乌黑齐腰直发一刀切配齐眉公主切鬓角",
+        "color": "jet_black",
+        "silhouette_tag": "公主切直发+新中式盘扣"
+      },
+      "accessories": {
+        "head_neck": "纤细玫瑰金半框椭圆眼镜",
+        "extra": null,
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "neo_chinese_frogs_wide_trousers_boots",
+        "category": "新中式斜襟盘扣阔腿",
+        "top": "云雾紫新中式立领盘扣短款斜襟潮酷外套",
+        "bottom": "黑色垂感高腰宽腿西裤",
+        "socks": "黑色薄袜",
+        "shoes": "极简尖头黑皮短靴",
+        "palette": [
+          "#A79AB8",
+          "#2B2C32",
+          "#D5B5A7",
+          "#1F2024"
+        ]
+      },
+      "drink": {
+        "key": "sea_salt_foam_tea",
+        "label": "白瓷素釉海盐奶盖茶带杯盖"
+      },
+      "poses_note": {
+        "stand": "身姿笔挺优雅，单手轻触立领盘扣旁",
+        "sit": "正面坐姿背脊挺直高效打字",
+        "back": "纯背面坐姿展示如墨一刀切齐腰直发与云雾紫中式短外套廓形",
+        "wave": "端庄克制轻抬掌心微笑示意",
+        "cheer": "双手轻轻击掌露欣慰清雅笑意",
+        "cup": "端庄坐姿双手托握白瓷素釉海盐奶盖茶"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Woman, warm-fair skin, sleek upturned phoenix eyes, cool composed closed-lip smile; jet-black blunt waist-length straight hair with sharp hime-cut cheek locks, delicate rose-gold half-rim oval glasses. Misty-lavender neo-Chinese mandarin-collar frog-button cropped jacket, flowing black wide-leg trousers, sleek pointed black ankle boots. Top-left stand: poised upright stance. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, blunt long hair & jacket hem, no chair. Bottom-left wave: restrained graceful wave. Bottom-center cheer: composed happy clap. Bottom-right cup: seated holding white glazed porcelain sea-salt foam tea cup, no chair."
+    },
+    {
+      "id": 9,
+      "name": "赵磊",
+      "role": "安全/风控工程师",
+      "archetype": "户外暖系大男孩派",
+      "gender": "m",
+      "faceBg": "#EFE0D3",
+      "skin": {
+        "tone": "wheat",
+        "label": "健康小麦"
+      },
+      "face": {
+        "eyes": "敦厚圆润杏眼",
+        "brows": "粗实亲和一字眉",
+        "expression": "阳光爽朗大笑露酒窝",
+        "details": "双颊自然小酒窝，亲和力拉满"
+      },
+      "hair": {
+        "style": "深栗色微卷日系中分中短发",
+        "color": "chestnut",
+        "silhouette_tag": "日系中分微卷+眉上墨镜"
+      },
+      "accessories": {
+        "head_neck": "哑光黑色金属飞行员墨镜架在眉上额前",
+        "extra": "极小复古像素火箭金属胸针（全员第1枚迷你胸针）",
+        "has_lanyard": false,
+        "chest_pin": "tiny retro rocket enamel pin on fleece chest"
+      },
+      "outfit": {
+        "silhouette_id": "fleece_half_zip_olive_cargo_work_boots",
+        "category": "山系摇粒绒户外工装",
+        "top": "焦糖橘棕毛绒抓绒半拉链立领外套内搭藏青长袖",
+        "bottom": "深橄榄直筒工装长裤",
+        "socks": "厚实米白登山袜",
+        "shoes": "驼色麂皮工装靴",
+        "palette": [
+          "#C57845",
+          "#2F3D52",
+          "#525D45",
+          "#A6805C"
+        ]
+      },
+      "drink": {
+        "key": "goji_pear_glass_cup",
+        "label": "双层玻璃泡枸杞雪梨养生茶杯"
+      },
+      "poses_note": {
+        "stand": "开朗踏实微微张开双脚站立，大拇指轻挂裤袋",
+        "sit": "正面坐姿全神贯注踏实敲字",
+        "back": "纯背面坐姿展示日系中分微卷后发与焦糖抓绒立领背面质感",
+        "wave": "热情大幅度高挥右手爽朗大笑",
+        "cheer": "双臂曲肘振臂高呼阳光笑容",
+        "cup": "惬意坐姿双手暖捧双层玻璃枸杞雪梨养生杯"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Man, wheat skin, warm round almond eyes, hearty dimpled grin; chestnut wavy Japanese center-part short hair, matte-black aviator sunglasses perched above brows. Caramel-orange sherpa fleece half-zip pullover (one tiny rocket enamel pin on chest, no lanyard) over navy tee, olive straight cargo pants, tan suede work boots. Top-left stand: sturdy cheerful stance. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, wavy center-part & fleece back, no chair. Bottom-left wave: big enthusiastic wave. Bottom-center cheer: hearty double fist pump. Bottom-right cup: seated holding clear double-wall glass goji berry pear tea, no chair."
+    },
+    {
+      "id": 10,
+      "name": "姜楠",
+      "role": "品牌/UI 主美",
+      "archetype": "摩登撞色小香风派",
+      "gender": "f",
+      "faceBg": "#DCE6F2",
+      "skin": {
+        "tone": "cool_fair",
+        "label": "冷白皮"
+      },
+      "face": {
+        "eyes": "锐利猫系杏眼",
+        "brows": "俏皮微扬欧美感眉",
+        "expression": "自信歪头俏皮挑眉笑",
+        "details": "玫瑰红微润唇，时髦主美气场"
+      },
+      "hair": {
+        "style": "深茶色法式慵懒大波浪锁骨卷发",
+        "color": "tea_black",
+        "silhouette_tag": "钴蓝针织冷帽+大波浪卷"
+      },
+      "accessories": {
+        "head_neck": "亮钴蓝针织短款冷帽微露发际线",
+        "extra": "几何琥珀耳环",
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "tweed_jacket_wide_denim_derby",
+        "category": "法式粗花呢摩登丹宁",
+        "top": "象牙白法式短款粗花呢小香风夹克（哑光织纹）",
+        "bottom": "浅海盐蓝阔腿直筒牛仔裤",
+        "socks": "酒红细罗纹短袜",
+        "shoes": "酒红复古德比鞋",
+        "palette": [
+          "#F2EEE6",
+          "#9CB4C9",
+          "#2E58A6",
+          "#78313A"
+        ]
+      },
+      "drink": {
+        "key": "matcha_cream_latte",
+        "label": "翠绿抹茶奶霜拿铁透明杯"
+      },
+      "poses_note": {
+        "stand": "微扭胯酷感自信，一手轻抚帽檐一手垂落",
+        "sit": "正面坐姿姿态舒展优雅打字",
+        "back": "纯背面坐姿展示亮钴蓝冷帽与披散在象牙白小香风上的慵懒大波浪卷发",
+        "wave": "单手斜挥俏皮挑眉致意",
+        "cheer": "一手比赞一手握拳俏皮欢呼",
+        "cup": "悠闲坐姿轻捏透明翠绿抹茶奶霜拿铁杯"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Woman, cool-fair skin, sharp cat-like almond eyes, cheeky brow-raise smile; tea-black loose wavy collarbone hair under bright cobalt-blue knit beanie, geometric amber earrings. Ivory matte tweed cropped jacket, light sea-salt blue wide-leg denim jeans, burgundy retro derby shoes. Top-left stand: chic hip-shift, touch beanie. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, cobalt beanie & big waves, no chair. Bottom-left wave: sassy side wave. Bottom-center cheer: playful thumbs-up cheer. Bottom-right cup: seated holding clear iced matcha cream latte cup, no chair."
+    },
+    {
+      "id": 11,
+      "name": "顾言",
+      "role": "技术总监/架构",
+      "archetype": "智感英伦风衣派",
+      "gender": "m",
+      "faceBg": "#E7DFD3",
+      "skin": {
+        "tone": "ivory_gold",
+        "label": "象牙暖金"
+      },
+      "face": {
+        "eyes": "冷静克制细长眼",
+        "brows": "锐利利落直眉",
+        "expression": "淡淡沉稳书卷笑",
+        "details": "鼻梁右侧一颗精致浅痣"
+      },
+      "hair": {
+        "style": "烟灰深黑利落微背头大侧分",
+        "color": "cool_charcoal_black",
+        "silhouette_tag": "微背头+酒红围巾风衣"
+      },
+      "accessories": {
+        "head_neck": "金丝极细半框方镜 + 复古酒红细羊绒围巾松绕一圈",
+        "extra": null,
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "mid_trench_coat_plaid_trousers_oxfords",
+        "category": "英伦长风衣格纹绅士",
+        "top": "驼色中长款翻领轻量风衣敞穿内搭黑高领薄羊绒衫",
+        "bottom": "浅灰格纹直筒西裤",
+        "socks": "深炭灰长袜",
+        "shoes": "深褐牛津鞋",
+        "palette": [
+          "#BE9B74",
+          "#282A2F",
+          "#6B2D38",
+          "#9CA0A6"
+        ]
+      },
+      "drink": {
+        "key": "pour_over_carafe",
+        "label": "深胡桃木握柄手冲玻璃分享杯"
+      },
+      "poses_note": {
+        "stand": "一手插风衣兜一手微收，沉稳总监气场",
+        "sit": "正面坐姿冷静笃定打字",
+        "back": "纯背面坐姿展示驼色风衣防风背片与酒红羊绒围巾垂尾",
+        "wave": "微抬单手沉稳点头致意",
+        "cheer": "单手轻握拳嘴角温润上扬庆祝",
+        "cup": "悠然坐姿轻执深胡桃木柄手冲玻璃杯"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Man, ivory-gold skin, calm narrow eyes, tiny nose-bridge mole, scholarly slight smile; charcoal-black slicked side-part hair, ultra-thin gold half-rim square glasses, draped burgundy cashmere scarf. Camel mid-length trench coat open over black turtleneck, light-grey plaid straight trousers, dark-brown oxford shoes. Top-left stand: composed, hand in coat pocket. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, trench storm flap & scarf tail, no chair. Bottom-left wave: dignified calm wave. Bottom-center cheer: subtle proud fist raise. Bottom-right cup: seated holding glass pour-over coffee cup with walnut handle, no chair."
+    },
+    {
+      "id": 12,
+      "name": "温然",
+      "role": "用户研究/设计",
+      "archetype": "日系森女针织派",
+      "gender": "f",
+      "faceBg": "#EDE7DA",
+      "skin": {
+        "tone": "warm_fair",
+        "label": "暖白皮"
+      },
+      "face": {
+        "eyes": "温柔弯月眼",
+        "brows": "柔软淡棕平弯眉",
+        "expression": "治愈系软糯微笑",
+        "details": "杏桃淡腮红，柔和亲和感"
+      },
+      "hair": {
+        "style": "深棕浅焦糖挑染侧编单麻花低辫",
+        "color": "chestnut + caramel_streak",
+        "silhouette_tag": "卡其渔夫帽+侧编单麻花"
+      },
+      "accessories": {
+        "head_neck": "浅卡其灯芯绒渔夫帽",
+        "extra": "米白绒面发圈扎发尾",
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "cable_knit_sweater_corduroy_midi_skirt",
+        "category": "森系绞花毛衣长裙",
+        "top": "暖燕麦粗针织绞花宽松套头毛衣",
+        "bottom": "苔藓绿灯芯绒直筒中长裙",
+        "socks": "奶白厚棉中袜",
+        "shoes": "米白厚底帆布鞋",
+        "palette": [
+          "#E1D5C1",
+          "#6C7D5C",
+          "#BFA98B",
+          "#F0ECE1"
+        ]
+      },
+      "drink": {
+        "key": "oat_latte_sleeve",
+        "label": "热燕麦拿铁纸杯带瓦楞牛皮纸隔热套"
+      },
+      "poses_note": {
+        "stand": "双手轻拢毛衣袖口自然站立，软糯治愈",
+        "sit": "正面坐姿温顺细致敲键盘",
+        "back": "纯背面坐姿展示卡其渔夫帽轮廓、侧偏单麻花辫与绞花毛衣粗针肌理",
+        "wave": "微弯身轻柔招手微笑",
+        "cheer": "双手合握胸前轻晃开心笑",
+        "cup": "惬意坐姿双手捧热燕麦拿铁牛皮纸杯"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Woman, warm-fair skin, gentle crescent eyes, cozy soft smile; dark-brown hair with caramel streak in one low side braid under light-khaki corduroy bucket hat. Warm oatmeal chunky cable-knit pullover sweater, moss-green corduroy straight midi skirt, off-white platform canvas sneakers. Top-left stand: cozy stance, tucked sleeves. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, bucket hat, side braid & knit back, no chair. Bottom-left wave: soft sweet wave. Bottom-center cheer: delighted clasped-hands cheer. Bottom-right cup: seated holding hot oat latte cup with kraft sleeve, no chair."
+    },
+    {
+      "id": 13,
+      "name": "梁川",
+      "role": "音视频/客户端",
+      "archetype": "复古美式音乐人派",
+      "gender": "m",
+      "faceBg": "#F0DBD5",
+      "skin": {
+        "tone": "wheat",
+        "label": "健康小麦"
+      },
+      "face": {
+        "eyes": "朗润窄亮眼",
+        "brows": "生动粗直眉",
+        "expression": "清爽松弛露齿笑",
+        "details": "鼻翼与脸颊带阳光淡雀斑"
+      },
+      "hair": {
+        "style": "深棕时尚纹理小卷烫短发",
+        "color": "chestnut",
+        "silhouette_tag": "炭黑复古头戴耳机+卷发"
+      },
+      "accessories": {
+        "head_neck": "炭黑哑光拼古铜色复古头戴式包耳大耳机",
+        "extra": null,
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "varsity_jacket_tapered_joggers_hightops",
+        "category": "复古学院棒球高帮",
+        "top": "砖红拼奶白美式复古学院棒球夹克内搭炭灰极简几何色块T",
+        "bottom": "浅卡其束脚慢跑裤",
+        "socks": "条纹白袜",
+        "shoes": "经典黑白高帮帆布鞋",
+        "palette": [
+          "#A84C42",
+          "#F1EBE1",
+          "#C4B093",
+          "#32353B"
+        ]
+      },
+      "drink": {
+        "key": "retro_red_cola_can",
+        "label": "冰块可乐复古红色细罐"
+      },
+      "poses_note": {
+        "stand": "微侧身像踩着节拍，单手轻扶耳罩",
+        "sit": "正面坐姿跟着节奏愉快打字",
+        "back": "纯背面坐姿展示头戴式大耳机横梁、纹理小卷后发与砖红拼白棒球夹克背",
+        "wave": "轻松欢快大挥手露出雀斑笑",
+        "cheer": "双手高举晃拳兴奋庆祝",
+        "cup": "放松坐姿单手举着冰凉复古红细罐可乐"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Man, wheat skin, faint sun freckles, bright narrow eyes, easy toothy smile; chestnut tight-curled textured short hair wearing matte charcoal-and-bronze retro over-ear headphones. Brick-red and cream varsity jacket over dark-grey tee, light-khaki cuffed joggers, classic black-white high-top canvas sneakers. Top-left stand: grooving, one hand on earcup. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, headphones & varsity jacket back, no chair. Bottom-left wave: upbeat open wave. Bottom-center cheer: pumped both-arms cheer. Bottom-right cup: seated holding retro red slim cola can with condensation, no chair."
+    },
+    {
+      "id": 14,
+      "name": "夏萤",
+      "role": "游戏化/IP 策划",
+      "archetype": "二次元轻甜潮酷派",
+      "gender": "f",
+      "faceBg": "#F3E2E8",
+      "skin": {
+        "tone": "ivory_gold",
+        "label": "象牙暖金"
+      },
+      "face": {
+        "eyes": "大而灵动圆桃花眼",
+        "brows": "娇俏微翘弯眉",
+        "expression": "元气啾咪歪头眨眼笑",
+        "details": "单眼俏皮眨眼，苹果肌蜜桃腮红"
+      },
+      "hair": {
+        "style": "深茶底色樱茶雾粉挂耳染齐下巴波波短发",
+        "color": "tea_black + dusty_pink_ear_dye",
+        "silhouette_tag": "雾粉挂耳染波波+星星发夹"
+      },
+      "accessories": {
+        "head_neck": "两枚银色星星发夹别在一侧鬓角",
+        "extra": "极简短款细珍珠颈链",
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "denim_vest_puff_shirt_pleated_skirt_sneakers",
+        "category": "轻甜牛仔马甲学院",
+        "top": "雾霾青蓝短款无袖牛仔马甲叠穿纯白泡泡袖衬衫",
+        "bottom": "深藏青百褶学院短裙",
+        "socks": "奶白花边短袜",
+        "shoes": "薄荷白拼色板鞋",
+        "palette": [
+          "#7CA2B0",
+          "#F8F8F5",
+          "#2B3552",
+          "#CBE3DA"
+        ]
+      },
+      "drink": {
+        "key": "peach_fizz_drink",
+        "label": "粉嫩蜜桃气泡饮透明杯配橙色吸管"
+      },
+      "poses_note": {
+        "stand": "灵动微微内八歪头，单手比小剪刀手",
+        "sit": "正面坐姿欢欣鼓舞打字",
+        "back": "纯背面坐姿展示内扣齐下巴波波发、雾粉挂耳染边缘与牛仔马甲背部缝线",
+        "wave": "眨眼高举手热情招手",
+        "cheer": "双手高举欢呼蹦跳感十足",
+        "cup": "俏皮坐姿双手捧粉嫩蜜桃气泡透明杯"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Woman, ivory-gold skin, big sparkly peach-blossom eyes, cheeky wink smile; tea-black chin-length bob with dusty-pink inner ear dye, two silver star hairpins, short pearl choker. Teal-blue cropped sleeveless denim vest over white puff-sleeve shirt, navy pleated skirt, cream ruffled ankle socks, mint-white sneakers. Top-left stand: playful tilt, tiny peace sign. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, bob with pink peekaboo dye, no chair. Bottom-left wave: winking cheerful wave. Bottom-center cheer: bouncy double-hands cheer. Bottom-right cup: seated holding clear pink peach-fizz cup with orange straw, no chair."
+    },
+    {
+      "id": 15,
+      "name": "何山",
+      "role": "运维/硬件嵌入式",
+      "archetype": "日系机能工装大叔感",
+      "gender": "m",
+      "faceBg": "#DFE6DB",
+      "skin": {
+        "tone": "warm_fair",
+        "label": "暖白皮"
+      },
+      "face": {
+        "eyes": "温和宽厚笑眼",
+        "brows": "浓厚平顺自然眉",
+        "expression": "憨厚幽默微微抿嘴笑",
+        "details": "下巴修剪整齐的浅短胡茬"
+      },
+      "hair": {
+        "style": "炭黑复古平齐偏短纹理碎发",
+        "color": "cool_charcoal",
+        "silhouette_tag": "浅灰圆顶冷帽+短胡茬"
+      },
+      "accessories": {
+        "head_neck": "浅灰圆顶复古针织冷帽（瓜皮帽款式）",
+        "extra": null,
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "utility_vest_parachute_pants_trail_shoes",
+        "category": "多袋机能马甲伞兵裤",
+        "top": "橄榄军绿多口袋机能摄影马甲叠穿灰白长袖卫衣",
+        "bottom": "深炭灰宽松伞兵阔腿裤",
+        "socks": "深橄榄厚袜",
+        "shoes": "棕黑户外徒步复古鞋",
+        "palette": [
+          "#5F6E51",
+          "#E7E6E0",
+          "#3E4246",
+          "#644D3D"
+        ]
+      },
+      "drink": {
+        "key": "enamel_camping_mug",
+        "label": "军绿复古搪瓷露营杯"
+      },
+      "poses_note": {
+        "stand": "踏实稳重微叉腰，自带可靠安全感",
+        "sit": "正面坐姿不慌不忙敲打键盘",
+        "back": "纯背面坐姿展示浅灰圆顶瓜皮冷帽与多袋军绿机能马甲背部扣带",
+        "wave": "朴实稳健挥手笑眯眯",
+        "cheer": "双手竖大拇指点赞欢欣微笑",
+        "cup": "放松坐姿单手稳稳端军绿搪瓷露营杯"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Man, warm-fair skin, kind crinkly eyes, neat short chin stubble, friendly humor smile; charcoal short cropped hair under light-grey fisherman knit skull beanie. Olive-green multi-pocket utility vest over off-white sweatshirt, charcoal baggy parachute pants, brown-black retro trail shoes. Top-left stand: grounded, hands on waist. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, grey beanie & utility vest back, no chair. Bottom-left wave: warm hearty wave. Bottom-center cheer: double thumbs-up grin. Bottom-right cup: seated holding olive-green vintage enamel camping mug, no chair."
+    },
+    {
+      "id": 16,
+      "name": "白露",
+      "role": "测试/质量保障",
+      "archetype": "清冷学院长发派",
+      "gender": "f",
+      "faceBg": "#DCECEB",
+      "skin": {
+        "tone": "cool_fair",
+        "label": "冷白皮"
+      },
+      "face": {
+        "eyes": "清透下垂无辜小鹿眼",
+        "brows": "柔和微弯淡眉",
+        "expression": "克制淡定浅笑",
+        "details": "干净冷透肌肤，淡粉润唇"
+      },
+      "hair": {
+        "style": "深栗茶色及胸长直发半扎小马尾",
+        "color": "chestnut",
+        "silhouette_tag": "藏青蝴蝶结半扎长发+披肩"
+      },
+      "accessories": {
+        "head_neck": "藏青缎面蝴蝶结发饰",
+        "extra": "极小雏菊搪瓷徽章别在衬衫领口旁（全员第2枚迷你胸针）",
+        "has_lanyard": false,
+        "chest_pin": "tiny white daisy enamel pin near shirt collar"
+      },
+      "outfit": {
+        "silhouette_id": "oxford_shirt_draped_knit_white_jeans",
+        "category": "清冷常春藤披肩衬衫",
+        "top": "海盐蓝牛津纺宽松卷袖衬衫配浅灰针织斜系披肩",
+        "bottom": "纯白直筒牛仔裤",
+        "socks": "藏青短袜",
+        "shoes": "深蓝低帮帆布板鞋",
+        "palette": [
+          "#99B6C4",
+          "#B5B9C0",
+          "#F6F6F2",
+          "#2C3E5E"
+        ]
+      },
+      "drink": {
+        "key": "green_grape_cold_brew",
+        "label": "清透冷泡青提冰茶透明瓶"
+      },
+      "poses_note": {
+        "stand": "纤细笔直站立，双手自然垂于身侧或轻拉披肩结",
+        "sit": "正面坐姿认真仔细核查敲字",
+        "back": "纯背面坐姿展示半扎长直发、藏青缎面蝴蝶结及肩头浅灰披肩",
+        "wave": "文静轻柔举手点头打招呼",
+        "cheer": "双手轻抬微笑比个小小OK/握拳",
+        "cup": "安静坐姿双手轻握清透青提冷泡瓶"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Woman, cool-fair skin, clear doe-like downturned eyes, calm subtle smile; chestnut long straight hair half-up with navy satin bow. Sea-salt blue rolled-sleeve oxford shirt (tiny daisy pin on collar, no lanyard), light-grey knit sweater draped over shoulders, white straight jeans, navy low canvas shoes. Top-left stand: neat poised stance. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, half-up bow & draped sweater, no chair. Bottom-left wave: shy graceful wave. Bottom-center cheer: happy gentle fist pump. Bottom-right cup: seated holding clear bottle of green-grape cold-brew tea, no chair."
+    },
+    {
+      "id": 17,
+      "name": "宋涛",
+      "role": "商业化/增长",
+      "archetype": "型男新中式雅痞派",
+      "gender": "m",
+      "faceBg": "#EFE2D3",
+      "skin": {
+        "tone": "wheat",
+        "label": "健康小麦"
+      },
+      "face": {
+        "eyes": "英挺狭长凤眼",
+        "brows": "锐利飞扬剑眉",
+        "expression": "干练大气自信笑",
+        "details": "阳光立体骨相，线条利落"
+      },
+      "hair": {
+        "style": "栗黑色干净利落飞机头短发",
+        "color": "tea_black",
+        "silhouette_tag": "上扬飞机头+新中式立领"
+      },
+      "accessories": {
+        "head_neck": "领口微露银色细古巴链",
+        "extra": "复古黑盘钢带腕表",
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "linen_mandarin_jacket_carrot_pants_loafers",
+        "category": "新中式亚麻立领雅痞",
+        "top": "浅砂岩米白新中式立领盘扣亚麻感短夹克内搭炭黑T",
+        "bottom": "深藏青宽松九分萝卜裤",
+        "socks": "浅米隐形/低帮袜",
+        "shoes": "焦糖棕皮质乐福鞋",
+        "palette": [
+          "#E6DAC8",
+          "#2B3038",
+          "#2D3952",
+          "#9A623E"
+        ]
+      },
+      "drink": {
+        "key": "hk_iced_lemon_tea",
+        "label": "冰块港式冻柠茶透明高杯"
+      },
+      "poses_note": {
+        "stand": "挺拔阳光一手插裤袋，自信商增主理人气质",
+        "sit": "正面坐姿干练舒展敲键盘",
+        "back": "纯背面坐姿展示利落剪裁短发后颈与砂岩米白亚麻立领短夹克背",
+        "wave": "大气从容挥手露自信笑",
+        "cheer": "单臂爽利握拳庆祝",
+        "cup": "惬意坐姿单手端冰块港式冻柠茶透明高杯"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Man, wheat skin, handsome narrow eyes, sharp sword brows, confident easy smile; dark tea-black swept-up quiff short hair, subtle thin silver chain peeking at collar, black-dial watch. Sandstone-cream neo-Chinese linen mandarin-collar frog-button jacket over charcoal tee, navy cropped carrot pants, caramel loafers. Top-left stand: tall, one hand in pocket. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, clean quiff & linen jacket back, no chair. Bottom-left wave: assured open wave. Bottom-center cheer: bold victorious fist. Bottom-right cup: seated holding tall clear iced lemon tea with lemon slices, no chair."
+    },
+    {
+      "id": 18,
+      "name": "孟瑶",
+      "role": "语音/多模态算法",
+      "archetype": "知性轻熟摩登派",
+      "gender": "f",
+      "faceBg": "#E3E1EC",
+      "skin": {
+        "tone": "ivory_gold",
+        "label": "象牙暖金"
+      },
+      "face": {
+        "eyes": "柔美半睁智慧眼",
+        "brows": "舒展知性弯眉",
+        "expression": "淡雅知性微笑",
+        "details": "淡雅干枯玫瑰唇色，气质沉静"
+      },
+      "hair": {
+        "style": "深茶灰偏分层次感及肩外翻发",
+        "color": "ash_tea",
+        "silhouette_tag": "外翻锁骨发+浅玳瑁透明框"
+      },
+      "accessories": {
+        "head_neck": "浅玳瑁圆润方框透明眼镜",
+        "extra": "纤细金色短锁骨链",
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "knit_polo_wide_trousers_square_chelsea",
+        "category": "智感针织Polo阔腿裤",
+        "top": "烟熏豆沙灰蓝法式针织Polo衫",
+        "bottom": "米白高腰阔腿西装裤",
+        "socks": "暖米薄袜",
+        "shoes": "焦糖棕方头切尔西短靴",
+        "palette": [
+          "#788799",
+          "#F3EDE2",
+          "#9A6440",
+          "#C5B49A"
+        ]
+      },
+      "drink": {
+        "key": "osmanthus_oolong_ceramic",
+        "label": "暖白陶瓷杯装桂花乌龙热茶"
+      },
+      "poses_note": {
+        "stand": "一手轻搭另一侧小臂或裤侧，轻熟优雅",
+        "sit": "正面坐姿沉稳理性敲打键盘",
+        "back": "纯背面坐姿展示灵动C字外翻发尾与灰蓝针织Polo翻领背面",
+        "wave": "温柔从容抬手微笑打招呼",
+        "cheer": "双手微抬开心拍手笑",
+        "cup": "安静坐姿双手轻捧暖白陶瓷桂花茶杯"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Woman, ivory-gold skin, calm intelligent half-lidded eyes, poised soft smile; ash-tea side-part shoulder-length layered hair with flipped-out ends, light tortoiseshell clear square glasses, dainty gold necklace. Dusty slate-blue French knit polo top, cream high-waist wide trousers, caramel square-toe Chelsea boots. Top-left stand: poised modern stance. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, flipped ends & polo collar, no chair. Bottom-left wave: warm composed wave. Bottom-center cheer: graceful happy clap. Bottom-right cup: seated holding warm-white ceramic cup of osmanthus tea, no chair."
+    },
+    {
+      "id": 19,
+      "name": "程曦",
+      "role": "社区运营/增长",
+      "archetype": "多巴胺活力运动派",
+      "gender": "f",
+      "faceBg": "#F5E9CE",
+      "skin": {
+        "tone": "warm_fair",
+        "label": "暖白皮"
+      },
+      "face": {
+        "eyes": "亮闪丹凤笑眼",
+        "brows": "俏丽飞扬自然眉",
+        "expression": "元气露齿大笑",
+        "details": "明快阳光活力感，暖橘元气腮红"
+      },
+      "hair": {
+        "style": "暖琥珀焦糖棕活力高马尾卷发",
+        "color": "amber_brown",
+        "silhouette_tag": "奶白橘环耳机+高卷马尾"
+      },
+      "accessories": {
+        "head_neck": "奶油白拼琥珀橘环复古头戴式耳机",
+        "extra": "亮橘色螺旋发绳",
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "cropped_fleece_flare_track_pants_runners",
+        "category": "活力半拉链微喇运动",
+        "top": "暖姜黄短款抓绒半拉链卫衣",
+        "bottom": "藏青微喇运动裤（侧边奶白双杠）",
+        "socks": "奶油白短袜",
+        "shoes": "奶油黄拼灰复古跑鞋",
+        "palette": [
+          "#E5B84B",
+          "#2B3A57",
+          "#F4EFE2",
+          "#A8ABB0"
+        ]
+      },
+      "drink": {
+        "key": "mango_sago_cup",
+        "label": "芒果杨枝甘露透明胖胖杯"
+      },
+      "poses_note": {
+        "stand": "身体轻扭活力站姿，双手轻搭微喇裤腰",
+        "sit": "正面坐姿活力满满快速敲字",
+        "back": "纯背面坐姿展示奶白橘环耳机头梁、高卷马尾垂动与姜黄卫衣背面",
+        "wave": "大步向前感热情高举挥手",
+        "cheer": "双手高高举起比V/挥拳明媚大笑",
+        "cup": "放松坐姿开心捧着胖胖杯芒果杨枝甘露"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Woman, warm-fair skin, sparkling upturned smiling eyes, radiant toothy laugh; amber-caramel wavy high ponytail with orange spiral tie, cream over-ear headphones with orange ring trim. Warm mustard-yellow cropped fleece half-zip pullover, navy flared track pants with white side stripes, cream-yellow retro runners. Top-left stand: peppy hands on waist. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, headphones & high curly ponytail, no chair. Bottom-left wave: bright energetic wave. Bottom-center cheer: arms high V-cheer. Bottom-right cup: seated holding plump clear mango sago dessert drink cup, no chair."
+    },
+    {
+      "id": 20,
+      "name": "冯笛",
+      "role": "音频/声学设计",
+      "archetype": "暗黑飒爽摇滚派",
+      "gender": "f",
+      "faceBg": "#EDE0E2",
+      "skin": {
+        "tone": "wheat",
+        "label": "健康小麦"
+      },
+      "face": {
+        "eyes": "酷飒窄长单眼皮",
+        "brows": "锐利利落挑眉",
+        "expression": "微仰头个性冷酷笑",
+        "details": "干净冷酷妆感，哑光焦糖裸唇"
+      },
+      "hair": {
+        "style": "炭黑飒爽微卷超短精灵头（全员唯一女生超短发）",
+        "color": "cool_charcoal_black",
+        "silhouette_tag": "精灵短发+银圈酒红丝巾"
+      },
+      "accessories": {
+        "head_neck": "复古酒红细丝巾系在颈间 + 大号哑光银圈耳环",
+        "extra": null,
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "matte_moto_jacket_cargo_skirt_combat_boots",
+        "category": "哑光机车工装混搭裙",
+        "top": "墨黑哑光机车拉链短夹克（无亮面反光）内搭纯白短款修身T",
+        "bottom": "雾灰工装百褶半身短裙",
+        "socks": "炭黑中筒袜",
+        "shoes": "厚底黑马丁短靴",
+        "palette": [
+          "#27282D",
+          "#F4F3F0",
+          "#7E838A",
+          "#7A2D38"
+        ]
+      },
+      "drink": {
+        "key": "amber_cold_brew_bottle",
+        "label": "琥珀色冷萃咖啡玻璃随行瓶"
+      },
+      "poses_note": {
+        "stand": "微仰头重心单侧站立，酷飒松弛",
+        "sit": "正面坐姿干脆利落打字",
+        "back": "纯背面坐姿展示精灵短发干净后颈、颈间酒红丝巾结与机车夹克压线",
+        "wave": "帅气利落偏头抬手打招呼",
+        "cheer": "单手斜上方狠狠握拳自信酷笑",
+        "cup": "松弛坐姿单手斜拎琥珀色玻璃冷萃瓶"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Woman, healthy wheat skin, cool narrow monolid eyes, chin-up edgy smirk; charcoal-black tousled pixie cut, large matte silver hoop earrings, slim burgundy neck scarf. Soft matte charcoal-black cropped moto zip jacket (no glossy leather) over white fitted tee, fog-grey pleated cargo mini skirt, black crew socks, chunky combat boots. Top-left stand: edgy chin-up contrapposto. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, pixie nape & tied scarf, no chair. Bottom-left wave: sharp cool salute-wave. Bottom-center cheer: bold side fist pump. Bottom-right cup: seated holding amber glass cold-brew coffee bottle, no chair."
+    },
+    {
+      "id": 21,
+      "name": "魏薇",
+      "role": "财经/法务合规",
+      "archetype": "新东方雅致精英派",
+      "gender": "f",
+      "faceBg": "#DDE7E5",
+      "skin": {
+        "tone": "cool_fair",
+        "label": "冷白皮"
+      },
+      "face": {
+        "eyes": "清晰干练细杏眼",
+        "brows": "精细拱形远山眉",
+        "expression": "优雅克制浅笑",
+        "details": "干净无瑕妆面，豆沙玫瑰唇"
+      },
+      "hair": {
+        "style": "深灰黑色低挽发髻插复古木质发簪",
+        "color": "cool_charcoal",
+        "silhouette_tag": "木簪低发髻+双梁金圆镜"
+      },
+      "accessories": {
+        "head_neck": "纤细复古金丝圆形双梁眼镜",
+        "extra": "胡桃木极简细发簪",
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "sage_blazer_silk_top_straight_slacks",
+        "category": "鼠尾草雅致通勤西装",
+        "top": "复古鼠尾草绿短款微垫肩西装内搭奶油白垂感圆领衫",
+        "bottom": "暖灰直筒九分西裤",
+        "socks": "浅米隐形袜",
+        "shoes": "珍珠白低跟玛丽珍乐福鞋",
+        "palette": [
+          "#8FA69A",
+          "#F6F1E7",
+          "#8B8882",
+          "#EDEAE4"
+        ]
+      },
+      "drink": {
+        "key": "rose_floral_glass_tea",
+        "label": "透明玻璃杯花果玫瑰茶（浮花瓣）"
+      },
+      "poses_note": {
+        "stand": "端庄大气微微侧立，双手轻交叠",
+        "sit": "正面坐姿极其规范优雅敲字",
+        "back": "纯背面坐姿重点展现木簪横穿低挽发髻的独特背面剪影",
+        "wave": "文雅稳重抬手轻晃微笑",
+        "cheer": "优雅单手轻鼓掌微笑致意",
+        "cup": "惬意坐姿双手托握飘浮花瓣的玻璃花果玫瑰茶"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Woman, cool-fair skin, crisp refined almond eyes, poised gentle smile; charcoal-black low twisted bun pinned with walnut wooden hairpin, thin gold double-bridge round glasses. Sage-green tailored cropped blazer over cream silky top, warm-grey cropped straight trousers, pearl-white low Mary Jane loafers. Top-left stand: elegant composed posture. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, wooden hairpin bun & blazer back, no chair. Bottom-left wave: refined subtle wave. Bottom-center cheer: poised gentle clap. Bottom-right cup: seated holding clear glass rose floral tea with petals, no chair."
+    },
+    {
+      "id": 22,
+      "name": "尤佳",
+      "role": "行政/活动策划",
+      "archetype": "复古甜美画报派",
+      "gender": "f",
+      "faceBg": "#F3E5DE",
+      "skin": {
+        "tone": "ivory_gold",
+        "label": "象牙暖金"
+      },
+      "face": {
+        "eyes": "弯弯圆月牙大眼",
+        "brows": "俏丽微弯棕眉",
+        "expression": "明朗露齿甜笑，带明显双酒窝",
+        "details": "双颊清晰甜酒窝，珊瑚水蜜桃腮红"
+      },
+      "hair": {
+        "style": "栗棕色可爱双低麻花辫搭酒红小发结",
+        "color": "chestnut",
+        "silhouette_tag": "燕麦贝雷帽+双低麻花辫"
+      },
+      "accessories": {
+        "head_neck": "燕麦白粗针织法式贝雷帽",
+        "extra": "酒红细丝带小发结系双辫尾",
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "square_neck_puff_top_denim_midi_skirt",
+        "category": "甜美方领牛仔A字中裙",
+        "top": "珊瑚粉泡泡袖方领复古针织衫",
+        "bottom": "浅灰蓝洗水牛仔A字半身中裙",
+        "socks": "浅米中筒袜",
+        "shoes": "砖红复古帆布鞋",
+        "palette": [
+          "#E2938A",
+          "#9EB1BF",
+          "#ECE3D3",
+          "#9F4C44"
+        ]
+      },
+      "drink": {
+        "key": "avocado_coconut_smoothie",
+        "label": "浅绿牛油果椰奶冰沙透明杯"
+      },
+      "poses_note": {
+        "stand": "灵动双脚小八字欢快站立，一手轻扶辫梢",
+        "sit": "正面坐姿甜美热情敲字",
+        "back": "纯背面坐姿展示燕麦白针织贝雷帽与双低麻花辫+酒红发结对称背影",
+        "wave": "双手并拢挥或高挥单手甜笑",
+        "cheer": "双手扬起比耶双酒窝满开",
+        "cup": "开心坐姿双手抱浅绿牛油果椰奶冰沙杯"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Woman, ivory-gold skin, big crescent eyes, bright dimpled toothy smile; chestnut twin low braids tied with tiny burgundy ribbons under oatmeal chunky knit beret. Coral-pink square-neck puff-sleeve knit top, washed blue-grey denim A-line midi skirt, cream crew socks, brick-red canvas sneakers. Top-left stand: sweet bounce, touch braid. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, knit beret & twin braids, no chair. Bottom-left wave: joyful open wave. Bottom-center cheer: double peace-sign grin. Bottom-right cup: seated holding clear pale-green avocado coconut smoothie cup, no chair."
+    },
+    {
+      "id": 23,
+      "name": "董岚",
+      "role": "独立项目制作人",
+      "archetype": "洒脱松弛主理人派",
+      "gender": "f",
+      "faceBg": "#E3E8DB",
+      "skin": {
+        "tone": "wheat",
+        "label": "健康小麦"
+      },
+      "face": {
+        "eyes": "飒爽明亮杏眼",
+        "brows": "英挺舒展剑眉",
+        "expression": "沉稳包容大师笑",
+        "details": "阳光麦色气色佳，大气舒朗"
+      },
+      "hair": {
+        "style": "乌黑自然大波浪偏分中长发",
+        "color": "jet_black",
+        "silhouette_tag": "墨绿宽发箍+琥珀头顶墨镜"
+      },
+      "accessories": {
+        "head_neck": "宽版哑光墨绿布艺发箍 + 琥珀窄框墨镜架在发箍前",
+        "extra": null,
+        "has_lanyard": false,
+        "chest_pin": null
+      },
+      "outfit": {
+        "silhouette_id": "overshirt_rib_tank_wide_cargo_retro_sneakers",
+        "category": "洒脱工装衬衫叠穿背心",
+        "top": "浅驼杏廓形工装衬衫夹克敞穿内搭炭黑短款罗纹针织背心",
+        "bottom": "藏青直筒工装阔腿裤",
+        "socks": "奶白运动袜",
+        "shoes": "奶白棕底复古板鞋",
+        "palette": [
+          "#D2B89B",
+          "#2D2F33",
+          "#31415C",
+          "#395C4C"
+        ]
+      },
+      "drink": {
+        "key": "black_sesame_soymilk_mug",
+        "label": "深青釉陶瓷随行杯装黑芝麻豆乳"
+      },
+      "poses_note": {
+        "stand": "敞开夹克微插裤兜，飒爽松弛制作人气场",
+        "sit": "正面坐姿从容全局把控敲字",
+        "back": "纯背面坐姿展示墨绿宽发箍托起的乌黑大波浪发与浅驼工装衬衫背片",
+        "wave": "大气热情挥手带包容笑容",
+        "cheer": "单手高举握拳自信欢庆",
+        "cup": "惬意坐姿双手暖握深青釉陶瓷黑芝麻豆乳杯"
+      },
+      "sheet_prompt": "3x2 grid sprite sheet, ONE Chinese 3D blind-box toy (Pop Mart matte vinyl-clay, 1:2.6 ratio, soft fabric, zero hair gloss, soft GI), pure #FFFFFF background, wide margins, evenly spaced, no borders, grid lines, text, labels, watermarks, shadows, or chest lanyard. Consistent full-body identity, orthographic front/back, 10-deg high eye level. Woman, healthy wheat skin, bright confident eyes, bold eyebrows, warm inclusive smile; jet-black natural wavy mid-long hair, wide matte forest-green cloth headband with amber slim sunglasses pushed up on top. Sand-apricot oversized utility overshirt open over charcoal ribbed tank, navy wide-leg cargo pants, cream gum-sole retro sneakers. Top-left stand: breezy, hand in pocket. Top-center sit: typing air keyboard, no chair. Top-right back: seated facing away, headband & black waves, no chair. Bottom-left wave: warm generous wave. Bottom-center cheer: confident raised-fist cheer. Bottom-right cup: seated holding dark-teal glazed ceramic tumbler cup, no chair."
+    }
+  ]
+}

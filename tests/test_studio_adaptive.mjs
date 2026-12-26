@@ -574,7 +574,7 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     expect(barSrc).toContain("spaces_toggle");
     expect(barSrc).toContain("studio-cn.spaces-rail-v2");
     expect(barSrc).toContain("buildSpaceSessionTree");
-    expect(barSrc).toContain("mods/studio-bar/faces-3d/");
+    expect(barSrc).toContain("mods/studio-bar/faces-3d-v2/");
     expect(barSrc).not.toContain("cozy-");
     expect(barSrc).not.toContain("cn-office");
     expect(barSrc).not.toContain("cn-accounts");
@@ -654,7 +654,7 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
       "Claude:working",
       "终端:shell",
     ]);
-    expect(groups[0].sessions[0].avatar).toBe(`mods/studio-bar/faces-3d/${lookIndex("t2", S_LANDSCAPE)}.png`);
+    expect(groups[0].sessions[0].avatar).toBe(`mods/studio-bar/faces-3d-v2/${lookIndex("t2", S_LANDSCAPE)}.png`);
     expect(groups[0].sessions[1].active).toBe(true);
     expect(groups[0].sessions[1].jumpTarget).toEqual({ spaceId: "sp1", tabId: "tb1", paneId: "p1", terminalAddress: "t1" });
     expect(groups[0].sessions[2].title).toBe("日志监控");
@@ -859,17 +859,17 @@ describe("自定义空间与会话别名同步 (studio-cn.aliases)", () => {
     expect(barSrc).toContain("export function saveSpaceAlias");
     expect(barSrc).toContain("export function saveSessionAlias");
     expect(barSrc).not.toMatch(/mods\/studio-bar\/faces(?:-3d)?\/[^"']*\.svg/);
-    expect(viewSrc).toContain("/people-3d/${d.look}-${d.pose}.png");
+    expect(viewSrc).toContain("/people-3d-v2/${d.look}-${d.pose}.png");
 
     let count = 0;
     for (let i = 0; i < 24; i++) {
-      const facePath = resolve(ROOT, `mods/studio-bar/faces-3d/${i}.png`);
+      const facePath = resolve(ROOT, `mods/studio-bar/faces-3d-v2/${i}.png`);
       expect(existsSync(facePath)).toBe(true);
       expect(statSync(facePath).size).toBeGreaterThan(0);
       count++;
       for (const tone of ["light", "dark"]) {
         for (const pose of ["stand", "sit", "back", "wave", "cheer", "cup"]) {
-          const p = resolve(ROOT, `mods/studio-office/art/${tone}/people-3d/${i}-${pose}.png`);
+          const p = resolve(ROOT, `mods/studio-office/art/${tone}/people-3d-v2/${i}-${pose}.png`);
           expect(existsSync(p)).toBe(true);
           expect(statSync(p).size).toBeGreaterThan(0);
           count++;
@@ -877,5 +877,112 @@ describe("自定义空间与会话别名同步 (studio-cn.aliases)", () => {
       }
     }
     expect(count).toBe(312);
+  });
+});
+
+describe("办公室全员常显（零筛选/零截断/零搜索隐藏）", () => {
+  const resetMocks = () => {
+    sharedStore.clear();
+    localStore.clear();
+    mockAgents = [];
+    mockTerminals = [];
+    mockPanes = [];
+    mockProps = {};
+  };
+
+  test("无论 studio-cn.filter、query、seen 或 >5 个已完成会话，viewData 始终返回全部人物", () => {
+    resetMocks();
+    const now = Date.now();
+    const office = new StudioOffice();
+    office.demo = false;
+    office.showAllDone = false;
+    office.showAllDoneInOffice = false;
+    office.seen = [`done-1+${Math.floor((now - 10000) / 1000)}`];
+    office.viewed = [];
+    office.snoozed = {};
+    office.since = {};
+    office.expanded = new Set();
+    office.scroll = { scroll_to_item() {} };
+    office.meta = { roots: 0, pages: [], unreadablePages: [] };
+    office.sessions = [
+      { t: "s", sessionId: "attn-1", status: "waiting", cwd: "/repo/a", name: "等你回复A", statusUpdatedAt: now - 5000, lastMeaningfulAt: now - 5000 },
+      { t: "s", sessionId: "work-1", status: "busy", cwd: "/repo/b", name: "开发中B", statusUpdatedAt: now - 4000, lastMeaningfulAt: now - 4000 },
+      { t: "s", sessionId: "work-2", status: "busy", cwd: "/repo/b", name: "开发中C", statusUpdatedAt: now - 3000, lastMeaningfulAt: now - 3000 },
+      ...Array.from({ length: 8 }, (_, idx) => ({
+        t: "s",
+        sessionId: `done-${idx + 1}`,
+        status: "idle",
+        cwd: `/repo/d${idx}`,
+        name: `已完成${idx + 1}`,
+        statusUpdatedAt: now - 10000 + idx * 1000,
+        lastMeaningfulAt: now - 10000 + idx * 1000,
+      })),
+    ];
+
+    // 即使共享 filter 仅选 working 且输入无匹配搜索词，也绝不隐藏任何人物
+    for (const filterVal of [["working"], ["attention"], ["done"], []]) {
+      sharedStore.set("studio-cn.filter", filterVal);
+      office.query = "不存在的关键词";
+      const data = office.viewData(now);
+      expect(data.allItems.length).toBe(11);
+      expect(data.groups.flatMap((g) => g.items).length).toBe(11);
+      expect(data.hiddenDone).toBe(0);
+      expect(data.matchedItems.length).toBe(0);
+    }
+
+    // 已标 seen 的已完成会话仍留在办公室中，仅标记为 viewed（茶水间休闲态）
+    const done1 = office.viewData(now).model.done.find((it) => it.sessionId === "done-1");
+    expect(done1).toBeDefined();
+    expect(done1.viewed).toBe(true);
+
+    // 搜索匹配仅用于定位高亮，不隐藏其他人
+    office.query = "开发中C";
+    office.sel = "attn-1";
+    const scene = office.sceneData();
+    expect(scene.allItems.length).toBe(11);
+    expect(scene.matchedItems.map((it) => it.sessionId)).toEqual(["work-2"]);
+    expect(office.sel).toBe("work-2");
+
+    // 三个状态胶囊均可循环跳转（working / reply / done）
+    const dummyCx = { notify() {}, timer: { after() {} } };
+    office.officeJump("working", dummyCx);
+    expect(office.sel).toBe("work-1");
+    office.officeJump("working", dummyCx);
+    expect(office.sel).toBe("work-2");
+    office.officeJump("reply", dummyCx);
+    expect(office.sel).toBe("attn-1");
+    office.officeJump("done", dummyCx);
+    expect(office.sel).toBe("done-1");
+
+    // emptyMessage 与 bandParts 不再暴露筛选隐藏态
+    sharedStore.set("studio-cn.filter", ["working"]);
+    expect(office.emptyMessage()).toBe("办公室暂时风平浪静");
+    expect(office.bandParts().filter).toBeUndefined();
+    resetMocks();
+  });
+
+  test("office-view 顶栏状态胶囊 tooltip 为跳转语义而非筛选语义", () => {
+    const view = {
+      demo: true,
+      stage: { w: 1360, h: 250 },
+      sel: null,
+      camFocus: false,
+      dockMode: () => "bottom",
+      orientMode: () => "auto",
+      bandParts: () => ({ pageCount: 0, query: "", searching: false }),
+      timeText: () => "1分",
+      emptyMessage: () => "办公室暂时风平浪静",
+    };
+    const items = [
+      { sessionId: "d1", group: "attention", raw: { cwd: "/demo/a" }, title: "联调", lastSentence: "等你回", viewed: false },
+      { sessionId: "d2", group: "working", raw: { cwd: "/demo/b" }, title: "编码", lastSentence: "开发中", viewed: false },
+      { sessionId: "d3", group: "done", raw: { cwd: "/demo/c" }, title: "完成", lastSentence: "已完成", viewed: false },
+    ];
+    const tree = officeView(view, items, Date.now(), { dock: true, scenes: SCENES, orientMode: "auto" });
+    const tips = collectTooltips(tree);
+    expect(tips.some((t) => t.includes("正在工位开发 · 点击跳转"))).toBe(true);
+    expect(tips.some((t) => t.includes("正在等你 · 点击跳转"))).toBe(true);
+    expect(tips.some((t) => t.includes("已完成 · 点击跳转"))).toBe(true);
+    expect(tips.some((t) => t.includes("点击筛选"))).toBe(false);
   });
 });
