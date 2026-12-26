@@ -1,6 +1,5 @@
-// tools/verify-svg.mjs — Run with: bun tools/verify-svg.mjs [--scope=people|props|all] [--include-base]
+// tools/verify-svg.mjs — Run with: bun tools/verify-svg.mjs [--scope=people|props|rooms|all] [--include-base]
 import { readFileSync, readdirSync, existsSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { resolve, join } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -8,12 +7,14 @@ const args = new Set(process.argv.slice(2));
 const scopeArg = [...args].find((a) => a.startsWith("--scope="))?.split("=")[1] ?? "all";
 const includeBase = args.has("--include-base");
 
-if (!["people", "props", "all"].includes(scopeArg)) {
-  console.error(`Invalid --scope=${scopeArg}. Expected people, props, or all.`);
+if (!["people", "props", "rooms", "all"].includes(scopeArg)) {
+  console.error(`Invalid --scope=${scopeArg}. Expected people, props, rooms, or all.`);
   process.exit(1);
 }
 
 const POSES = ["stand", "sit", "back", "wave", "cheer", "cup"];
+const REQUIRED_ROOMS = ["room", "room-portrait"];
+const OPTIONAL_ROOMS = ["room-wide"];
 const FORBIDDEN_RE = /<\s*(?:[a-zA-Z0-9_-]+:)?(filter|mask|text|clipPath|image)\b/i;
 const BARE_AMP_RE = /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/;
 const ALLOWED_TAGS = new Set([
@@ -33,7 +34,9 @@ const PROP_SPECS = {
 };
 
 const errors = [];
-const checked = [];
+const checked = new Set();
+const notes = [];
+const stats = { people: 0, faces: 0, props: 0, rooms: 0, extraBase: 0 };
 
 function checkAttributes(attrText, file, tag) {
   let i = 0;
@@ -119,7 +122,7 @@ function checkSvgFile(relPath, spec = null, opts = {}) {
     return null;
   }
   const content = readFileSync(full, "utf8");
-  checked.push(relPath);
+  checked.add(relPath);
   if (!content.includes('xmlns="http://www.w3.org/2000/svg"')) {
     errors.push(`${relPath}: missing xmlns="http://www.w3.org/2000/svg"`);
   }
@@ -155,7 +158,39 @@ function checkSvgFile(relPath, spec = null, opts = {}) {
   return content;
 }
 
-const sha = (s) => createHash("sha256").update(s).digest("hex");
+function extractHeader(content) {
+  return {
+    viewBox: content.match(/\bviewBox="([^"]+)"/)?.[1] ?? null,
+    width: content.match(/\bwidth="([^"]+)"/)?.[1] ?? null,
+    height: content.match(/\bheight="([^"]+)"/)?.[1] ?? null,
+  };
+}
+
+function checkRoomPair(name) {
+  const lightRel = `mods/studio-office/art/light/${name}.svg`;
+  const darkRel = `mods/studio-office/art/dark/${name}.svg`;
+  const lightContent = checkSvgFile(lightRel, null, { strictTags: true, checkGradients: true });
+  const darkContent = checkSvgFile(darkRel, null, { strictTags: true, checkGradients: true });
+  if (lightContent) stats.rooms++;
+  if (darkContent) stats.rooms++;
+  if (!lightContent || !darkContent) return;
+  const lh = extractHeader(lightContent);
+  const dh = extractHeader(darkContent);
+  for (const [label, h] of [[lightRel, lh], [darkRel, dh]]) {
+    if (!h.viewBox || !/^-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s+\d+(?:\.\d+)?\s+\d+(?:\.\d+)?$/.test(h.viewBox)) {
+      errors.push(`${label}: invalid or missing viewBox="${h.viewBox}"`);
+    }
+    if (!h.width || !h.height) {
+      errors.push(`${label}: missing width/height attributes`);
+    }
+  }
+  if (lh.viewBox !== dh.viewBox) {
+    errors.push(`${name}.svg: light/dark viewBox mismatch ("${lh.viewBox}" vs "${dh.viewBox}")`);
+  }
+  if (lh.width !== dh.width || lh.height !== dh.height) {
+    errors.push(`${name}.svg: light/dark size mismatch (${lh.width}x${lh.height} vs ${dh.width}x${dh.height})`);
+  }
+}
 
 if (scopeArg === "people" || scopeArg === "all") {
   const personSpec = { viewBox: "-27 -76 57 92", width: "114", height: "184" };
@@ -166,6 +201,7 @@ if (scopeArg === "people" || scopeArg === "all") {
         const rel = `mods/studio-office/art/${theme}/people/${i}-${pose}.svg`;
         const content = checkSvgFile(rel, personSpec, { strictTags: true, checkGradients: true });
         if (content) {
+          stats.people++;
           if (pose === "cup" && !content.includes('transform="scale(0.64) translate(0 25)"')) {
             errors.push(`${rel}: missing transform="scale(0.64) translate(0 25)"`);
           } else if (pose !== "cup" && !content.includes('transform="scale(0.64)"')) {
@@ -179,33 +215,61 @@ if (scopeArg === "people" || scopeArg === "all") {
     }
   }
   for (let i = 0; i < 24; i++) {
-    checkSvgFile(`mods/studio-bar/faces/${i}.svg`, faceSpec, { strictTags: true, checkGradients: true });
+    const content = checkSvgFile(`mods/studio-bar/faces/${i}.svg`, faceSpec, { strictTags: true, checkGradients: true });
+    if (content) stats.faces++;
   }
 }
 
 if (scopeArg === "props" || scopeArg === "all") {
   for (const theme of ["light", "dark"]) {
     for (const [name, spec] of Object.entries(PROP_SPECS)) {
-      checkSvgFile(`mods/studio-office/art/${theme}/${name}.svg`, spec, {
+      const content = checkSvgFile(`mods/studio-office/art/${theme}/${name}.svg`, spec, {
         strictTags: true,
         checkGradients: true,
         allowLampRadial: name === "lamp",
       });
+      if (content) stats.props++;
+    }
+  }
+}
+
+if (scopeArg === "rooms" || scopeArg === "all" || includeBase) {
+  for (const name of REQUIRED_ROOMS) {
+    checkRoomPair(name);
+  }
+  for (const name of OPTIONAL_ROOMS) {
+    const lightExists = existsSync(join(ROOT, `mods/studio-office/art/light/${name}.svg`));
+    const darkExists = existsSync(join(ROOT, `mods/studio-office/art/dark/${name}.svg`));
+    if (lightExists || darkExists) {
+      checkRoomPair(name);
+    } else {
+      notes.push(`[info] ${name}.svg not present yet (awaiting Track A); skipped optional room pair.`);
     }
   }
 }
 
 if (includeBase) {
   for (const dir of ["mods/studio-office/art/fx", "mods/studio-office/art/light", "mods/studio-office/art/dark"]) {
-    for (const entry of readdirSync(join(ROOT, dir))) {
-      if (entry.endsWith(".svg")) checkSvgFile(`${dir}/${entry}`);
+    const absDir = join(ROOT, dir);
+    if (!existsSync(absDir)) continue;
+    for (const entry of readdirSync(absDir).sort()) {
+      if (!entry.endsWith(".svg")) continue;
+      const rel = `${dir}/${entry}`;
+      if (checked.has(rel)) continue;
+      const content = checkSvgFile(rel);
+      if (content) stats.extraBase++;
     }
   }
 }
 
+for (const n of notes) console.log(n);
+
 if (errors.length) {
-  console.error(`SVG CHECK FAILED (${errors.length} error(s) across ${checked.length} file(s)):`);
+  console.error(`SVG CHECK FAILED (${errors.length} error(s) across ${checked.size} file(s)):`);
   for (const err of errors) console.error(`  - ${err}`);
   process.exit(1);
 }
-console.log(`SVG CHECK PASSED: ${checked.length} files verified (scope=${scopeArg}, includeBase=${includeBase})`);
+console.log(
+  `SVG CHECK PASSED: ${checked.size} files verified (scope=${scopeArg}, includeBase=${includeBase}; ` +
+  `rooms=${stats.rooms}, people=${stats.people}, props=${stats.props}, faces=${stats.faces}, extraBase=${stats.extraBase})`,
+);

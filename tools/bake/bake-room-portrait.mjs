@@ -10,7 +10,6 @@
 // Run with: bun tools/bake/bake-room-portrait.mjs
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
-import { toDarkHex } from "./color.mjs";
 
 const ROOT = resolve(import.meta.dir, "../..");
 
@@ -349,24 +348,20 @@ class RoomCtx {
     this.dark = theme === "dark";
     this.defs = [];
   }
-  col(hex, literal = false) {
-    if (!this.dark || literal) return hex;
-    return toDarkHex(hex);
-  }
-  lin(x1, y1, x2, y2, stops, literal = true) {
+  lin(x1, y1, x2, y2, stops) {
     const id = `g${this.defs.length}`;
     const body = stops
-      .map(([o, h, op]) => `<stop offset="${o}" stop-color="${this.col(h, literal)}"${op !== undefined ? ` stop-opacity="${op}"` : ""}/>`)
+      .map(([o, h, op]) => `<stop offset="${o}" stop-color="${h}"${op !== undefined ? ` stop-opacity="${op}"` : ""}/>`)
       .join("");
     this.defs.push(
       `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}">${body}</linearGradient>`,
     );
     return `url(#${id})`;
   }
-  rad(cx, cy, r, stops, literal = true) {
+  rad(cx, cy, r, stops) {
     const id = `g${this.defs.length}`;
     const body = stops
-      .map(([o, h, op]) => `<stop offset="${o}" stop-color="${this.col(h, literal)}"${op !== undefined ? ` stop-opacity="${op}"` : ""}/>`)
+      .map(([o, h, op]) => `<stop offset="${o}" stop-color="${h}"${op !== undefined ? ` stop-opacity="${op}"` : ""}/>`)
       .join("");
     this.defs.push(
       `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}">${body}</radialGradient>`,
@@ -413,12 +408,12 @@ function cylShadowPoly(c, i, r, h) {
 }
 
 function drawSlats(arr, D, xStart, xEnd, yTop, yBot) {
-  arr.push(`<rect x="${xStart}" y="${yTop}" width="${xEnd - xStart}" height="${yBot - yTop}" fill="${D ? "#38364A" : "#C9B396"}"/>`);
+  arr.push(`<rect x="${xStart}" y="${yTop}" width="${xEnd - xStart}" height="${yBot - yTop}" fill="${D ? "#141822" : "#CBBBA8"}"/>`);
   for (let x = xStart + 1; x < xEnd - 1; x += 6) {
-    arr.push(`<rect x="${x}" y="${yTop}" width="3.6" height="${yBot - yTop}" fill="${D ? "#5D5360" : "#E0C7A5"}"/>`);
-    arr.push(`<rect x="${x + 2.8}" y="${yTop}" width="0.8" height="${yBot - yTop}" fill="${D ? "#433B4B" : "#C4A682"}"/>`);
+    arr.push(`<rect x="${x}" y="${yTop}" width="3.6" height="${yBot - yTop}" fill="${D ? "#302B2A" : "#E1D2BE"}"/>`);
+    arr.push(`<rect x="${x + 2.8}" y="${yTop}" width="0.8" height="${yBot - yTop}" fill="${D ? "#211E1E" : "#C0AE97"}"/>`);
   }
-  arr.push(`<rect x="${xStart}" y="${yTop}" width="${xEnd - xStart}" height="1.4" fill="${D ? "#736675" : "#EBD7B8"}" opacity="0.7"/>`);
+  arr.push(`<rect x="${xStart}" y="${yTop}" width="${xEnd - xStart}" height="1.4" fill="${D ? "#473D39" : "#EEE2D2"}" opacity="0.72"/>`);
 }
 
 // 绘制低矮建筑剖面左墙（带顶盖与前端封闭厚度）
@@ -427,13 +422,13 @@ function pushLowLeftWall(parts, ctx, c, iStart, iEnd, hWall, D, shadowInk) {
   const pFront = rawPt(c, iEnd, 0);
   const pBack = rawPt(c, iStart, 0);
   const lenPx = (iEnd - iStart) * T;
-  const gWall = ctx.lin(0, 0, lenPx, 0, D ? [["0", "#4A506D"], ["1", "#3D425C"]] : [["0", "#E8E4DC"], ["1", "#DDD8CE"]]);
-  const gBase = ctx.lin(0, -4.5, 0, 0, D ? [["0", "#2A2F44"], ["1", "#202436"]] : [["0", "#3D4452"], ["1", "#303642"]]);
+  const gWall = ctx.lin(0, 0, lenPx, 0, D ? [["0", "#1C2332"], ["1", "#171D2A"]] : [["0", "#ECEEF2"], ["1", "#E4E7ED"]]);
+  const gBase = ctx.lin(0, -4.5, 0, 0, D ? [["0", "#0F131B"], ["1", "#0A0D13"]] : [["0", "#363E4D"], ["1", "#282E3A"]]);
   parts.push(
     `<g transform="matrix(${-IX} ${-IY} 0 1 ${f(pFront[0])} ${f(pFront[1])})">` +
       `<rect x="0" y="${-hWall}" width="${f(lenPx)}" height="${hWall}" fill="${gWall}"/>` +
       `<rect x="0" y="-4.5" width="${f(lenPx)}" height="4.5" fill="${gBase}"/>` +
-      `<rect x="0" y="-5.6" width="${f(lenPx)}" height="1.1" fill="${shadowInk}" opacity="0.14"/>` +
+      `<rect x="0" y="-5.6" width="${f(lenPx)}" height="1.1" fill="${shadowInk}" opacity="${D ? "0.28" : "0.12"}"/>` +
       `</g>`,
   );
   // 外侧墙帽与前端封口（完全朝建筑外侧 -CX,-CY 展开，零遮挡内部地板！）
@@ -441,9 +436,9 @@ function pushLowLeftWall(parts, ctx, c, iStart, iEnd, hWall, D, shadowInk) {
   const t1 = [pBack[0], pBack[1] - hWall];
   const t0o = [t0[0] - capW * CX, t0[1] - capW * CY];
   const t1o = [t1[0] - capW * CX, t1[1] - capW * CY];
-  parts.push(`<polygon points="${polyStr([t0, t1, t1o, t0o])}" fill="${D ? "#646B8E" : "#F5F2EC"}"/>`);
-  parts.push(`<polyline points="${polyStr([t0, t1])}" fill="none" stroke="${D ? "#838BB2" : "#FFFFFF"}" stroke-opacity="${D ? "0.42" : "0.65"}" stroke-width="0.9"/>`);
-  const gEdge = ctx.lin(0, -hWall, 0, 0, D ? [["0", "#555B7A"], ["1", "#464B68"]] : [["0", "#E4E0D8"], ["1", "#D4CEC4"]]);
+  parts.push(`<polygon points="${polyStr([t0, t1, t1o, t0o])}" fill="${D ? "#2E384D" : "#F9FAFC"}"/>`);
+  parts.push(`<polyline points="${polyStr([t0, t1])}" fill="none" stroke="${D ? "#516282" : "#FFFFFF"}" stroke-opacity="${D ? "0.45" : "0.75"}" stroke-width="0.9"/>`);
+  const gEdge = ctx.lin(0, -hWall, 0, 0, D ? [["0", "#232B3D"], ["1", "#1B2230"]] : [["0", "#E9ECF1"], ["1", "#DCE0E7"]]);
   parts.push(`<g transform="matrix(${CX} ${CY} 0 1 ${f(t0o[0])} ${f(t0o[1] + hWall)})"><rect x="0" y="${-hWall}" width="${capW}" height="${hWall}" fill="${gEdge}"/></g>`);
 }
 
@@ -451,8 +446,8 @@ function renderRoom(theme) {
   const ctx = new RoomCtx(theme);
   const D = ctx.dark;
   const parts = [];
-  const shadowInk = D ? "#2B2542" : "#5D4F58";
-  const castShadowFill = D ? "#2C273B" : "#6A5C56";
+  const shadowInk = D ? "#070A10" : "#3E4A5C";
+  const castShadowFill = D ? "#090D14" : "#4F5A6A";
   const slabDrop = 8;
 
   const outlineWorld = OUTLINE_TILES.map(([c, i]) => rawPt(c, i, 0));
@@ -460,12 +455,12 @@ function renderRoom(theme) {
   // 1. 一体化阶梯外框三层柔和投影
   for (const [dy, sw] of [[23, 26], [18, 16], [13, 6]]) {
     const sPts = outlineWorld.map(([x, y]) => [x - 2, y + dy]);
-    parts.push(`<polygon points="${polyStr(sPts)}" stroke="${shadowInk}" stroke-width="${sw}" stroke-linejoin="round" fill="${shadowInk}" opacity="${D ? "0.14" : "0.06"}"/>`);
+    parts.push(`<polygon points="${polyStr(sPts)}" stroke="${shadowInk}" stroke-width="${sw}" stroke-linejoin="round" fill="${shadowInk}" opacity="${D ? "0.28" : "0.05"}"/>`);
   }
 
   // 2. 楼板厚度（3 条前缘 + 3 条右侧边，无缝包裹阶梯轮廓）
-  const gSlabFront = ctx.lin(0, 0, 0, slabDrop, D ? [["0", "#454A63"], ["1", "#383C52"]] : [["0", "#C8B89F"], ["1", "#B19E82"]]);
-  const gSlabSide = ctx.lin(0, 0, 0, slabDrop, D ? [["0", "#3D4159"], ["1", "#323549"]] : [["0", "#BBA88E"], ["1", "#A28E73"]]);
+  const gSlabFront = ctx.lin(0, 0, 0, slabDrop, D ? [["0", "#1A2130"], ["1", "#131823"]] : [["0", "#C5CAD3"], ["1", "#AAB2BE"]]);
+  const gSlabSide = ctx.lin(0, 0, 0, slabDrop, D ? [["0", "#151B27"], ["1", "#10141E"]] : [["0", "#B5BCC7"], ["1", "#99A2B0"]]);
   const frontEdges = [
     [0.0, 9.0, 2.2],
     [2.2, 14.4, 3.2],
@@ -485,20 +480,20 @@ function renderRoom(theme) {
     parts.push(`<g transform="matrix(${-IX} ${-IY} 0 1 ${f(x)} ${f(y)})"><rect x="0" y="0" width="${f(d * T)}" height="${slabDrop}" fill="${gSlabSide}"/></g>`);
   }
 
-  // 3. 阶梯一体化浅橡木宽板地板底面
+  // 3. 阶梯一体化中性浅白橡木 / 深曜石橡木宽板地板底面
   const gFloor = ctx.lin(
     420, 0, -160, 820,
-    D ? [["0", "#4C526B"], ["0.5", "#434960"], ["1", "#3B4056"]] : [["0", "#F0E8DC"], ["0.5", "#E7DCCB"], ["1", "#DCD0BC"]],
+    D ? [["0", "#202838"], ["0.5", "#1A212E"], ["1", "#151B26"]] : [["0", "#EFECE8"], ["0.5", "#E8E4DF"], ["1", "#DFDBD5"]],
   );
   parts.push(`<polygon points="${polyStr(outlineWorld)}" fill="${gFloor}"/>`);
 
   // 地板局部空间（floorMat 坐标：x = c*40, y = i*40）
   const floorInner = [];
 
-  // 3.1 精准按行裁切的错缝浅橡木木板（零溢出，零 clipPath！）
+  // 3.1 精准按行裁切的错缝浅白橡木 / 深曜石木板（零溢出，零 clipPath！）
   const plankH = 20; // 1048 / 20 -> 53 rows; exact step splits at y=360 (18*20) & y=576 (28.8)
-  const plankColorsLight = ["#E4D6C0", "#F4ECE0", "#DDCFBA", "#EDE4D5"];
-  const plankColorsDark = ["#42485E", "#525872", "#3E4359", "#4A5068"];
+  const plankColorsLight = ["#E5E0DA", "#F3F1EE", "#DDD8D2", "#EBE8E4"];
+  const plankColorsDark = ["#181F2D", "#242D3E", "#161C28", "#1D2535"];
   const randWood = mulberry32(202606);
   let woodSeamD = "";
 
@@ -523,13 +518,13 @@ function renderRoom(theme) {
         if (ex - sx > 1) {
           const pal = D ? plankColorsDark : plankColorsLight;
           const fill = pal[Math.floor(randWood() * pal.length)];
-          const op = (0.14 + randWood() * 0.14).toFixed(2);
+          const op = (0.16 + randWood() * 0.14).toFixed(2);
           floorInner.push(`<rect x="${f(sx)}" y="${f(y)}" width="${f(ex - sx)}" height="${f(bh)}" fill="${fill}" opacity="${op}"/>`);
           if (ex - sx > 42) {
             const gy = f(y + bh * (0.28 + randWood() * 0.44));
             const gl = f(Math.min(ex - sx - 16, 26 + randWood() * 32));
             const gx = f(sx + 8 + randWood() * (ex - sx - gl - 12));
-            floorInner.push(`<line x1="${gx}" y1="${gy}" x2="${f(Number(gx) + Number(gl))}" y2="${gy}" stroke="${D ? "#2E3347" : "#BEA98C"}" stroke-width="0.6" stroke-opacity="${D ? "0.22" : "0.18"}"/>`);
+            floorInner.push(`<line x1="${gx}" y1="${gy}" x2="${f(Number(gx) + Number(gl))}" y2="${gy}" stroke="${D ? "#0F141E" : "#C8C2BA"}" stroke-width="0.6" stroke-opacity="${D ? "0.28" : "0.18"}"/>`);
           }
           if (ex < xHi - 0.5) woodSeamD += `M${f(ex)} ${f(y)}V${f(y + bh)}`;
         }
@@ -539,50 +534,50 @@ function renderRoom(theme) {
       globalRow++;
     }
   }
-  floorInner.push(`<path d="${woodSeamD}" fill="none" stroke="${D ? "#2B3044" : "#C4B196"}" stroke-width="0.65" stroke-opacity="${D ? "0.35" : "0.32"}"/>`);
+  floorInner.push(`<path d="${woodSeamD}" fill="none" stroke="${D ? "#0D111A" : "#C7C1B8"}" stroke-width="0.65" stroke-opacity="${D ? "0.45" : "0.30"}"/>`);
 
   // 3.2 分区地毯 / 地垫层（100% 绑定 ZONES / ISLANDS）
   // Bay 0 咖啡吧水磨石区地垫
   const bm = ZONES.barMat;
-  floorInner.push(`<rect x="${f(bm.c * T + 1.5)}" y="${f(bm.i * T + 2.2)}" width="${f(bm.w * T)}" height="${f(bm.d * T)}" rx="8" fill="${shadowInk}" opacity="${D ? "0.22" : "0.12"}"/>`);
-  floorInner.push(`<rect x="${f(bm.c * T)}" y="${f(bm.i * T)}" width="${f(bm.w * T)}" height="${f(bm.d * T)}" rx="8" fill="${D ? "#43485E" : "#E5DFD5"}"/>`);
-  floorInner.push(`<rect x="${f(bm.c * T + 5)}" y="${f(bm.i * T + 5)}" width="${f(bm.w * T - 10)}" height="${f(bm.d * T - 10)}" rx="5.5" fill="none" stroke="${D ? "#5B607A" : "#CBC3B6"}" stroke-width="1.1"/>`);
+  floorInner.push(`<rect x="${f(bm.c * T + 1.5)}" y="${f(bm.i * T + 2.2)}" width="${f(bm.w * T)}" height="${f(bm.d * T)}" rx="8" fill="${shadowInk}" opacity="${D ? "0.34" : "0.10"}"/>`);
+  floorInner.push(`<rect x="${f(bm.c * T)}" y="${f(bm.i * T)}" width="${f(bm.w * T)}" height="${f(bm.d * T)}" rx="8" fill="${D ? "#1E2433" : "#E7E9ED"}"/>`);
+  floorInner.push(`<rect x="${f(bm.c * T + 5)}" y="${f(bm.i * T + 5)}" width="${f(bm.w * T - 10)}" height="${f(bm.d * T - 10)}" rx="5.5" fill="none" stroke="${D ? "#2F384D" : "#CFD4DC"}" stroke-width="1.1"/>`);
   const randTer = mulberry32(4198);
   for (let k = 0; k < 28; k++) {
     const tx = f(bm.c * T + 10 + randTer() * (bm.w * T - 20));
     const ty = f(bm.i * T + 10 + randTer() * (bm.d * T - 20));
-    const tc = k % 3 === 0 ? (D ? "#7680A3" : "#B5ABA0") : k % 3 === 1 ? (D ? "#6B867C" : "#9BB0A1") : (D ? "#8C7D68" : "#C9B79B");
-    floorInner.push(`<circle cx="${tx}" cy="${ty}" r="${f(1 + randTer() * 1.4)}" fill="${tc}" opacity="${D ? "0.25" : "0.35"}"/>`);
+    const tc = k % 3 === 0 ? (D ? "#3D4963" : "#AAB2BE") : k % 3 === 1 ? (D ? "#33504B" : "#93ADA2") : (D ? "#574D40" : "#C4B6A4");
+    floorInner.push(`<circle cx="${tx}" cy="${ty}" r="${f(1 + randTer() * 1.4)}" fill="${tc}" opacity="${D ? "0.36" : "0.35"}"/>`);
   }
 
-  // Bay 0 暖燕麦现代大圆地毯（严格落在 Bay 0 内）
+  // Bay 0 净白羊毛 / 深曜石现代大圆地毯（严格落在 Bay 0 内）
   const lr = ZONES.loungeRug;
-  floorInner.push(`<circle cx="${f(lr.c * T + 1.8)}" cy="${f(lr.i * T + 2.8)}" r="${f(lr.r * T)}" fill="${shadowInk}" opacity="${D ? "0.26" : "0.14"}"/>`);
-  floorInner.push(`<circle cx="${f(lr.c * T)}" cy="${f(lr.i * T)}" r="${f(lr.r * T)}" fill="${D ? "#4E4F69" : "#F3EDE2"}"/>`);
-  floorInner.push(`<circle cx="${f(lr.c * T)}" cy="${f(lr.i * T)}" r="${f(lr.r * T * 0.90)}" fill="none" stroke="${D ? "#8C7259" : "#C99F78"}" stroke-width="3.6" stroke-opacity="${D ? "0.75" : "0.88"}"/>`);
-  floorInner.push(`<circle cx="${f(lr.c * T)}" cy="${f(lr.i * T)}" r="${f(lr.r * T * 0.72)}" fill="none" stroke="${D ? "#5D7D73" : "#8EA898"}" stroke-width="2" stroke-opacity="${D ? "0.72" : "0.82"}"/>`);
-  floorInner.push(`<circle cx="${f(lr.c * T)}" cy="${f(lr.i * T)}" r="${f(lr.r * T * 0.44)}" fill="${D ? "#575974" : "#EBE3D6"}" opacity="0.55"/>`);
+  floorInner.push(`<circle cx="${f(lr.c * T + 1.8)}" cy="${f(lr.i * T + 2.8)}" r="${f(lr.r * T)}" fill="${shadowInk}" opacity="${D ? "0.38" : "0.11"}"/>`);
+  floorInner.push(`<circle cx="${f(lr.c * T)}" cy="${f(lr.i * T)}" r="${f(lr.r * T)}" fill="${D ? "#232B3C" : "#F2F3F5"}"/>`);
+  floorInner.push(`<circle cx="${f(lr.c * T)}" cy="${f(lr.i * T)}" r="${f(lr.r * T * 0.90)}" fill="none" stroke="${D ? "#6F5841" : "#C8A889"}" stroke-width="3.6" stroke-opacity="${D ? "0.78" : "0.86"}"/>`);
+  floorInner.push(`<circle cx="${f(lr.c * T)}" cy="${f(lr.i * T)}" r="${f(lr.r * T * 0.72)}" fill="none" stroke="${D ? "#38554E" : "#8CA69C"}" stroke-width="2" stroke-opacity="${D ? "0.78" : "0.82"}"/>`);
+  floorInner.push(`<circle cx="${f(lr.c * T)}" cy="${f(lr.i * T)}" r="${f(lr.r * T * 0.44)}" fill="${D ? "#283144" : "#E9EBEF"}" opacity="0.65"/>`);
 
-  // Bay 1 答疑区暖灰浅地垫（极克制视觉引导）
+  // Bay 1 答疑区中性浅雾灰地垫（极克制视觉引导）
   const hm = ZONES.helpMat;
-  floorInner.push(`<rect x="${f(hm.c * T)}" y="${f(hm.i * T)}" width="${f(hm.w * T)}" height="${f(hm.d * T)}" rx="9" fill="${D ? "#3F465E" : "#E6E1D8"}" opacity="0.82"/>`);
-  floorInner.push(`<rect x="${f(hm.c * T + 5)}" y="${f(hm.i * T + 5)}" width="${f(hm.w * T - 10)}" height="${f(hm.d * T - 10)}" rx="6" fill="none" stroke="${D ? "#57607E" : "#CBC4B8"}" stroke-width="1"/>`);
+  floorInner.push(`<rect x="${f(hm.c * T)}" y="${f(hm.i * T)}" width="${f(hm.w * T)}" height="${f(hm.d * T)}" rx="9" fill="${D ? "#1C2332" : "#E8EAEE"}" opacity="${D ? "0.92" : "0.88"}"/>`);
+  floorInner.push(`<rect x="${f(hm.c * T + 5)}" y="${f(hm.i * T + 5)}" width="${f(hm.w * T - 10)}" height="${f(hm.d * T - 10)}" rx="6" fill="none" stroke="${D ? "#2E384E" : "#CFD5DD"}" stroke-width="1"/>`);
 
   // Bay 2 左下研发大本营编织大地毯 + 6 张微色差工位子垫
   const dc = ZONES.devCarpet;
-  floorInner.push(`<rect x="${f(dc.c * T + 1.8)}" y="${f(dc.i * T + 2.6)}" width="${f(dc.w * T)}" height="${f(dc.d * T)}" rx="10" fill="${shadowInk}" opacity="${D ? "0.24" : "0.14"}"/>`);
-  floorInner.push(`<rect x="${f(dc.c * T)}" y="${f(dc.i * T)}" width="${f(dc.w * T)}" height="${f(dc.d * T)}" rx="10" fill="${D ? "#3A4461" : "#D5DDE5"}"/>`);
-  floorInner.push(`<rect x="${f(dc.c * T + 6)}" y="${f(dc.i * T + 6)}" width="${f(dc.w * T - 12)}" height="${f(dc.d * T - 12)}" rx="7" fill="none" stroke="${D ? "#566389" : "#B8C6D4"}" stroke-width="1.2"/>`);
+  floorInner.push(`<rect x="${f(dc.c * T + 1.8)}" y="${f(dc.i * T + 2.6)}" width="${f(dc.w * T)}" height="${f(dc.d * T)}" rx="10" fill="${shadowInk}" opacity="${D ? "0.36" : "0.11"}"/>`);
+  floorInner.push(`<rect x="${f(dc.c * T)}" y="${f(dc.i * T)}" width="${f(dc.w * T)}" height="${f(dc.d * T)}" rx="10" fill="${D ? "#1B2436" : "#D8E0EA"}"/>`);
+  floorInner.push(`<rect x="${f(dc.c * T + 6)}" y="${f(dc.i * T + 6)}" width="${f(dc.w * T - 12)}" height="${f(dc.d * T - 12)}" rx="7" fill="none" stroke="${D ? "#2C3952" : "#BAC6D6"}" stroke-width="1.2"/>`);
 
   const padPalLight = [
-    { fill: "#E5D3CD", rim: "#D4ACA3" },
-    { fill: "#C9D4E6", rim: "#9EB2D4" },
-    { fill: "#E4DCCA", rim: "#CEBC95" },
+    { fill: "#E6D6D3", rim: "#D2B0AA" },
+    { fill: "#CED8EA", rim: "#A3B7D9" },
+    { fill: "#E4E0D8", rim: "#CCC4B6" },
   ];
   const padPalDark = [
-    { fill: "#4F4A65", rim: "#725B72" },
-    { fill: "#404C70", rim: "#566A9E" },
-    { fill: "#514F61", rim: "#766D5E" },
+    { fill: "#272530", rim: "#463942" },
+    { fill: "#1E2940", rim: "#32476D" },
+    { fill: "#262831", rim: "#42403C" },
   ];
   ISLANDS.forEach((is, idx) => {
     const px = (is.c - 0.14) * T;
@@ -590,15 +585,15 @@ function renderRoom(theme) {
     const pw = 3.08 * T;
     const ph = 2.08 * T;
     const pal = (D ? padPalDark : padPalLight)[ZONES.islandPadColors[idx]];
-    floorInner.push(`<rect x="${f(px + 1.2)}" y="${f(py + 1.8)}" width="${f(pw)}" height="${f(ph)}" rx="7" fill="${shadowInk}" opacity="${D ? "0.18" : "0.10"}"/>`);
-    floorInner.push(`<rect x="${f(px)}" y="${f(py)}" width="${f(pw)}" height="${f(ph)}" rx="7" fill="${pal.fill}" opacity="${D ? "0.85" : "0.86"}"/>`);
+    floorInner.push(`<rect x="${f(px + 1.2)}" y="${f(py + 1.8)}" width="${f(pw)}" height="${f(ph)}" rx="7" fill="${shadowInk}" opacity="${D ? "0.28" : "0.08"}"/>`);
+    floorInner.push(`<rect x="${f(px)}" y="${f(py)}" width="${f(pw)}" height="${f(ph)}" rx="7" fill="${pal.fill}" opacity="${D ? "0.92" : "0.88"}"/>`);
     floorInner.push(`<rect x="${f(px + 4)}" y="${f(py + 4)}" width="${f(pw - 8)}" height="${f(ph - 8)}" rx="4.5" fill="none" stroke="${pal.rim}" stroke-width="1" stroke-opacity="0.85"/>`);
   });
 
   // 3.3 窗光斜射到 Bay 0 地板（严格对齐 WINDOWS_BAY0）
-  const sunCol = D ? "#9AB8FF" : "#FFF5CE";
-  const sunGlowOp = D ? 0.09 : 0.18;
-  const sunPaneOp = D ? 0.15 : 0.30;
+  const sunCol = D ? "#6BA8FF" : "#F4F9FF";
+  const sunGlowOp = D ? 0.08 : 0.22;
+  const sunPaneOp = D ? 0.14 : 0.34;
   for (const win of WINDOWS_BAY0) {
     const x0 = win.x, x1 = win.x + win.w, y0 = 24, y1 = 152;
     const dx = (y1 - y0) * SUN_DC_PER_DI;
@@ -630,13 +625,13 @@ function renderRoom(theme) {
     if (sh.kind === "box") shadows.push(`<polygon points="${boxShadowPoly(item.c, item.i, sh.w, sh.d, sh.h)}" fill="${castShadowFill}"/>`);
     else if (sh.kind === "cyl") shadows.push(`<polygon points="${cylShadowPoly(item.c, item.i, sh.r, sh.h)}" fill="${castShadowFill}"/>`);
   }
-  floorInner.push(`<g opacity="${D ? "0.34" : "0.24"}">${shadows.join("")}</g>`);
+  floorInner.push(`<g opacity="${D ? "0.46" : "0.20"}">${shadows.join("")}</g>`);
 
-  // 3.5 灯具暖光地池（落地灯 + 3 盏吊灯）
-  const gLampPool = ctx.rad(LAMP.c * T, LAMP.i * T, D ? 124 : 90, [
-    ["0", "#FFE196", D ? 0.68 : 0.24],
-    ["0.45", "#FFD982", D ? 0.32 : 0.12],
-    ["1", "#FFD982", 0],
+  // 3.5 灯具暖光地池（落地灯 + 3 盏吊灯，暗色模式形成冷暖高级对比）
+  const gLampPool = ctx.rad(LAMP.c * T, LAMP.i * T, D ? 128 : 90, [
+    ["0", "#FFE196", D ? 0.56 : 0.22],
+    ["0.45", "#FFD272", D ? 0.24 : 0.10],
+    ["1", "#FFD272", 0],
   ]);
   floorInner.push(`<rect x="0" y="0" width="${f(8.8 * T)}" height="${f(9.0 * T)}" fill="${gLampPool}"/>`);
 
@@ -644,10 +639,10 @@ function renderRoom(theme) {
     const [cMin, cMax] = baySpanAtI(p.i);
     const iBase = p.i < 9.0 ? 0 : p.i < 14.4 ? 9.0 : 14.4;
     const iEnd = p.i < 9.0 ? 9.0 : p.i < 14.4 ? 14.4 : FLOOR_MAX_I;
-    const gPen = ctx.rad(p.c * T, (p.i + 0.6) * T, D ? 72 : 50, [
-      ["0", "#FFE4A3", D ? 0.42 : 0.15],
-      ["0.5", "#FFE4A3", D ? 0.18 : 0.06],
-      ["1", "#FFE4A3", 0],
+    const gPen = ctx.rad(p.c * T, (p.i + 0.6) * T, D ? 74 : 50, [
+      ["0", "#FFE4A3", D ? 0.36 : 0.14],
+      ["0.5", "#FFD77D", D ? 0.14 : 0.06],
+      ["1", "#FFD77D", 0],
     ]);
     floorInner.push(`<rect x="${f(cMin * T)}" y="${f(iBase * T)}" width="${f((cMax - cMin) * T)}" height="${f((iEnd - iBase) * T)}" fill="${gPen}"/>`);
   }
@@ -658,41 +653,41 @@ function renderRoom(theme) {
   for (const [c, i, w] of frontEdges) {
     const a = rawPt(c, i, 0);
     const b = rawPt(c + w, i, 0);
-    parts.push(`<polyline points="${polyStr([a, b])}" fill="none" stroke="${D ? "#7680A8" : "#FFFFFF"}" stroke-opacity="${D ? "0.35" : "0.52"}" stroke-width="1"/>`);
+    parts.push(`<polyline points="${polyStr([a, b])}" fill="none" stroke="${D ? "#4B5B7A" : "#FFFFFF"}" stroke-opacity="${D ? "0.38" : "0.65"}" stroke-width="1"/>`);
   }
 
   // =====================================================================
-  // 4. Bay 0 左墙（满高 88px：浅灰白微水泥 + 两幅极简几何画 + 圆挂钟）
+  // 4. Bay 0 左墙（满高 88px：纯净建筑白 / 深曜石微水泥 + 两幅极简几何画 + 圆挂钟）
   // =====================================================================
   const p01 = rawPt(0.0, 9.0, 0);
   const p00 = rawPt(0.0, 0.0, 0);
   const left0W = 9.0 * T; // 360px
   const left0 = [];
-  const gLeft0 = ctx.lin(0, 0, left0W, 0, D ? [["0", "#494E6B"], ["0.3", "#4F5573"], ["1", "#3F445F"]] : [["0", "#E7E3DC"], ["0.3", "#ECE8E1"], ["1", "#DDD8CE"]]);
+  const gLeft0 = ctx.lin(0, 0, left0W, 0, D ? [["0", "#1C2332"], ["0.3", "#21293B"], ["1", "#171D2A"]] : [["0", "#ECEEF2"], ["0.3", "#F2F4F7"], ["1", "#E4E7ED"]]);
   left0.push(`<rect x="0" y="${-WALL_H}" width="${left0W}" height="${WALL_H}" fill="${gLeft0}"/>`);
-  left0.push(`<path d="M120 ${-WALL_H}V0M240 ${-WALL_H}V0" fill="none" stroke="${D ? "#444963" : "#D4CFC5"}" stroke-width="0.8"/>`);
+  left0.push(`<path d="M120 ${-WALL_H}V0M240 ${-WALL_H}V0" fill="none" stroke="${D ? "#161C28" : "#D5DAE2"}" stroke-width="0.8"/>`);
   // 极简包豪斯画 1
-  left0.push(`<rect x="77.2" y="-70.4" width="26" height="34" rx="1" fill="${shadowInk}" opacity="0.18"/>`);
-  left0.push(`<rect x="76" y="-72" width="26" height="34" rx="1" fill="${D ? "#22273A" : "#343B49"}"/>`);
-  left0.push(`<rect x="77.8" y="-70.2" width="22.4" height="30.4" rx="0.4" fill="${D ? "#676C88" : "#F6F3EC"}"/>`);
-  left0.push(`<circle cx="87.5" cy="-58.5" r="5.6" fill="${D ? "#6C83A3" : "#6D93B8"}"/>`);
-  left0.push(`<path d="M80.5 -44 A8.5 8.5 0 0 1 97.5 -44 Z" fill="${D ? "#9C6E60" : "#D98A73"}"/>`);
+  left0.push(`<rect x="77.2" y="-70.4" width="26" height="34" rx="1" fill="${shadowInk}" opacity="${D ? "0.35" : "0.14"}"/>`);
+  left0.push(`<rect x="76" y="-72" width="26" height="34" rx="1" fill="${D ? "#0D111A" : "#262D3B"}"/>`);
+  left0.push(`<rect x="77.8" y="-70.2" width="22.4" height="30.4" rx="0.4" fill="${D ? "#3A455B" : "#F8F9FB"}"/>`);
+  left0.push(`<circle cx="87.5" cy="-58.5" r="5.6" fill="${D ? "#5D82AE" : "#5D88BC"}"/>`);
+  left0.push(`<path d="M80.5 -44 A8.5 8.5 0 0 1 97.5 -44 Z" fill="${D ? "#A67160" : "#D98A73"}"/>`);
   // 极简画 2
-  left0.push(`<rect x="137.2" y="-70.4" width="26" height="34" rx="1" fill="${shadowInk}" opacity="0.18"/>`);
-  left0.push(`<rect x="136" y="-72" width="26" height="34" rx="1" fill="${D ? "#22273A" : "#343B49"}"/>`);
-  left0.push(`<rect x="137.8" y="-70.2" width="22.4" height="30.4" rx="0.4" fill="${D ? "#676C88" : "#F6F3EC"}"/>`);
-  left0.push(`<circle cx="151.5" cy="-60.5" r="4.8" fill="${D ? "#A48B58" : "#E6B862"}"/>`);
-  left0.push(`<polygon points="137.8,-43.5 146.5,-54.5 155.5,-43.5" fill="${D ? "#5E7B71" : "#7FA591"}"/>`);
+  left0.push(`<rect x="137.2" y="-70.4" width="26" height="34" rx="1" fill="${shadowInk}" opacity="${D ? "0.35" : "0.14"}"/>`);
+  left0.push(`<rect x="136" y="-72" width="26" height="34" rx="1" fill="${D ? "#0D111A" : "#262D3B"}"/>`);
+  left0.push(`<rect x="137.8" y="-70.2" width="22.4" height="30.4" rx="0.4" fill="${D ? "#3A455B" : "#F8F9FB"}"/>`);
+  left0.push(`<circle cx="151.5" cy="-60.5" r="4.8" fill="${D ? "#B89352" : "#E5B968"}"/>`);
+  left0.push(`<polygon points="137.8,-43.5 146.5,-54.5 155.5,-43.5" fill="${D ? "#4B7A6F" : "#78A091"}"/>`);
   // 极简圆挂钟
-  left0.push(`<circle cx="204.8" cy="-58.8" r="8.2" fill="${shadowInk}" opacity="0.18"/>`);
-  left0.push(`<circle cx="204" cy="-60" r="8.2" fill="${D ? "#1E2235" : "#2E3542"}"/>`);
-  left0.push(`<circle cx="204" cy="-60" r="6.8" fill="${D ? "#767DA1" : "#FAF9F5"}"/>`);
-  left0.push(`<path d="M204 -60V-64.4M204 -60L207.4 -58.6" stroke="${D ? "#1E2235" : "#2E3542"}" stroke-width="1.05" stroke-linecap="round" fill="none"/>`);
-  left0.push(`<circle cx="204" cy="-60" r="0.9" fill="#D9735B"/>`);
-  const gBaseL0 = ctx.lin(0, -5, 0, 0, D ? [["0", "#2A2F44"], ["1", "#202436"]] : [["0", "#3D4452"], ["1", "#303642"]]);
+  left0.push(`<circle cx="204.8" cy="-58.8" r="8.2" fill="${shadowInk}" opacity="${D ? "0.35" : "0.14"}"/>`);
+  left0.push(`<circle cx="204" cy="-60" r="8.2" fill="${D ? "#0D111A" : "#262D3B"}"/>`);
+  left0.push(`<circle cx="204" cy="-60" r="6.8" fill="${D ? "#47556F" : "#FAFBFD"}"/>`);
+  left0.push(`<path d="M204 -60V-64.4M204 -60L207.4 -58.6" stroke="${D ? "#0D111A" : "#262D3B"}" stroke-width="1.05" stroke-linecap="round" fill="none"/>`);
+  left0.push(`<circle cx="204" cy="-60" r="0.9" fill="#E06C53"/>`);
+  const gBaseL0 = ctx.lin(0, -5, 0, 0, D ? [["0", "#0F131B"], ["1", "#0A0D13"]] : [["0", "#363E4D"], ["1", "#282E3A"]]);
   left0.push(`<rect x="0" y="-5" width="${left0W}" height="5" fill="${gBaseL0}"/>`);
-  left0.push(`<rect x="0" y="-6.2" width="${left0W}" height="1.2" fill="${shadowInk}" opacity="0.14"/>`);
-  const gAoL0 = ctx.lin(left0W - 30, 0, left0W, 0, [["0", shadowInk, 0], ["1", shadowInk, D ? 0.22 : 0.14]]);
+  left0.push(`<rect x="0" y="-6.2" width="${left0W}" height="1.2" fill="${shadowInk}" opacity="${D ? "0.28" : "0.12"}"/>`);
+  const gAoL0 = ctx.lin(left0W - 30, 0, left0W, 0, [["0", shadowInk, 0], ["1", shadowInk, D ? 0.36 : 0.10]]);
   left0.push(`<rect x="${left0W - 30}" y="${-WALL_H}" width="30" height="${WALL_H}" fill="${gAoL0}"/>`);
   parts.push(`<g transform="matrix(${-IX} ${-IY} 0 1 ${f(p01[0])} ${f(p01[1])})">${left0.join("")}</g>`);
   // Left0 墙帽与前端厚度
@@ -701,8 +696,8 @@ function renderRoom(theme) {
   const tL1 = [p00[0], p00[1] - WALL_H];
   const tL0o = [tL0[0] - capW * CX, tL0[1] - capW * CY];
   const tL1o = [tL1[0] - capW * CX, tL1[1] - capW * CY];
-  parts.push(`<polygon points="${polyStr([tL0, tL1, tL1o, tL0o])}" fill="${D ? "#5E6485" : "#F3F0E9"}"/>`);
-  const gEdgeL0 = ctx.lin(0, -WALL_H, 0, 0, D ? [["0", "#555B7A"], ["1", "#484D6B"]] : [["0", "#E4E0D8"], ["1", "#D4CEC4"]]);
+  parts.push(`<polygon points="${polyStr([tL0, tL1, tL1o, tL0o])}" fill="${D ? "#2B3447" : "#F8F9FB"}"/>`);
+  const gEdgeL0 = ctx.lin(0, -WALL_H, 0, 0, D ? [["0", "#232B3D"], ["1", "#1C2230"]] : [["0", "#E9ECF1"], ["1", "#DCE0E7"]]);
   parts.push(`<g transform="matrix(${CX} ${CY} 0 1 ${f(tL0o[0])} ${f(tL0o[1] + WALL_H)})"><rect x="0" y="${-WALL_H}" width="${capW}" height="${WALL_H}" fill="${gEdgeL0}"/></g>`);
 
   // =====================================================================
@@ -710,26 +705,26 @@ function renderRoom(theme) {
   // =====================================================================
   const back0W = 8.8 * T; // 352px
   const back0 = [];
-  const gBack0 = ctx.lin(0, 0, back0W, 0, D ? [["0", "#4A506D"], ["1", "#484E6B"]] : [["0", "#EFECE5"], ["1", "#EAE5DC"]]);
+  const gBack0 = ctx.lin(0, 0, back0W, 0, D ? [["0", "#1D2434"], ["1", "#1A202E"]] : [["0", "#F3F5F8"], ["1", "#ECEFF3"]]);
   back0.push(`<rect x="0" y="${-WALL_H}" width="${back0W}" height="${WALL_H}" fill="${gBack0}"/>`);
   for (const win of WINDOWS_BAY0) {
     const { x, w, yTop, h, mullions, railY, seed } = win;
     const yBot = yTop + h;
-    const gSky = ctx.lin(0, yTop, 0, yBot, D ? [["0", "#0E1633"], ["0.55", "#1C2954"], ["1", "#2A3C6E"]] : [["0", "#9FCBE8"], ["0.6", "#CBE4F4"], ["1", "#E7F3F8"]]);
-    back0.push(`<rect x="${x - 2.5}" y="${yTop - 2.5}" width="${w + 5}" height="${h + 5}" rx="1.2" fill="${D ? "#1B2030" : "#2D3440"}"/>`);
+    const gSky = ctx.lin(0, yTop, 0, yBot, D ? [["0", "#070C17"], ["0.55", "#0E182B"], ["1", "#15233D"]] : [["0", "#94C4EB"], ["0.6", "#CBE2F5"], ["1", "#EAF3FB"]]);
+    back0.push(`<rect x="${x - 2.5}" y="${yTop - 2.5}" width="${w + 5}" height="${h + 5}" rx="1.2" fill="${D ? "#0D111A" : "#262D3B"}"/>`);
     back0.push(`<rect x="${x}" y="${yTop}" width="${w}" height="${h}" fill="${gSky}"/>`);
     const rw = mulberry32(seed);
     if (D) {
       for (let s = 0; s < 9; s++) {
-        back0.push(`<circle cx="${f(x + 8 + rw() * (w - 16))}" cy="${f(yTop + 6 + rw() * 24)}" r="${f(0.5 + rw() * 0.7)}" fill="#EBF2FF" opacity="${(0.35 + rw() * 0.55).toFixed(2)}"/>`);
+        back0.push(`<circle cx="${f(x + 8 + rw() * (w - 16))}" cy="${f(yTop + 6 + rw() * 24)}" r="${f(0.5 + rw() * 0.7)}" fill="#E2EEFF" opacity="${(0.32 + rw() * 0.50).toFixed(2)}"/>`);
       }
       if (seed === 301) {
         back0.push(`<circle cx="${x + 118}" cy="${yTop + 17}" r="5.5" fill="#FFF0C2" opacity="0.92"/>`);
-        back0.push(`<circle cx="${x + 120.5}" cy="${yTop + 15.8}" r="4.8" fill="#131E41"/>`);
+        back0.push(`<circle cx="${x + 120.5}" cy="${yTop + 15.8}" r="4.8" fill="#0B1222"/>`);
       }
     } else {
       const cxC = x + (seed === 301 ? 104 : 62);
-      back0.push(`<g fill="#FFFFFF" opacity="0.92"><ellipse cx="${cxC}" cy="${yTop + 15}" rx="11" ry="3.6"/><ellipse cx="${cxC - 4}" cy="${yTop + 12.6}" rx="5.5" ry="3.2"/><ellipse cx="${cxC + 5}" cy="${yTop + 13.4}" rx="4.5" ry="2.6"/></g>`);
+      back0.push(`<g fill="#FFFFFF" opacity="0.94"><ellipse cx="${cxC}" cy="${yTop + 15}" rx="11" ry="3.6"/><ellipse cx="${cxC - 4}" cy="${yTop + 12.6}" rx="5.5" ry="3.2"/><ellipse cx="${cxC + 5}" cy="${yTop + 13.4}" rx="4.5" ry="2.6"/></g>`);
     }
     let bx = x + 3;
     while (bx < x + w - 8) {
@@ -737,12 +732,12 @@ function renderRoom(theme) {
       const bh = 16 + Math.round(rw() * 24);
       const drawW = Math.min(bw, x + w - 2 - bx);
       if (drawW > 5) {
-        back0.push(`<rect x="${bx}" y="${yBot - bh}" width="${drawW}" height="${bh}" rx="0.6" fill="${D ? (rw() > 0.5 ? "#172042" : "#1F2C57") : (rw() > 0.5 ? "#A9C8DA" : "#BDD6E3")}" opacity="${D ? "0.94" : "0.78"}"/>`);
+        back0.push(`<rect x="${bx}" y="${yBot - bh}" width="${drawW}" height="${bh}" rx="0.6" fill="${D ? (rw() > 0.5 ? "#0D1526" : "#121E36") : (rw() > 0.5 ? "#A4C4DC" : "#BBD4E6")}" opacity="${D ? "0.95" : "0.78"}"/>`);
         if (D) {
           for (let wy = yBot - bh + 4; wy < yBot - 5; wy += 5) {
             for (let wx = bx + 2; wx < bx + drawW - 2; wx += 4) {
               if (rw() > 0.62) {
-                back0.push(`<rect x="${wx}" y="${wy}" width="1.8" height="2" rx="0.3" fill="${rw() > 0.25 ? "#FFE099" : "#9BE2FF"}" opacity="${(0.55 + rw() * 0.4).toFixed(2)}"/>`);
+                back0.push(`<rect x="${wx}" y="${wy}" width="1.8" height="2" rx="0.3" fill="${rw() > 0.25 ? "#FFE099" : "#7DD3FC"}" opacity="${(0.55 + rw() * 0.4).toFixed(2)}"/>`);
               }
             }
           }
@@ -750,20 +745,20 @@ function renderRoom(theme) {
       }
       bx += bw + 2 + Math.round(rw() * 4);
     }
-    back0.push(`<ellipse cx="${x + 26}" cy="${yBot}" rx="20" ry="10" fill="${D ? "#213840" : "#87BB8F"}"/>`);
-    back0.push(`<ellipse cx="${x + w - 24}" cy="${yBot}" rx="17" ry="9" fill="${D ? "#1B2E36" : "#72AB7D"}"/>`);
-    back0.push(`<polygon points="${x + 14},${yTop} ${x + 36},${yTop} ${x + 10},${yBot} ${x},${yBot} ${x},${yTop + 26}" fill="${D ? "#9FC2FF" : "#FFFFFF"}" opacity="${D ? "0.08" : "0.22"}"/>`);
+    back0.push(`<ellipse cx="${x + 26}" cy="${yBot}" rx="20" ry="10" fill="${D ? "#13262E" : "#80B68F"}"/>`);
+    back0.push(`<ellipse cx="${x + w - 24}" cy="${yBot}" rx="17" ry="9" fill="${D ? "#0F1F26" : "#6DA57D"}"/>`);
+    back0.push(`<polygon points="${x + 14},${yTop} ${x + 36},${yTop} ${x + 10},${yBot} ${x},${yBot} ${x},${yTop + 26}" fill="${D ? "#7DD3FC" : "#FFFFFF"}" opacity="${D ? "0.06" : "0.24"}"/>`);
     const paneW = w / mullions;
     for (let m = 1; m < mullions; m++) {
-      back0.push(`<rect x="${f(x + m * paneW - 0.9)}" y="${yTop}" width="1.8" height="${h}" fill="${D ? "#1B2030" : "#2D3440"}"/>`);
+      back0.push(`<rect x="${f(x + m * paneW - 0.9)}" y="${yTop}" width="1.8" height="${h}" fill="${D ? "#0D111A" : "#262D3B"}"/>`);
     }
-    back0.push(`<rect x="${x}" y="${railY}" width="${w}" height="1.8" fill="${D ? "#1B2030" : "#2D3440"}"/>`);
-    back0.push(`<rect x="${x - 4}" y="${yBot + 2.5}" width="${w + 8}" height="2.4" rx="0.5" fill="${D ? "#5D6482" : "#FAF8F4"}"/>`);
+    back0.push(`<rect x="${x}" y="${railY}" width="${w}" height="1.8" fill="${D ? "#0D111A" : "#262D3B"}"/>`);
+    back0.push(`<rect x="${x - 4}" y="${yBot + 2.5}" width="${w + 8}" height="2.4" rx="0.5" fill="${D ? "#333E54" : "#FAFBFD"}"/>`);
   }
-  const gBaseB0 = ctx.lin(0, -5, 0, 0, D ? [["0", "#2A2F44"], ["1", "#202436"]] : [["0", "#3D4452"], ["1", "#303642"]]);
+  const gBaseB0 = ctx.lin(0, -5, 0, 0, D ? [["0", "#0F131B"], ["1", "#0A0D13"]] : [["0", "#363E4D"], ["1", "#282E3A"]]);
   back0.push(`<rect x="0" y="-5" width="${back0W}" height="5" fill="${gBaseB0}"/>`);
-  back0.push(`<rect x="0" y="-6.2" width="${back0W}" height="1.2" fill="${shadowInk}" opacity="0.14"/>`);
-  const gAoB0 = ctx.lin(0, 0, 30, 0, [["0", shadowInk, D ? 0.22 : 0.14], ["1", shadowInk, 0]]);
+  back0.push(`<rect x="0" y="-6.2" width="${back0W}" height="1.2" fill="${shadowInk}" opacity="${D ? "0.28" : "0.12"}"/>`);
+  const gAoB0 = ctx.lin(0, 0, 30, 0, [["0", shadowInk, D ? 0.36 : 0.10], ["1", shadowInk, 0]]);
   back0.push(`<rect x="0" y="${-WALL_H}" width="30" height="${WALL_H}" fill="${gAoB0}"/>`);
   parts.push(`<g transform="matrix(${CX} ${CY} 0 1 0 0)">${back0.join("")}</g>`);
   // Back0 顶盖与右侧厚度
@@ -771,44 +766,44 @@ function renderRoom(theme) {
   const tB0 = [0, -WALL_H];
   const tB1 = [p10[0], p10[1] - WALL_H];
   const tB1o = [tB1[0] - capW * IX, tB1[1] - capW * IY];
-  parts.push(`<polygon points="${polyStr([tB0, tB1, tB1o, tL1o])}" fill="${D ? "#5E6485" : "#F3F0E9"}"/>`);
-  const gEdgeR = ctx.lin(0, -WALL_H, 0, 0, D ? [["0", "#585E7D"], ["1", "#494F6D"]] : [["0", "#EBE7DF"], ["1", "#D8D2C8"]]);
+  parts.push(`<polygon points="${polyStr([tB0, tB1, tB1o, tL1o])}" fill="${D ? "#2B3447" : "#F8F9FB"}"/>`);
+  const gEdgeR = ctx.lin(0, -WALL_H, 0, 0, D ? [["0", "#262E41"], ["1", "#1D2433"]] : [["0", "#EEF0F4"], ["1", "#DFE3EA"]]);
   parts.push(`<g transform="matrix(${-IX} ${-IY} 0 1 ${f(tB1[0])} ${f(tB1[1] + WALL_H)})"><rect x="0" y="${-WALL_H}" width="${capW}" height="${WALL_H}" fill="${gEdgeR}"/></g>`);
 
   // =====================================================================
-  // 6. Bay 1 后墙（i=9.0, c=8.8..11.8, 满高 88px：浅橡木竖格栅 + 现代监控屏）
+  // 6. Bay 1 后墙（i=9.0, c=8.8..11.8, 满高 88px：浅橡木/烟熏胡桃竖格栅 + 现代监控屏）
   //    背靠中央 C 位协作「答疑台」help-desk
   // =====================================================================
   const b1Origin = rawPt(8.8, 9.0, 0);
   const b1W = 3.0 * T; // 120px
   const back1 = [];
-  const gBack1 = ctx.lin(0, 0, b1W, 0, D ? [["0", "#4A506D"], ["1", "#4F5674"]] : [["0", "#EFECE5"], ["1", "#EAE5DC"]]);
+  const gBack1 = ctx.lin(0, 0, b1W, 0, D ? [["0", "#1D2434"], ["1", "#222A3C"]] : [["0", "#F3F5F8"], ["1", "#ECEFF3"]]);
   back1.push(`<rect x="0" y="${-WALL_H}" width="${b1W}" height="${WALL_H}" fill="${gBack1}"/>`);
   drawSlats(back1, D, 10, b1W - 10, -84, -5);
   // 居中数据监控大屏
-  back1.push(`<rect x="18" y="-76" width="84" height="32" rx="2" fill="${D ? "#191E2F" : "#2D3440"}"/>`);
-  back1.push(`<rect x="20.5" y="-73.5" width="79" height="27" rx="1" fill="${D ? "#1A2542" : "#1F2940"}"/>`);
-  back1.push(`<path d="M36.3 -73.5V-46.5M52.1 -73.5V-46.5M67.9 -73.5V-46.5M83.7 -73.5V-46.5M20.5 -64.5H99.5M20.5 -55.5H99.5" fill="none" stroke="#2D3C63" stroke-width="0.65"/>`);
-  back1.push(`<polyline points="25.5,-54 32,-58.5 39,-55.5 46,-62.5 53,-66" fill="none" stroke="#62DFB4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`);
-  back1.push(`<circle cx="25.5" cy="-54" r="1.1" fill="#62DFB4"/><circle cx="39" cy="-55.5" r="1.1" fill="#62DFB4"/><circle cx="53" cy="-66" r="1.1" fill="#62DFB4"/>`);
-  back1.push(`<rect x="60" y="-57" width="3.2" height="6" rx="0.4" fill="#6BA4F2"/>`);
-  back1.push(`<rect x="65" y="-61" width="3.2" height="10" rx="0.4" fill="#6BA4F2"/>`);
-  back1.push(`<rect x="70" y="-59" width="3.2" height="8" rx="0.4" fill="#F09473"/>`);
-  back1.push(`<rect x="75" y="-64" width="3.2" height="13" rx="0.4" fill="#6BA4F2"/>`);
-  back1.push(`<rect x="80" y="-67" width="3.2" height="16" rx="0.4" fill="#62DFB4"/>`);
-  back1.push(`<circle cx="90" cy="-60" r="6" fill="none" stroke="#F09473" stroke-width="2.6" stroke-dasharray="21 17" transform="rotate(-90 90 -60)"/>`);
-  back1.push(`<circle cx="90" cy="-60" r="6" fill="none" stroke="#62DFB4" stroke-width="2.6" stroke-dasharray="10 28" stroke-dashoffset="-21" transform="rotate(-90 90 -60)"/>`);
+  back1.push(`<rect x="18" y="-76" width="84" height="32" rx="2" fill="${D ? "#0D111A" : "#262D3B"}"/>`);
+  back1.push(`<rect x="20.5" y="-73.5" width="79" height="27" rx="1" fill="${D ? "#0E1729" : "#182132"}"/>`);
+  back1.push(`<path d="M36.3 -73.5V-46.5M52.1 -73.5V-46.5M67.9 -73.5V-46.5M83.7 -73.5V-46.5M20.5 -64.5H99.5M20.5 -55.5H99.5" fill="none" stroke="${D ? "#1D2E4D" : "#283754"}" stroke-width="0.65"/>`);
+  back1.push(`<polyline points="25.5,-54 32,-58.5 39,-55.5 46,-62.5 53,-66" fill="none" stroke="#34D399" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`);
+  back1.push(`<circle cx="25.5" cy="-54" r="1.1" fill="#34D399"/><circle cx="39" cy="-55.5" r="1.1" fill="#34D399"/><circle cx="53" cy="-66" r="1.1" fill="#34D399"/>`);
+  back1.push(`<rect x="60" y="-57" width="3.2" height="6" rx="0.4" fill="#38BDF8"/>`);
+  back1.push(`<rect x="65" y="-61" width="3.2" height="10" rx="0.4" fill="#38BDF8"/>`);
+  back1.push(`<rect x="70" y="-59" width="3.2" height="8" rx="0.4" fill="#FB923C"/>`);
+  back1.push(`<rect x="75" y="-64" width="3.2" height="13" rx="0.4" fill="#38BDF8"/>`);
+  back1.push(`<rect x="80" y="-67" width="3.2" height="16" rx="0.4" fill="#34D399"/>`);
+  back1.push(`<circle cx="90" cy="-60" r="6" fill="none" stroke="#FB923C" stroke-width="2.6" stroke-dasharray="21 17" transform="rotate(-90 90 -60)"/>`);
+  back1.push(`<circle cx="90" cy="-60" r="6" fill="none" stroke="#34D399" stroke-width="2.6" stroke-dasharray="10 28" stroke-dashoffset="-21" transform="rotate(-90 90 -60)"/>`);
   // 轨道射灯
-  back1.push(`<rect x="8" y="-85.5" width="${b1W - 16}" height="1.6" rx="0.6" fill="${D ? "#1B2030" : "#2D3440"}"/>`);
+  back1.push(`<rect x="8" y="-85.5" width="${b1W - 16}" height="1.6" rx="0.6" fill="${D ? "#0D111A" : "#262D3B"}"/>`);
   for (const lx of [26, 60, 94]) {
-    back1.push(`<g transform="translate(${lx} -85) rotate(-18)"><rect x="-1.1" y="1" width="2.2" height="2.4" rx="0.4" fill="${D ? "#383F57" : "#5D6575"}"/><rect x="-2.4" y="2.6" width="4.8" height="6" rx="1.1" fill="${D ? "#1B2030" : "#2D3440"}"/><circle cx="0" cy="9.4" r="1.5" fill="${D ? "#FFE7A3" : "#FFF2C9"}"/></g>`);
+    back1.push(`<g transform="translate(${lx} -85) rotate(-18)"><rect x="-1.1" y="1" width="2.2" height="2.4" rx="0.4" fill="${D ? "#222938" : "#5B6475"}"/><rect x="-2.4" y="2.6" width="4.8" height="6" rx="1.1" fill="${D ? "#0D111A" : "#262D3B"}"/><circle cx="0" cy="9.4" r="1.5" fill="${D ? "#FFE7A3" : "#FFF3CE"}"/></g>`);
   }
   if (D) {
-    const gW1 = ctx.rad(20, -56, 46, [["0", "#FFE296", 0.24], ["0.55", "#FFD47A", 0.08], ["1", "#FFD47A", 0]]);
+    const gW1 = ctx.rad(20, -56, 48, [["0", "#FFE296", 0.22], ["0.55", "#FFD47A", 0.07], ["1", "#FFD47A", 0]]);
     back1.push(`<rect x="0" y="${-WALL_H}" width="${b1W}" height="${WALL_H}" fill="${gW1}"/>`);
   }
   back1.push(`<rect x="0" y="-5" width="${b1W}" height="5" fill="${gBaseB0}"/>`);
-  back1.push(`<rect x="0" y="-6.2" width="${b1W}" height="1.2" fill="${shadowInk}" opacity="0.14"/>`);
+  back1.push(`<rect x="0" y="-6.2" width="${b1W}" height="1.2" fill="${shadowInk}" opacity="${D ? "0.28" : "0.12"}"/>`);
   parts.push(`<g transform="matrix(${CX} ${CY} 0 1 ${f(b1Origin[0])} ${f(b1Origin[1])})">${back1.join("")}</g>`);
   // Back1 顶盖与右侧厚度、左侧端封
   const b1R = rawPt(11.8, 9.0, 0);
@@ -816,7 +811,7 @@ function renderRoom(theme) {
   const tB1R = [b1R[0], b1R[1] - WALL_H];
   const tB1Lo = [tB1L[0] - capW * IX, tB1L[1] - capW * IY];
   const tB1Ro = [tB1R[0] - capW * IX, tB1R[1] - capW * IY];
-  parts.push(`<polygon points="${polyStr([tB1L, tB1R, tB1Ro, tB1Lo])}" fill="${D ? "#5E6485" : "#F3F0E9"}"/>`);
+  parts.push(`<polygon points="${polyStr([tB1L, tB1R, tB1Ro, tB1Lo])}" fill="${D ? "#2B3447" : "#F8F9FB"}"/>`);
   parts.push(`<g transform="matrix(${-IX} ${-IY} 0 1 ${f(tB1R[0])} ${f(tB1R[1] + WALL_H)})"><rect x="0" y="${-WALL_H}" width="${capW}" height="${WALL_H}" fill="${gEdgeR}"/></g>`);
   parts.push(`<g transform="matrix(${-IX} ${-IY} 0 1 ${f(b1Origin[0])} ${f(b1Origin[1])})"><rect x="0" y="${-WALL_H}" width="${capW}" height="${WALL_H}" fill="${gEdgeL0}"/></g>`);
 
@@ -826,40 +821,40 @@ function renderRoom(theme) {
   pushLowLeftWall(parts, ctx, 2.2, 9.0, 14.4, LOW_WALL_H, D, shadowInk);
 
   // =====================================================================
-  // 8. Bay 2 后墙（i=14.4, c=11.8..14.6, 满高 88px：浅白微水泥 + 敏捷看板）
+  // 8. Bay 2 后墙（i=14.4, c=11.8..14.6, 满高 88px：纯净建筑白 / 深曜石微水泥 + 敏捷看板）
   // =====================================================================
   const b2Origin = rawPt(11.8, 14.4, 0);
   const b2W = 2.8 * T; // 112px
   const back2 = [];
-  const gBack2 = ctx.lin(0, 0, b2W, 0, D ? [["0", "#4A506D"], ["1", "#484E6B"]] : [["0", "#EFECE5"], ["1", "#EAE5DC"]]);
+  const gBack2 = ctx.lin(0, 0, b2W, 0, D ? [["0", "#1D2434"], ["1", "#1A202E"]] : [["0", "#F3F5F8"], ["1", "#ECEFF3"]]);
   back2.push(`<rect x="0" y="${-WALL_H}" width="${b2W}" height="${WALL_H}" fill="${gBack2}"/>`);
   // 极简磁吸敏捷看板
-  back2.push(`<rect x="23" y="-73.8" width="66" height="36" rx="1.4" fill="${shadowInk}" opacity="0.14"/>`);
-  back2.push(`<rect x="22" y="-75" width="66" height="36" rx="1.4" fill="${D ? "#384057" : "#4A5466"}"/>`);
-  back2.push(`<rect x="24" y="-73" width="62" height="32" rx="0.7" fill="${D ? "#6E7494" : "#FAF9F5"}"/>`);
-  back2.push(`<path d="M44.7 -73V-44M65.3 -73V-44" fill="none" stroke="${D ? "#515878" : "#D4D8DF"}" stroke-width="0.75"/>`);
-  back2.push(`<rect x="26" y="-70.8" width="16" height="3" rx="0.7" fill="${D ? "#4E6EA8" : "#5D87C8"}"/>`);
-  back2.push(`<rect x="47" y="-70.8" width="16" height="3" rx="0.7" fill="${D ? "#A6894A" : "#E5BE62"}"/>`);
-  back2.push(`<rect x="68" y="-70.8" width="16" height="3" rx="0.7" fill="${D ? "#618C77" : "#78A98E"}"/>`);
+  back2.push(`<rect x="23" y="-73.8" width="66" height="36" rx="1.4" fill="${shadowInk}" opacity="${D ? "0.32" : "0.12"}"/>`);
+  back2.push(`<rect x="22" y="-75" width="66" height="36" rx="1.4" fill="${D ? "#252F42" : "#3E4756"}"/>`);
+  back2.push(`<rect x="24" y="-73" width="62" height="32" rx="0.7" fill="${D ? "#3D4961" : "#F8F9FB"}"/>`);
+  back2.push(`<path d="M44.7 -73V-44M65.3 -73V-44" fill="none" stroke="${D ? "#2D384C" : "#D3D9E2"}" stroke-width="0.75"/>`);
+  back2.push(`<rect x="26" y="-70.8" width="16" height="3" rx="0.7" fill="${D ? "#38BDF8" : "#2563EB"}"/>`);
+  back2.push(`<rect x="47" y="-70.8" width="16" height="3" rx="0.7" fill="${D ? "#B89348" : "#E3BA5D"}"/>`);
+  back2.push(`<rect x="68" y="-70.8" width="16" height="3" rx="0.7" fill="${D ? "#3B9C7B" : "#10B981"}"/>`);
   for (const [nx, ny, nc] of [
-    [27, -65, "#9FC9F0"], [35.5, -65, "#FCE18A"], [27, -56, "#FCE18A"],
-    [48, -65, "#A9DFB4"], [56.5, -65, "#F5B8C8"], [48, -56, "#9FC9F0"],
-    [69, -65, "#A9DFB4"], [69, -56, "#A9DFB4"],
+    [27, -65, D ? "#5C89B5" : "#BFDBFE"], [35.5, -65, D ? "#B89F58" : "#FDE68A"], [27, -56, D ? "#B89F58" : "#FDE68A"],
+    [48, -65, D ? "#5B9B7E" : "#A7F3D0"], [56.5, -65, D ? "#A87082" : "#FECDD3"], [48, -56, D ? "#5C89B5" : "#BFDBFE"],
+    [69, -65, D ? "#5B9B7E" : "#A7F3D0"], [69, -56, D ? "#5B9B7E" : "#A7F3D0"],
   ]) {
-    back2.push(`<rect x="${nx}" y="${ny}" width="6.5" height="6.5" rx="0.5" fill="${D ? toDarkHex(nc) : nc}"/>`);
+    back2.push(`<rect x="${nx}" y="${ny}" width="6.5" height="6.5" rx="0.5" fill="${nc}"/>`);
   }
-  back2.push(`<rect x="25" y="-42.5" width="60" height="1.6" rx="0.5" fill="${D ? "#384057" : "#646D7E"}"/>`);
+  back2.push(`<rect x="25" y="-42.5" width="60" height="1.6" rx="0.5" fill="${D ? "#1E2636" : "#5D6677"}"/>`);
   // 轨道射灯
-  back2.push(`<rect x="10" y="-85.5" width="${b2W - 20}" height="1.6" rx="0.6" fill="${D ? "#1B2030" : "#2D3440"}"/>`);
+  back2.push(`<rect x="10" y="-85.5" width="${b2W - 20}" height="1.6" rx="0.6" fill="${D ? "#0D111A" : "#262D3B"}"/>`);
   for (const lx of [28, 56, 84]) {
-    back2.push(`<g transform="translate(${lx} -85) rotate(-18)"><rect x="-1.1" y="1" width="2.2" height="2.4" rx="0.4" fill="${D ? "#383F57" : "#5D6575"}"/><rect x="-2.4" y="2.6" width="4.8" height="6" rx="1.1" fill="${D ? "#1B2030" : "#2D3440"}"/><circle cx="0" cy="9.4" r="1.5" fill="${D ? "#FFE7A3" : "#FFF2C9"}"/></g>`);
+    back2.push(`<g transform="translate(${lx} -85) rotate(-18)"><rect x="-1.1" y="1" width="2.2" height="2.4" rx="0.4" fill="${D ? "#222938" : "#5B6475"}"/><rect x="-2.4" y="2.6" width="4.8" height="6" rx="1.1" fill="${D ? "#0D111A" : "#262D3B"}"/><circle cx="0" cy="9.4" r="1.5" fill="${D ? "#FFE7A3" : "#FFF3CE"}"/></g>`);
   }
   if (D) {
-    const gW2 = ctx.rad(16, -56, 46, [["0", "#FFE296", 0.24], ["0.55", "#FFD47A", 0.08], ["1", "#FFD47A", 0]]);
+    const gW2 = ctx.rad(16, -56, 48, [["0", "#FFE296", 0.22], ["0.55", "#FFD47A", 0.07], ["1", "#FFD47A", 0]]);
     back2.push(`<rect x="0" y="${-WALL_H}" width="${b2W}" height="${WALL_H}" fill="${gW2}"/>`);
   }
   back2.push(`<rect x="0" y="-5" width="${b2W}" height="5" fill="${gBaseB0}"/>`);
-  back2.push(`<rect x="0" y="-6.2" width="${b2W}" height="1.2" fill="${shadowInk}" opacity="0.14"/>`);
+  back2.push(`<rect x="0" y="-6.2" width="${b2W}" height="1.2" fill="${shadowInk}" opacity="${D ? "0.28" : "0.12"}"/>`);
   parts.push(`<g transform="matrix(${CX} ${CY} 0 1 ${f(b2Origin[0])} ${f(b2Origin[1])})">${back2.join("")}</g>`);
   // Back2 顶盖与右侧厚度、左侧端封
   const b2R = rawPt(14.6, 14.4, 0);
@@ -867,7 +862,7 @@ function renderRoom(theme) {
   const tB2R = [b2R[0], b2R[1] - WALL_H];
   const tB2Lo = [tB2L[0] - capW * IX, tB2L[1] - capW * IY];
   const tB2Ro = [tB2R[0] - capW * IX, tB2R[1] - capW * IY];
-  parts.push(`<polygon points="${polyStr([tB2L, tB2R, tB2Ro, tB2Lo])}" fill="${D ? "#5E6485" : "#F3F0E9"}"/>`);
+  parts.push(`<polygon points="${polyStr([tB2L, tB2R, tB2Ro, tB2Lo])}" fill="${D ? "#2B3447" : "#F8F9FB"}"/>`);
   parts.push(`<g transform="matrix(${-IX} ${-IY} 0 1 ${f(tB2R[0])} ${f(tB2R[1] + WALL_H)})"><rect x="0" y="${-WALL_H}" width="${capW}" height="${WALL_H}" fill="${gEdgeR}"/></g>`);
   parts.push(`<g transform="matrix(${-IX} ${-IY} 0 1 ${f(b2Origin[0])} ${f(b2Origin[1])})"><rect x="0" y="${-WALL_H}" width="${capW}" height="${WALL_H}" fill="${gEdgeL0}"/></g>`);
 

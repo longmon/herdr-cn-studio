@@ -6,7 +6,6 @@
 // Run with: bun tools/bake/bake-room.mjs
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
-import { toDarkHex, mixHex } from "./color.mjs";
 
 const ROOT = resolve(import.meta.dir, "../..");
 
@@ -285,24 +284,20 @@ class RoomCtx {
     this.dark = theme === "dark";
     this.defs = [];
   }
-  col(hex, literal = false) {
-    if (!this.dark || literal) return hex;
-    return toDarkHex(hex);
-  }
-  lin(x1, y1, x2, y2, stops, literal = false) {
+  lin(x1, y1, x2, y2, stops) {
     const id = `g${this.defs.length}`;
     const body = stops
-      .map(([o, h, op]) => `<stop offset="${o}" stop-color="${this.col(h, literal)}"${op !== undefined ? ` stop-opacity="${op}"` : ""}/>`)
+      .map(([o, h, op]) => `<stop offset="${o}" stop-color="${h}"${op !== undefined ? ` stop-opacity="${op}"` : ""}/>`)
       .join("");
     this.defs.push(
       `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}">${body}</linearGradient>`,
     );
     return `url(#${id})`;
   }
-  rad(cx, cy, r, stops, literal = true) {
+  rad(cx, cy, r, stops) {
     const id = `g${this.defs.length}`;
     const body = stops
-      .map(([o, h, op]) => `<stop offset="${o}" stop-color="${this.col(h, literal)}"${op !== undefined ? ` stop-opacity="${op}"` : ""}/>`)
+      .map(([o, h, op]) => `<stop offset="${o}" stop-color="${h}"${op !== undefined ? ` stop-opacity="${op}"` : ""}/>`)
       .join("");
     this.defs.push(
       `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}">${body}</radialGradient>`,
@@ -361,9 +356,9 @@ function renderRoom(theme) {
   const D = ctx.dark;
   const parts = [];
 
-  // 配色板：Light 现代温暖橡木 + 清爽微水泥 + 雾蓝/燕麦软装；Dark 沉稳高级深灰蓝夜境 + 柔和暖灯
-  const shadowInk = D ? "#2B2542" : "#5D4F58";
-  const castShadowFill = D ? "#2C273B" : "#6A5C56";
+  // 配色板：Light 纯净建筑白 (#F7F8FA) + 中性浅白橡木 + 雾灰蓝软装；Dark 深曜石蓝灰 (#141924~#1E2636) + 柔和暖灯冷暖对比
+  const shadowInk = D ? "#070A10" : "#3E4A5C";
+  const castShadowFill = D ? "#090D14" : "#4F5A6A";
 
   // 1. 房间外框柔和三层投影与楼板双侧厚度
   const p00 = floorPt(0, 0);
@@ -380,30 +375,29 @@ function renderRoom(theme) {
       [p11[0] - 2, p11[1] + dy],
       [p01[0] - 2, p01[1] + dy],
     ];
-    parts.push(`<polygon points="${polyPts(sPts)}" stroke="${shadowInk}" stroke-width="${sw}" stroke-linejoin="round" fill="${shadowInk}" opacity="${D ? "0.14" : "0.06"}"/>`);
+    parts.push(`<polygon points="${polyPts(sPts)}" stroke="${shadowInk}" stroke-width="${sw}" stroke-linejoin="round" fill="${shadowInk}" opacity="${D ? "0.28" : "0.05"}"/>`);
   }
 
   // 楼板前沿与右侧厚度
-  const gSlabFront = ctx.lin(0, 0, 0, slabDrop, D ? [["0", "#454A63"], ["1", "#383C52"]] : [["0", "#C8B89F"], ["1", "#B19E82"]], true);
-  const gSlabSide = ctx.lin(0, 0, 0, slabDrop, D ? [["0", "#3D4159"], ["1", "#323549"]] : [["0", "#BBA88E"], ["1", "#A28E73"]], true);
+  const gSlabFront = ctx.lin(0, 0, 0, slabDrop, D ? [["0", "#1A2130"], ["1", "#131823"]] : [["0", "#C5CAD3"], ["1", "#AAB2BE"]]);
+  const gSlabSide = ctx.lin(0, 0, 0, slabDrop, D ? [["0", "#151B27"], ["1", "#10141E"]] : [["0", "#B5BCC7"], ["1", "#99A2B0"]]);
   parts.push(`<g transform="matrix(${CX} ${CY} 0 1 ${f(p01[0])} ${f(p01[1])})"><rect x="0" y="0" width="${FLOOR_W}" height="${slabDrop}" fill="${gSlabFront}"/></g>`);
   parts.push(`<g transform="matrix(${-IX} ${-IY} 0 1 ${f(p11[0])} ${f(p11[1])})"><rect x="0" y="0" width="${FLOOR_D}" height="${slabDrop}" fill="${gSlabSide}"/></g>`);
 
-  // 2. 浅橡木暖色拼接木地板底面
+  // 2. 中性浅白橡木 / 深曜石橡木拼接木地板底面
   const gFloor = ctx.lin(
     593.84, 0, -94.5, 457.82,
-    D ? [["0", "#4C526B"], ["0.55", "#444960"], ["1", "#3C4157"]] : [["0", "#EFE7DA"], ["0.55", "#E7DCCB"], ["1", "#DDD0BC"]],
-    true,
+    D ? [["0", "#202838"], ["0.55", "#1A212E"], ["1", "#151B26"]] : [["0", "#EFECE8"], ["0.55", "#E8E4DF"], ["1", "#DFDBD5"]],
   );
   parts.push(`<polygon points="${polyPts([p00, p10, p11, p01])}" fill="${gFloor}"/>`);
 
   // 地板局部空间（在 floorMat 坐标系内 0..860 × 0..376）
   const floorInner = [];
 
-  // 2.1 错缝浅橡木木板拼接纹理（沿 x 轴长条铺设，低对比不抢人物）
+  // 2.1 错缝浅白橡木 / 深曜石木板拼接纹理（沿 x 轴长条铺设，低对比不抢人物）
   const plankH = 23.5; // 376 / 16 = 23.5 exact!
-  const plankColorsLight = ["#E4D6C0", "#F4ECE0", "#DDCFBA", "#EDE4D5"];
-  const plankColorsDark = ["#42485E", "#525872", "#3E4359", "#4A5068"];
+  const plankColorsLight = ["#E5E0DA", "#F3F1EE", "#DDD8D2", "#EBE8E4"];
+  const plankColorsDark = ["#181F2D", "#242D3E", "#161C28", "#1D2535"];
   const randWood = mulberry32(202605);
   let woodSeamD = "";
   for (let row = 0; row < 16; row++) {
@@ -416,14 +410,14 @@ function renderRoom(theme) {
       if (ex - sx > 1) {
         const pal = D ? plankColorsDark : plankColorsLight;
         const fill = pal[Math.floor(randWood() * pal.length)];
-        const op = (0.14 + randWood() * 0.14).toFixed(2);
+        const op = (0.16 + randWood() * 0.14).toFixed(2);
         floorInner.push(`<rect x="${f(sx)}" y="${f(y)}" width="${f(ex - sx)}" height="${f(plankH)}" fill="${fill}" opacity="${op}"/>`);
         // 极其克制的木纹细丝
         if (ex - sx > 44) {
           const gy = f(y + 6 + randWood() * 11);
           const gl = f(Math.min(ex - sx - 16, 28 + randWood() * 34));
           const gx = f(sx + 8 + randWood() * (ex - sx - gl - 12));
-          floorInner.push(`<line x1="${gx}" y1="${gy}" x2="${f(Number(gx) + Number(gl))}" y2="${gy}" stroke="${D ? "#2E3347" : "#BEA98C"}" stroke-width="0.6" stroke-opacity="${D ? "0.22" : "0.18"}"/>`);
+          floorInner.push(`<line x1="${gx}" y1="${gy}" x2="${f(Number(gx) + Number(gl))}" y2="${gy}" stroke="${D ? "#0F141E" : "#C8C2BA"}" stroke-width="0.6" stroke-opacity="${D ? "0.28" : "0.18"}"/>`);
         }
         if (ex < FLOOR_W - 0.5) {
           woodSeamD += `M${f(ex)} ${f(y)}V${f(y + plankH)}`;
@@ -433,7 +427,7 @@ function renderRoom(theme) {
     }
     if (row > 0) woodSeamD += `M0 ${f(y)}H${FLOOR_W}`;
   }
-  floorInner.push(`<path d="${woodSeamD}" fill="none" stroke="${D ? "#2B3044" : "#C4B196"}" stroke-width="0.65" stroke-opacity="${D ? "0.35" : "0.32"}"/>`);
+  floorInner.push(`<path d="${woodSeamD}" fill="none" stroke="${D ? "#0D111A" : "#C7C1B8"}" stroke-width="0.65" stroke-opacity="${D ? "0.45" : "0.30"}"/>`);
 
   // 2.2 极淡的全局环境肌理晕染（增加空间呼吸感）
   const randDust = mulberry32(8841);
@@ -442,8 +436,8 @@ function renderRoom(theme) {
     const cy = f(randDust() * FLOOR_D);
     const rx = f(48 + randDust() * 64);
     const ry = f(26 + randDust() * 32);
-    const lightCol = k % 2 === 0 ? "#FFFFFF" : "#C7B69B";
-    const darkCol = k % 2 === 0 ? "#6C7499" : "#2D3145";
+    const lightCol = k % 2 === 0 ? "#FFFFFF" : "#C6CDD6";
+    const darkCol = k % 2 === 0 ? "#2E3B52" : "#0F131C";
     floorInner.push(`<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${D ? darkCol : lightCol}" opacity="${(0.03 + randDust() * 0.03).toFixed(2)}"/>`);
   }
 
@@ -451,22 +445,22 @@ function renderRoom(theme) {
   const dc = ZONES.devCarpet;
   const dcx = dc.c * T, dcy = dc.i * T, dcw = dc.w * T, dch = dc.d * T;
   // 左半区现代冷灰/雾蓝编织大地毯
-  floorInner.push(`<rect x="${f(dcx + 1.8)}" y="${f(dcy + 2.6)}" width="${f(dcw)}" height="${f(dch)}" rx="10" fill="${shadowInk}" opacity="${D ? "0.24" : "0.14"}"/>`);
-  floorInner.push(`<rect x="${f(dcx)}" y="${f(dcy)}" width="${f(dcw)}" height="${f(dch)}" rx="10" fill="${D ? "#3A4461" : "#D5DDE5"}"/>`);
+  floorInner.push(`<rect x="${f(dcx + 1.8)}" y="${f(dcy + 2.6)}" width="${f(dcw)}" height="${f(dch)}" rx="10" fill="${shadowInk}" opacity="${D ? "0.36" : "0.11"}"/>`);
+  floorInner.push(`<rect x="${f(dcx)}" y="${f(dcy)}" width="${f(dcw)}" height="${f(dch)}" rx="10" fill="${D ? "#1B2436" : "#D8E0EA"}"/>`);
   // 极简织物双线内边 + 淡淡中线纹理
-  floorInner.push(`<rect x="${f(dcx + 6)}" y="${f(dcy + 6)}" width="${f(dcw - 12)}" height="${f(dch - 12)}" rx="7" fill="none" stroke="${D ? "#566389" : "#B8C6D4"}" stroke-width="1.2"/>`);
-  floorInner.push(`<line x1="${f(dcx + 12)}" y1="${f(dcy + dch * 0.5)}" x2="${f(dcx + dcw - 12)}" y2="${f(dcy + dch * 0.5)}" stroke="${D ? "#4C587A" : "#C4D0DC"}" stroke-width="0.9" stroke-opacity="0.7" stroke-dasharray="6 5"/>`);
+  floorInner.push(`<rect x="${f(dcx + 6)}" y="${f(dcy + 6)}" width="${f(dcw - 12)}" height="${f(dch - 12)}" rx="7" fill="none" stroke="${D ? "#2C3952" : "#BAC6D6"}" stroke-width="1.2"/>`);
+  floorInner.push(`<line x1="${f(dcx + 12)}" y1="${f(dcy + dch * 0.5)}" x2="${f(dcx + dcw - 12)}" y2="${f(dcy + dch * 0.5)}" stroke="${D ? "#253147" : "#C6D1DE"}" stroke-width="0.9" stroke-opacity="0.7" stroke-dasharray="6 5"/>`);
 
   // 6 张工位岛微色差子垫（与岛屏风三色低调呼应）
   const padPalLight = [
-    { fill: "#E5D3CD", rim: "#D4ACA3" }, // 雾珊瑚
-    { fill: "#C9D4E6", rim: "#9EB2D4" }, // 雾蓝
-    { fill: "#E4DCCA", rim: "#CEBC95" }, // 暖麦
+    { fill: "#E6D6D3", rim: "#D2B0AA" }, // 雾珊瑚
+    { fill: "#CED8EA", rim: "#A3B7D9" }, // 雾蓝
+    { fill: "#E4E0D8", rim: "#CCC4B6" }, // 暖燕麦中性
   ];
   const padPalDark = [
-    { fill: "#4F4A65", rim: "#725B72" },
-    { fill: "#404C70", rim: "#566A9E" },
-    { fill: "#514F61", rim: "#766D5E" },
+    { fill: "#272530", rim: "#463942" },
+    { fill: "#1E2940", rim: "#32476D" },
+    { fill: "#262831", rim: "#42403C" },
   ];
   ISLANDS.forEach((is, idx) => {
     const px = (is.c - 0.14) * T;
@@ -474,40 +468,40 @@ function renderRoom(theme) {
     const pw = 3.08 * T;
     const ph = 2.08 * T;
     const pal = (D ? padPalDark : padPalLight)[ZONES.islandPadColors[idx]];
-    floorInner.push(`<rect x="${f(px + 1.2)}" y="${f(py + 1.8)}" width="${f(pw)}" height="${f(ph)}" rx="7" fill="${shadowInk}" opacity="${D ? "0.18" : "0.10"}"/>`);
-    floorInner.push(`<rect x="${f(px)}" y="${f(py)}" width="${f(pw)}" height="${f(ph)}" rx="7" fill="${pal.fill}" opacity="${D ? "0.85" : "0.86"}"/>`);
+    floorInner.push(`<rect x="${f(px + 1.2)}" y="${f(py + 1.8)}" width="${f(pw)}" height="${f(ph)}" rx="7" fill="${shadowInk}" opacity="${D ? "0.28" : "0.08"}"/>`);
+    floorInner.push(`<rect x="${f(px)}" y="${f(py)}" width="${f(pw)}" height="${f(ph)}" rx="7" fill="${pal.fill}" opacity="${D ? "0.92" : "0.88"}"/>`);
     floorInner.push(`<rect x="${f(px + 4)}" y="${f(py + 4)}" width="${f(pw - 8)}" height="${f(ph - 8)}" rx="4.5" fill="none" stroke="${pal.rim}" stroke-width="1" stroke-opacity="0.85"/>`);
   });
 
-  // 右上咖啡吧浅灰水磨石区地垫
+  // 右上咖啡吧清透浅灰水磨石区地垫
   const bm = ZONES.barMat;
   const bmx = bm.c * T, bmy = bm.i * T, bmw = bm.w * T, bmh = bm.d * T;
-  floorInner.push(`<rect x="${f(bmx + 1.5)}" y="${f(bmy + 2.2)}" width="${f(bmw)}" height="${f(bmh)}" rx="8" fill="${shadowInk}" opacity="${D ? "0.22" : "0.12"}"/>`);
-  floorInner.push(`<rect x="${f(bmx)}" y="${f(bmy)}" width="${f(bmw)}" height="${f(bmh)}" rx="8" fill="${D ? "#43485E" : "#E5DFD5"}"/>`);
-  floorInner.push(`<rect x="${f(bmx + 5)}" y="${f(bmy + 5)}" width="${f(bmw - 10)}" height="${f(bmh - 10)}" rx="5.5" fill="none" stroke="${D ? "#5B607A" : "#CBC3B6"}" stroke-width="1.1"/>`);
+  floorInner.push(`<rect x="${f(bmx + 1.5)}" y="${f(bmy + 2.2)}" width="${f(bmw)}" height="${f(bmh)}" rx="8" fill="${shadowInk}" opacity="${D ? "0.34" : "0.10"}"/>`);
+  floorInner.push(`<rect x="${f(bmx)}" y="${f(bmy)}" width="${f(bmw)}" height="${f(bmh)}" rx="8" fill="${D ? "#1E2433" : "#E7E9ED"}"/>`);
+  floorInner.push(`<rect x="${f(bmx + 5)}" y="${f(bmy + 5)}" width="${f(bmw - 10)}" height="${f(bmh - 10)}" rx="5.5" fill="none" stroke="${D ? "#2F384D" : "#CFD4DC"}" stroke-width="1.1"/>`);
   // 极其克制的水磨石斑点（低透明）
   const randTer = mulberry32(4172);
   for (let k = 0; k < 28; k++) {
     const tx = f(bmx + 10 + randTer() * (bmw - 20));
     const ty = f(bmy + 10 + randTer() * (bmh - 20));
     const tr = f(1 + randTer() * 1.4);
-    const tc = k % 3 === 0 ? (D ? "#7680A3" : "#B5ABA0") : k % 3 === 1 ? (D ? "#6B867C" : "#9BB0A1") : (D ? "#8C7D68" : "#C9B79B");
-    floorInner.push(`<circle cx="${tx}" cy="${ty}" r="${tr}" fill="${tc}" opacity="${D ? "0.25" : "0.35"}"/>`);
+    const tc = k % 3 === 0 ? (D ? "#3D4963" : "#AAB2BE") : k % 3 === 1 ? (D ? "#33504B" : "#93ADA2") : (D ? "#574D40" : "#C4B6A4");
+    floorInner.push(`<circle cx="${tx}" cy="${ty}" r="${tr}" fill="${tc}" opacity="${D ? "0.36" : "0.35"}"/>`);
   }
 
   // 右下现代大号几何圆地毯（托住沙发、茶几、双豆袋、落地灯）
   const lr = ZONES.loungeRug;
   const lcx = lr.c * T, lcy = lr.i * T, lrr = lr.r * T;
-  floorInner.push(`<circle cx="${f(lcx + 1.8)}" cy="${f(lcy + 2.8)}" r="${f(lrr)}" fill="${shadowInk}" opacity="${D ? "0.26" : "0.14"}"/>`);
-  floorInner.push(`<circle cx="${f(lcx)}" cy="${f(lcy)}" r="${f(lrr)}" fill="${D ? "#4E4F69" : "#F3EDE2"}"/>`);
-  floorInner.push(`<circle cx="${f(lcx)}" cy="${f(lcy)}" r="${f(lrr * 0.90)}" fill="none" stroke="${D ? "#8C7259" : "#C99F78"}" stroke-width="3.6" stroke-opacity="${D ? "0.75" : "0.88"}"/>`);
-  floorInner.push(`<circle cx="${f(lcx)}" cy="${f(lcy)}" r="${f(lrr * 0.72)}" fill="none" stroke="${D ? "#5D7D73" : "#8EA898"}" stroke-width="2" stroke-opacity="${D ? "0.72" : "0.82"}"/>`);
-  floorInner.push(`<circle cx="${f(lcx)}" cy="${f(lcy)}" r="${f(lrr * 0.44)}" fill="${D ? "#575974" : "#EBE3D6"}" opacity="0.55"/>`);
+  floorInner.push(`<circle cx="${f(lcx + 1.8)}" cy="${f(lcy + 2.8)}" r="${f(lrr)}" fill="${shadowInk}" opacity="${D ? "0.38" : "0.11"}"/>`);
+  floorInner.push(`<circle cx="${f(lcx)}" cy="${f(lcy)}" r="${f(lrr)}" fill="${D ? "#232B3C" : "#F2F3F5"}"/>`);
+  floorInner.push(`<circle cx="${f(lcx)}" cy="${f(lcy)}" r="${f(lrr * 0.90)}" fill="none" stroke="${D ? "#6F5841" : "#C8A889"}" stroke-width="3.6" stroke-opacity="${D ? "0.78" : "0.86"}"/>`);
+  floorInner.push(`<circle cx="${f(lcx)}" cy="${f(lcy)}" r="${f(lrr * 0.72)}" fill="none" stroke="${D ? "#38554E" : "#8CA69C"}" stroke-width="2" stroke-opacity="${D ? "0.78" : "0.82"}"/>`);
+  floorInner.push(`<circle cx="${f(lcx)}" cy="${f(lcy)}" r="${f(lrr * 0.44)}" fill="${D ? "#283144" : "#E9EBEF"}" opacity="0.65"/>`);
 
   // 4. 窗光斜射到左半区地板（精准对齐 WINDOWS 的 x 与 w）
-  const sunCol = D ? "#9AB8FF" : "#FFF5CE";
-  const sunGlowOp = D ? 0.08 : 0.16;
-  const sunPaneOp = D ? 0.14 : 0.28;
+  const sunCol = D ? "#6BA8FF" : "#F4F9FF";
+  const sunGlowOp = D ? 0.08 : 0.22;
+  const sunPaneOp = D ? 0.14 : 0.34;
   for (const win of WINDOWS) {
     const x0 = win.x;
     const x1 = win.x + win.w;
@@ -547,83 +541,83 @@ function renderRoom(theme) {
       shadows.push(`<polygon points="${cylShadowPoly(item.c, item.i, sh.r, sh.h)}" fill="${castShadowFill}"/>`);
     }
   }
-  floorInner.push(`<g opacity="${D ? "0.34" : "0.24"}">${shadows.join("")}</g>`);
+  floorInner.push(`<g opacity="${D ? "0.46" : "0.20"}">${shadows.join("")}</g>`);
 
-  // 6. 室内灯具暖光地面光池（精准绑定 LAMP 与 PENDANTS）
-  const gLampPool = ctx.rad(LAMP.c * T, LAMP.i * T, D ? 128 : 92, [
-    ["0", "#FFE196", D ? 0.68 : 0.24],
-    ["0.45", "#FFD982", D ? 0.32 : 0.12],
-    ["1", "#FFD982", 0],
-  ], true);
+  // 6. 室内灯具暖光地面光池（精准绑定 LAMP 与 PENDANTS，暗色模式形成冷暖高级对比）
+  const gLampPool = ctx.rad(LAMP.c * T, LAMP.i * T, D ? 132 : 92, [
+    ["0", "#FFE196", D ? 0.56 : 0.22],
+    ["0.45", "#FFD272", D ? 0.24 : 0.10],
+    ["1", "#FFD272", 0],
+  ]);
   floorInner.push(`<rect x="0" y="0" width="${FLOOR_W}" height="${FLOOR_D}" fill="${gLampPool}"/>`);
 
-  PENDANTS.forEach((p, idx) => {
-    const gPen = ctx.rad(p.c * T, (p.i + 0.5) * T, D ? 68 : 48, [
-      ["0", "#FFE4A3", D ? 0.44 : 0.16],
-      ["0.5", "#FFE4A3", D ? 0.19 : 0.07],
-      ["1", "#FFE4A3", 0],
-    ], true);
-    floorInner.push(`<rect x="0" y="0" width="${FLOOR_W}" height="${FLOOR_D}" fill="${gPen}" data-pendant="${idx}"/>`.replace(` data-pendant="${idx}"`, ""));
+  PENDANTS.forEach((p) => {
+    const gPen = ctx.rad(p.c * T, (p.i + 0.5) * T, D ? 74 : 48, [
+      ["0", "#FFE4A3", D ? 0.36 : 0.14],
+      ["0.5", "#FFD77D", D ? 0.14 : 0.06],
+      ["1", "#FFD77D", 0],
+    ]);
+    floorInner.push(`<rect x="0" y="0" width="${FLOOR_W}" height="${FLOOR_D}" fill="${gPen}"/>`);
   });
 
-  // 暗色模式补充后墙数据大屏冷青微光反射
+  // 暗色模式补充后墙数据大屏冰青微光反射（呼应 accent #38BDF8）
   if (D) {
-    const gDashGlow = ctx.rad(520, 12, 54, [
-      ["0", "#5BD6BE", 0.20],
-      ["0.5", "#4BA8D8", 0.09],
-      ["1", "#4BA8D8", 0],
-    ], true);
+    const gDashGlow = ctx.rad(520, 12, 58, [
+      ["0", "#38BDF8", 0.18],
+      ["0.5", "#22D3EE", 0.07],
+      ["1", "#22D3EE", 0],
+    ]);
     floorInner.push(`<rect x="0" y="0" width="${FLOOR_W}" height="${FLOOR_D}" fill="${gDashGlow}"/>`);
   }
 
   parts.push(`<g transform="matrix(${CX} ${CY} ${IX} ${IY} 0 0)">${floorInner.join("")}</g>`);
   // 地板前沿高光线
-  parts.push(`<polyline points="${polyPts([p11, p01])}" fill="none" stroke="${D ? "#7680A8" : "#FFFFFF"}" stroke-opacity="${D ? "0.35" : "0.52"}" stroke-width="1"/>`);
+  parts.push(`<polyline points="${polyPts([p11, p01])}" fill="none" stroke="${D ? "#4B5B7A" : "#FFFFFF"}" stroke-opacity="${D ? "0.38" : "0.65"}" stroke-width="1"/>`);
 
   // =====================================================================
-  // 7. 左墙（c = 0，现代浅灰白微水泥 + 灰蓝吸音毛毡板 + 极简装饰画 + 圆挂钟）
+  // 7. 左墙（c = 0，纯净建筑白 / 深曜石微水泥 + 吸音毛毡板 + 极简装饰画 + 圆挂钟）
   // =====================================================================
   const leftWall = [];
-  const gLeftWall = ctx.lin(0, 0, FLOOR_D, 0, D ? [["0", "#494E6B"], ["0.3", "#4F5573"], ["1", "#3F445F"]] : [["0", "#E7E3DC"], ["0.3", "#ECE8E1"], ["1", "#DDD8CE"]], true);
+  const gLeftWall = ctx.lin(0, 0, FLOOR_D, 0, D ? [["0", "#1C2332"], ["0.3", "#21293B"], ["1", "#171D2A"]] : [["0", "#ECEEF2"], ["0.3", "#F2F4F7"], ["1", "#E4E7ED"]]);
   leftWall.push(`<rect x="0" y="${-WALL_H}" width="${FLOOR_D}" height="${WALL_H}" fill="${gLeftWall}"/>`);
 
   // 左墙细腻竖向墙板分缝与灰蓝吸音毛毡条板区（精准避开 cabinet x=164..228 与拐角绿植）
-  leftWall.push(`<rect x="246" y="-76" width="88" height="44" rx="2" fill="${D ? "#3A445C" : "#CFD7DE"}"/>`);
-  leftWall.push(`<path d="M275 -76V-32M305 -76V-32M246 -54H334" fill="none" stroke="${D ? "#4C5876" : "#BBC5CE"}" stroke-width="1"/>`);
-  leftWall.push(`<rect x="246" y="-76" width="88" height="44" rx="2" fill="none" stroke="${D ? "#566382" : "#DCE2E7"}" stroke-width="0.9"/>`);
+  leftWall.push(`<rect x="246" y="-76" width="88" height="44" rx="2" fill="${D ? "#182030" : "#D4DCE6"}"/>`);
+  leftWall.push(`<path d="M275 -76V-32M305 -76V-32M246 -54H334" fill="none" stroke="${D ? "#28344B" : "#C2CBD8"}" stroke-width="1"/>`);
+  leftWall.push(`<rect x="246" y="-76" width="88" height="44" rx="2" fill="none" stroke="${D ? "#313F59" : "#E4E9F0"}" stroke-width="0.9"/>`);
 
   // 极简竖向墙面细缝装饰
-  leftWall.push(`<path d="M150 ${-WALL_H}V0M236 ${-WALL_H}V0" fill="none" stroke="${D ? "#444963" : "#D4CFC5"}" stroke-width="0.8"/>`);
+  leftWall.push(`<path d="M150 ${-WALL_H}V0M236 ${-WALL_H}V0" fill="none" stroke="${D ? "#161C28" : "#D5DAE2"}" stroke-width="0.8"/>`);
 
   // 装饰画 1（极简包豪斯几何画 · 位于前侧）
-  leftWall.push(`<rect x="25.2" y="-70.4" width="26" height="34" rx="1" fill="${shadowInk}" opacity="0.18"/>`);
-  leftWall.push(`<rect x="24" y="-72" width="26" height="34" rx="1" fill="${D ? "#22273A" : "#343B49"}"/>`);
-  leftWall.push(`<rect x="25.8" y="-70.2" width="22.4" height="30.4" rx="0.4" fill="${D ? "#676C88" : "#F6F3EC"}"/>`);
-  leftWall.push(`<circle cx="35.5" cy="-58.5" r="5.6" fill="${D ? "#6C83A3" : "#6D93B8"}"/>`);
-  leftWall.push(`<path d="M28.5 -44 A8.5 8.5 0 0 1 45.5 -44 Z" fill="${D ? "#9C6E60" : "#D98A73"}"/>`);
-  leftWall.push(`<rect x="28.5" y="-42.5" width="17" height="1.8" fill="${D ? "#5D786C" : "#7EA38C"}"/>`);
+  leftWall.push(`<rect x="25.2" y="-70.4" width="26" height="34" rx="1" fill="${shadowInk}" opacity="${D ? "0.35" : "0.14"}"/>`);
+  leftWall.push(`<rect x="24" y="-72" width="26" height="34" rx="1" fill="${D ? "#0D111A" : "#262D3B"}"/>`);
+  leftWall.push(`<rect x="25.8" y="-70.2" width="22.4" height="30.4" rx="0.4" fill="${D ? "#3A455B" : "#F8F9FB"}"/>`);
+  leftWall.push(`<circle cx="35.5" cy="-58.5" r="5.6" fill="${D ? "#5D82AE" : "#5D88BC"}"/>`);
+  leftWall.push(`<path d="M28.5 -44 A8.5 8.5 0 0 1 45.5 -44 Z" fill="${D ? "#A67160" : "#D98A73"}"/>`);
+  leftWall.push(`<rect x="28.5" y="-42.5" width="17" height="1.8" fill="${D ? "#4F7D72" : "#7BA193"}"/>`);
 
   // 装饰画 2（极简几何山水/建筑线条画 · 位于前段右侧）
-  leftWall.push(`<rect x="65.2" y="-70.4" width="26" height="34" rx="1" fill="${shadowInk}" opacity="0.18"/>`);
-  leftWall.push(`<rect x="64" y="-72" width="26" height="34" rx="1" fill="${D ? "#22273A" : "#343B49"}"/>`);
-  leftWall.push(`<rect x="65.8" y="-70.2" width="22.4" height="30.4" rx="0.4" fill="${D ? "#676C88" : "#F6F3EC"}"/>`);
-  leftWall.push(`<circle cx="79.5" cy="-60.5" r="4.8" fill="${D ? "#A48B58" : "#E6B862"}"/>`);
-  leftWall.push(`<polygon points="65.8,-43.5 74.5,-54.5 83.5,-43.5" fill="${D ? "#5E7B71" : "#7FA591"}"/>`);
-  leftWall.push(`<polygon points="74.2,-43.5 82.5,-52 88.2,-43.5" fill="${D ? "#4A617A" : "#6A8CAE"}"/>`);
+  leftWall.push(`<rect x="65.2" y="-70.4" width="26" height="34" rx="1" fill="${shadowInk}" opacity="${D ? "0.35" : "0.14"}"/>`);
+  leftWall.push(`<rect x="64" y="-72" width="26" height="34" rx="1" fill="${D ? "#0D111A" : "#262D3B"}"/>`);
+  leftWall.push(`<rect x="65.8" y="-70.2" width="22.4" height="30.4" rx="0.4" fill="${D ? "#3A455B" : "#F8F9FB"}"/>`);
+  leftWall.push(`<circle cx="79.5" cy="-60.5" r="4.8" fill="${D ? "#B89352" : "#E5B968"}"/>`);
+  leftWall.push(`<polygon points="65.8,-43.5 74.5,-54.5 83.5,-43.5" fill="${D ? "#4B7A6F" : "#78A091"}"/>`);
+  leftWall.push(`<polygon points="74.2,-43.5 82.5,-52 88.2,-43.5" fill="${D ? "#3E6288" : "#648CB4"}"/>`);
 
   // 极简现代挂钟（无刻度细黑圈 · 位于前段右侧空白墙）
-  leftWall.push(`<circle cx="122.8" cy="-58.8" r="8.2" fill="${shadowInk}" opacity="0.18"/>`);
-  leftWall.push(`<circle cx="122" cy="-60" r="8.2" fill="${D ? "#1E2235" : "#2E3542"}"/>`);
-  leftWall.push(`<circle cx="122" cy="-60" r="6.8" fill="${D ? "#767DA1" : "#FAF9F5"}"/>`);
-  leftWall.push(`<path d="M122 -64.8V-63.7M126.8 -60H125.7M122 -55.2V-56.3M117.2 -60H118.3" stroke="${D ? "#333A52" : "#7A8291"}" stroke-width="0.7" stroke-linecap="round"/>`);
-  leftWall.push(`<path d="M122 -60V-64.4M122 -60L125.4 -58.6" stroke="${D ? "#1E2235" : "#2E3542"}" stroke-width="1.05" stroke-linecap="round" fill="none"/>`);
-  leftWall.push(`<circle cx="122" cy="-60" r="0.9" fill="#D9735B"/>`);
+  leftWall.push(`<circle cx="122.8" cy="-58.8" r="8.2" fill="${shadowInk}" opacity="${D ? "0.35" : "0.14"}"/>`);
+  leftWall.push(`<circle cx="122" cy="-60" r="8.2" fill="${D ? "#0D111A" : "#262D3B"}"/>`);
+  leftWall.push(`<circle cx="122" cy="-60" r="6.8" fill="${D ? "#47556F" : "#FAFBFD"}"/>`);
+  leftWall.push(`<path d="M122 -64.8V-63.7M126.8 -60H125.7M122 -55.2V-56.3M117.2 -60H118.3" stroke="${D ? "#1E2638" : "#7B8596"}" stroke-width="0.7" stroke-linecap="round"/>`);
+  leftWall.push(`<path d="M122 -60V-64.4M122 -60L125.4 -58.6" stroke="${D ? "#0D111A" : "#262D3B"}" stroke-width="1.05" stroke-linecap="round" fill="none"/>`);
+  leftWall.push(`<circle cx="122" cy="-60" r="0.9" fill="#E06C53"/>`);
 
   // 踢脚线 + 阴角 AO
-  const gBaseL = ctx.lin(0, -5, 0, 0, D ? [["0", "#2A2F44"], ["1", "#202436"]] : [["0", "#3D4452"], ["1", "#303642"]], true);
+  const gBaseL = ctx.lin(0, -5, 0, 0, D ? [["0", "#0F131B"], ["1", "#0A0D13"]] : [["0", "#363E4D"], ["1", "#282E3A"]]);
   leftWall.push(`<rect x="0" y="-5" width="${FLOOR_D}" height="5" fill="${gBaseL}"/>`);
-  leftWall.push(`<rect x="0" y="-6.2" width="${FLOOR_D}" height="1.2" fill="${shadowInk}" opacity="0.14"/>`);
-  const gAoL = ctx.lin(FLOOR_D - 32, 0, FLOOR_D, 0, [["0", shadowInk, 0], ["1", shadowInk, D ? 0.22 : 0.14]], true);
+  leftWall.push(`<rect x="0" y="-6.2" width="${FLOOR_D}" height="1.2" fill="${shadowInk}" opacity="${D ? "0.28" : "0.12"}"/>`);
+  const gAoL = ctx.lin(FLOOR_D - 32, 0, FLOOR_D, 0, [["0", shadowInk, 0], ["1", shadowInk, D ? 0.36 : 0.10]]);
   leftWall.push(`<rect x="${FLOOR_D - 32}" y="${-WALL_H}" width="32" height="${WALL_H}" fill="${gAoL}"/>`);
   parts.push(`<g transform="matrix(${-IX} ${-IY} 0 1 ${f(p01[0])} ${f(p01[1])})">${leftWall.join("")}</g>`);
 
@@ -633,16 +627,16 @@ function renderRoom(theme) {
   const capW = 8;
   const tL0o = [tL0[0] - capW * CX, tL0[1] - capW * CY];
   const tL1o = [tL1[0] - capW * CX, tL1[1] - capW * CY];
-  parts.push(`<polygon points="${polyPts([tL0, tL1, tL1o, tL0o])}" fill="${D ? "#5E6485" : "#F3F0E9"}"/>`);
-  const gEdgeL = ctx.lin(0, -WALL_H, 0, 0, D ? [["0", "#555B7A"], ["1", "#484D6B"]] : [["0", "#E4E0D8"], ["1", "#D4CEC4"]], true);
+  parts.push(`<polygon points="${polyPts([tL0, tL1, tL1o, tL0o])}" fill="${D ? "#2B3447" : "#F8F9FB"}"/>`);
+  const gEdgeL = ctx.lin(0, -WALL_H, 0, 0, D ? [["0", "#232B3D"], ["1", "#1C2230"]] : [["0", "#E9ECF1"], ["1", "#DCE0E7"]]);
   parts.push(`<g transform="matrix(${CX} ${CY} 0 1 ${f(tL0o[0])} ${f(tL0o[1] + WALL_H)})"><rect x="0" y="${-WALL_H}" width="${capW}" height="${WALL_H}" fill="${gEdgeL}"/></g>`);
 
   // =====================================================================
-  // 8. 后墙（i = 0，左段全景黑框落地幕墙 + 中右浅白微水泥 & 浅橡木垂直格栅）
+  // 8. 后墙（i = 0，左段全景黑框落地幕墙 + 中右纯净微水泥 & 垂直木格栅）
   // =====================================================================
   const backWall = [];
   // 8.1 微水泥墙面基底层
-  const gBackWall = ctx.lin(0, 0, FLOOR_W, 0, D ? [["0", "#4A506D"], ["0.5", "#515674"], ["1", "#494F6C"]] : [["0", "#EFECE5"], ["0.5", "#F3F0E9"], ["1", "#EAE5DC"]], true);
+  const gBackWall = ctx.lin(0, 0, FLOOR_W, 0, D ? [["0", "#1D2434"], ["0.5", "#222A3C"], ["1", "#1A202E"]] : [["0", "#F3F5F8"], ["0.5", "#F7F8FA"], ["1", "#ECEFF3"]]);
   backWall.push(`<rect x="0" y="${-WALL_H}" width="${FLOOR_W}" height="${WALL_H}" fill="${gBackWall}"/>`);
 
   // 微水泥克制肌理（低透明椭圆）
@@ -652,36 +646,36 @@ function renderRoom(theme) {
     const sy = f(-WALL_H + randStucco() * (WALL_H - 8));
     const rx = f(14 + randStucco() * 28);
     const ry = f(6 + randStucco() * 14);
-    backWall.push(`<ellipse cx="${sx}" cy="${sy}" rx="${rx}" ry="${ry}" fill="${D ? (k % 2 ? "#656D91" : "#383D56") : (k % 2 ? "#FFFFFF" : "#D6CFC3")}" opacity="${D ? "0.06" : "0.14"}"/>`);
+    backWall.push(`<ellipse cx="${sx}" cy="${sy}" rx="${rx}" ry="${ry}" fill="${D ? (k % 2 ? "#2B364C" : "#131822") : (k % 2 ? "#FFFFFF" : "#DCE1E8")}" opacity="${D ? "0.14" : "0.18"}"/>`);
   }
 
-  // 8.2 中右段材质分区：浅橡木垂直格栅护墙板（答疑台 C 位 & 茶水吧背后）
+  // 8.2 中右段材质分区：北欧冷暖浅橡木 / 烟熏胡桃垂直格栅护墙板（答疑台 C 位 & 茶水吧背后）
   const drawSlats = (xStart, xEnd, yTop, yBot) => {
-    backWall.push(`<rect x="${xStart}" y="${yTop}" width="${xEnd - xStart}" height="${yBot - yTop}" fill="${D ? "#38364A" : "#C9B396"}"/>`);
+    backWall.push(`<rect x="${xStart}" y="${yTop}" width="${xEnd - xStart}" height="${yBot - yTop}" fill="${D ? "#141822" : "#CBBBA8"}"/>`);
     const pitch = 6;
     for (let x = xStart + 1; x < xEnd - 1; x += pitch) {
-      backWall.push(`<rect x="${x}" y="${yTop}" width="3.6" height="${yBot - yTop}" fill="${D ? "#5D5360" : "#E0C7A5"}"/>`);
-      backWall.push(`<rect x="${x + 2.8}" y="${yTop}" width="0.8" height="${yBot - yTop}" fill="${D ? "#433B4B" : "#C4A682"}"/>`);
+      backWall.push(`<rect x="${x}" y="${yTop}" width="3.6" height="${yBot - yTop}" fill="${D ? "#302B2A" : "#E1D2BE"}"/>`);
+      backWall.push(`<rect x="${x + 2.8}" y="${yTop}" width="0.8" height="${yBot - yTop}" fill="${D ? "#211E1E" : "#C0AE97"}"/>`);
     }
     // 顶部与底部极细收边条
-    backWall.push(`<rect x="${xStart}" y="${yTop}" width="${xEnd - xStart}" height="1.4" fill="${D ? "#736675" : "#EBD7B8"}" opacity="0.7"/>`);
+    backWall.push(`<rect x="${xStart}" y="${yTop}" width="${xEnd - xStart}" height="1.4" fill="${D ? "#473D39" : "#EEE2D2"}" opacity="0.72"/>`);
   };
   // 分界立柱（幕墙 -> 实体微水泥区）
-  backWall.push(`<rect x="418" y="${-WALL_H}" width="10" height="${WALL_H}" fill="${D ? "#414660" : "#E2DDD3"}"/>`);
-  backWall.push(`<line x1="428" y1="${-WALL_H}" x2="428" y2="0" stroke="${D ? "#2E3348" : "#C9C2B6"}" stroke-width="0.9"/>`);
+  backWall.push(`<rect x="418" y="${-WALL_H}" width="10" height="${WALL_H}" fill="${D ? "#1A2130" : "#E6E9EF"}"/>`);
+  backWall.push(`<line x1="428" y1="${-WALL_H}" x2="428" y2="0" stroke="${D ? "#11151F" : "#CFD5DE"}" stroke-width="0.9"/>`);
 
   // 答疑台 C 位格栅背景墙（x=456..584）
   drawSlats(456, 584, -84, -5);
   // 茶水吧格栅背景墙（x=674..838）
   drawSlats(674, 838, -84, -5);
 
-  // 8.3 后墙左段：两扇宽幅黑框全景落地玻璃窗（现代晴空天际线 / 静谧夜景灯火）
+  // 8.3 后墙左段：两扇宽幅黑框全景落地玻璃窗（清透晴空天际线 / 深曜石夜景灯火）
   for (const win of WINDOWS) {
     const { x, w, yTop, h, mullions, railY, seed } = win;
     const yBot = yTop + h;
     // 窗外天空
-    const gSky = ctx.lin(0, yTop, 0, yBot, D ? [["0", "#0E1633"], ["0.55", "#1C2954"], ["1", "#2A3C6E"]] : [["0", "#9FCBE8"], ["0.6", "#CBE4F4"], ["1", "#E7F3F8"]], true);
-    backWall.push(`<rect x="${x - 2.5}" y="${yTop - 2.5}" width="${w + 5}" height="${h + 5}" rx="1.2" fill="${D ? "#1B2030" : "#2D3440"}"/>`);
+    const gSky = ctx.lin(0, yTop, 0, yBot, D ? [["0", "#070C17"], ["0.55", "#0E182B"], ["1", "#15233D"]] : [["0", "#94C4EB"], ["0.6", "#CBE2F5"], ["1", "#EAF3FB"]]);
+    backWall.push(`<rect x="${x - 2.5}" y="${yTop - 2.5}" width="${w + 5}" height="${h + 5}" rx="1.2" fill="${D ? "#0D111A" : "#262D3B"}"/>`);
     backWall.push(`<rect x="${x}" y="${yTop}" width="${w}" height="${h}" fill="${gSky}"/>`);
 
     const randW = mulberry32(seed);
@@ -690,16 +684,16 @@ function renderRoom(theme) {
       for (let s = 0; s < 10; s++) {
         const sx = f(x + 8 + randW() * (w - 16));
         const sy = f(yTop + 6 + randW() * 24);
-        backWall.push(`<circle cx="${sx}" cy="${sy}" r="${f(0.5 + randW() * 0.7)}" fill="#EBF2FF" opacity="${(0.35 + randW() * 0.55).toFixed(2)}"/>`);
+        backWall.push(`<circle cx="${sx}" cy="${sy}" r="${f(0.5 + randW() * 0.7)}" fill="#E2EEFF" opacity="${(0.32 + randW() * 0.50).toFixed(2)}"/>`);
       }
       if (seed === 101) {
         backWall.push(`<circle cx="${x + 150}" cy="${yTop + 17}" r="5.5" fill="#FFF0C2" opacity="0.92"/>`);
-        backWall.push(`<circle cx="${x + 152.5}" cy="${yTop + 15.8}" r="4.8" fill="#131E41"/>`);
+        backWall.push(`<circle cx="${x + 152.5}" cy="${yTop + 15.8}" r="4.8" fill="#0B1222"/>`);
       }
     } else {
       // 白天蓬松白云
       const cxCloud = x + (seed === 101 ? 118 : 66);
-      backWall.push(`<g fill="#FFFFFF" opacity="0.92"><ellipse cx="${cxCloud}" cy="${yTop + 15}" rx="11" ry="3.6"/><ellipse cx="${cxCloud - 4}" cy="${yTop + 12.6}" rx="5.5" ry="3.2"/><ellipse cx="${cxCloud + 5}" cy="${yTop + 13.4}" rx="4.5" ry="2.6"/></g>`);
+      backWall.push(`<g fill="#FFFFFF" opacity="0.94"><ellipse cx="${cxCloud}" cy="${yTop + 15}" rx="11" ry="3.6"/><ellipse cx="${cxCloud - 4}" cy="${yTop + 12.6}" rx="5.5" ry="3.2"/><ellipse cx="${cxCloud + 5}" cy="${yTop + 13.4}" rx="4.5" ry="2.6"/></g>`);
     }
 
     // 远景城市天际线剪影
@@ -710,14 +704,14 @@ function renderRoom(theme) {
       const bh = 16 + Math.round(randW() * (maxBh - 16));
       const drawW = Math.min(bw, x + w - 2 - bx);
       if (drawW > 5) {
-        const bCol = D ? (randW() > 0.5 ? "#172042" : "#1F2C57") : (randW() > 0.5 ? "#A9C8DA" : "#BDD6E3");
-        backWall.push(`<rect x="${bx}" y="${yBot - bh}" width="${drawW}" height="${bh}" rx="0.6" fill="${bCol}" opacity="${D ? "0.94" : "0.78"}"/>`);
+        const bCol = D ? (randW() > 0.5 ? "#0D1526" : "#121E36") : (randW() > 0.5 ? "#A4C4DC" : "#BBD4E6");
+        backWall.push(`<rect x="${bx}" y="${yBot - bh}" width="${drawW}" height="${bh}" rx="0.6" fill="${bCol}" opacity="${D ? "0.95" : "0.78"}"/>`);
         // 写字楼细微玻璃窗格 / 夜景温暖点点灯火
         if (D) {
           for (let wy = yBot - bh + 4; wy < yBot - 5; wy += 5) {
             for (let wx = bx + 2; wx < bx + drawW - 2; wx += 4) {
               if (randW() > 0.62) {
-                const lCol = randW() > 0.25 ? "#FFE099" : "#9BE2FF";
+                const lCol = randW() > 0.25 ? "#FFE099" : "#7DD3FC";
                 backWall.push(`<rect x="${wx}" y="${wy}" width="1.8" height="2" rx="0.3" fill="${lCol}" opacity="${(0.55 + randW() * 0.4).toFixed(2)}"/>`);
               }
             }
@@ -728,8 +722,8 @@ function renderRoom(theme) {
     }
 
     // 窗底绿意树梢（克制清新）
-    const treeC = D ? "#213840" : "#87BB8F";
-    const treeC2 = D ? "#1B2E36" : "#72AB7D";
+    const treeC = D ? "#13262E" : "#80B68F";
+    const treeC2 = D ? "#0F1F26" : "#6DA57D";
     backWall.push(`<ellipse cx="${x + 28}" cy="${yBot}" rx="22" ry="11" fill="${treeC}"/>`);
     backWall.push(`<ellipse cx="${x + 12}" cy="${yBot}" rx="14" ry="8" fill="${treeC2}"/>`);
     if (w > 180) {
@@ -737,95 +731,95 @@ function renderRoom(theme) {
     }
 
     // 玻璃斜向高光带
-    backWall.push(`<polygon points="${x + 16},${yTop} ${x + 40},${yTop} ${x + 12},${yBot} ${x},${yBot} ${x},${yTop + 26}" fill="${D ? "#9FC2FF" : "#FFFFFF"}" opacity="${D ? "0.08" : "0.22"}"/>`);
-    backWall.push(`<polygon points="${x + 98},${yTop} ${x + 110},${yTop} ${x + 82},${yBot} ${x + 70},${yBot}" fill="${D ? "#9FC2FF" : "#FFFFFF"}" opacity="${D ? "0.06" : "0.16"}"/>`);
+    backWall.push(`<polygon points="${x + 16},${yTop} ${x + 40},${yTop} ${x + 12},${yBot} ${x},${yBot} ${x},${yTop + 26}" fill="${D ? "#7DD3FC" : "#FFFFFF"}" opacity="${D ? "0.06" : "0.24"}"/>`);
+    backWall.push(`<polygon points="${x + 98},${yTop} ${x + 110},${yTop} ${x + 82},${yBot} ${x + 70},${yBot}" fill="${D ? "#7DD3FC" : "#FFFFFF"}" opacity="${D ? "0.04" : "0.18"}"/>`);
 
     // 黑细框铝合金竖挺与中横撑
     const paneW = w / mullions;
     for (let m = 1; m < mullions; m++) {
-      backWall.push(`<rect x="${f(x + m * paneW - 0.9)}" y="${yTop}" width="1.8" height="${h}" fill="${D ? "#1B2030" : "#2D3440"}"/>`);
+      backWall.push(`<rect x="${f(x + m * paneW - 0.9)}" y="${yTop}" width="1.8" height="${h}" fill="${D ? "#0D111A" : "#262D3B"}"/>`);
     }
-    backWall.push(`<rect x="${x}" y="${railY}" width="${w}" height="1.8" fill="${D ? "#1B2030" : "#2D3440"}"/>`);
-    backWall.push(`<rect x="${x}" y="${yTop}" width="2.2" height="${h}" fill="${shadowInk}" opacity="0.18"/>`);
+    backWall.push(`<rect x="${x}" y="${railY}" width="${w}" height="1.8" fill="${D ? "#0D111A" : "#262D3B"}"/>`);
+    backWall.push(`<rect x="${x}" y="${yTop}" width="2.2" height="${h}" fill="${shadowInk}" opacity="${D ? "0.32" : "0.14"}"/>`);
     // 窗台浅色收边
-    backWall.push(`<rect x="${x - 4}" y="${yBot + 2.5}" width="${w + 8}" height="2.4" rx="0.5" fill="${D ? "#5D6482" : "#FAF8F4"}"/>`);
+    backWall.push(`<rect x="${x - 4}" y="${yBot + 2.5}" width="${w + 8}" height="2.4" rx="0.5" fill="${D ? "#333E54" : "#FAFBFD"}"/>`);
   }
 
   // 8.4 答疑台上方：简约现代数据监控大屏（居中嵌在木格栅墙面）
-  backWall.push(`<rect x="478" y="-76" width="84" height="32" rx="2" fill="${D ? "#191E2F" : "#2D3440"}"/>`);
-  backWall.push(`<rect x="480.5" y="-73.5" width="79" height="27" rx="1" fill="${D ? "#1A2542" : "#1F2940"}"/>`);
-  backWall.push(`<path d="M496.3 -73.5V-46.5M512.1 -73.5V-46.5M527.9 -73.5V-46.5M543.7 -73.5V-46.5M480.5 -64.5H559.5M480.5 -55.5H559.5" fill="none" stroke="#2D3C63" stroke-width="0.65"/>`);
-  backWall.push(`<polyline points="485.5,-54 492,-58.5 499,-55.5 506,-62.5 513,-66" fill="none" stroke="#62DFB4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`);
-  backWall.push(`<circle cx="485.5" cy="-54" r="1.1" fill="#62DFB4"/><circle cx="499" cy="-55.5" r="1.1" fill="#62DFB4"/><circle cx="513" cy="-66" r="1.1" fill="#62DFB4"/>`);
-  backWall.push(`<rect x="520" y="-57" width="3.2" height="6" rx="0.4" fill="#6BA4F2"/>`);
-  backWall.push(`<rect x="525" y="-61" width="3.2" height="10" rx="0.4" fill="#6BA4F2"/>`);
-  backWall.push(`<rect x="530" y="-59" width="3.2" height="8" rx="0.4" fill="#F09473"/>`);
-  backWall.push(`<rect x="535" y="-64" width="3.2" height="13" rx="0.4" fill="#6BA4F2"/>`);
-  backWall.push(`<rect x="540" y="-67" width="3.2" height="16" rx="0.4" fill="#62DFB4"/>`);
-  backWall.push(`<circle cx="550" cy="-60" r="6" fill="none" stroke="#F09473" stroke-width="2.6" stroke-dasharray="21 17" transform="rotate(-90 550 -60)"/>`);
-  backWall.push(`<circle cx="550" cy="-60" r="6" fill="none" stroke="#62DFB4" stroke-width="2.6" stroke-dasharray="10 28" stroke-dashoffset="-21" transform="rotate(-90 550 -60)"/>`);
+  backWall.push(`<rect x="478" y="-76" width="84" height="32" rx="2" fill="${D ? "#0D111A" : "#262D3B"}"/>`);
+  backWall.push(`<rect x="480.5" y="-73.5" width="79" height="27" rx="1" fill="${D ? "#0E1729" : "#182132"}"/>`);
+  backWall.push(`<path d="M496.3 -73.5V-46.5M512.1 -73.5V-46.5M527.9 -73.5V-46.5M543.7 -73.5V-46.5M480.5 -64.5H559.5M480.5 -55.5H559.5" fill="none" stroke="${D ? "#1D2E4D" : "#283754"}" stroke-width="0.65"/>`);
+  backWall.push(`<polyline points="485.5,-54 492,-58.5 499,-55.5 506,-62.5 513,-66" fill="none" stroke="#34D399" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`);
+  backWall.push(`<circle cx="485.5" cy="-54" r="1.1" fill="#34D399"/><circle cx="499" cy="-55.5" r="1.1" fill="#34D399"/><circle cx="513" cy="-66" r="1.1" fill="#34D399"/>`);
+  backWall.push(`<rect x="520" y="-57" width="3.2" height="6" rx="0.4" fill="#38BDF8"/>`);
+  backWall.push(`<rect x="525" y="-61" width="3.2" height="10" rx="0.4" fill="#38BDF8"/>`);
+  backWall.push(`<rect x="530" y="-59" width="3.2" height="8" rx="0.4" fill="#FB923C"/>`);
+  backWall.push(`<rect x="535" y="-64" width="3.2" height="13" rx="0.4" fill="#38BDF8"/>`);
+  backWall.push(`<rect x="540" y="-67" width="3.2" height="16" rx="0.4" fill="#34D399"/>`);
+  backWall.push(`<circle cx="550" cy="-60" r="6" fill="none" stroke="#FB923C" stroke-width="2.6" stroke-dasharray="21 17" transform="rotate(-90 550 -60)"/>`);
+  backWall.push(`<circle cx="550" cy="-60" r="6" fill="none" stroke="#34D399" stroke-width="2.6" stroke-dasharray="10 28" stroke-dashoffset="-21" transform="rotate(-90 550 -60)"/>`);
 
   // 8.5 过渡白墙：极简磁吸敏捷看板（x=594..664）
-  backWall.push(`<rect x="595" y="-73.8" width="68" height="36" rx="1.4" fill="${shadowInk}" opacity="0.14"/>`);
-  backWall.push(`<rect x="594" y="-75" width="68" height="36" rx="1.4" fill="${D ? "#384057" : "#4A5466"}"/>`);
-  backWall.push(`<rect x="596" y="-73" width="64" height="32" rx="0.7" fill="${D ? "#6E7494" : "#FAF9F5"}"/>`);
-  backWall.push(`<path d="M617.3 -73V-44M638.7 -73V-44" fill="none" stroke="${D ? "#515878" : "#D4D8DF"}" stroke-width="0.75"/>`);
-  backWall.push(`<rect x="598" y="-70.8" width="17" height="3" rx="0.7" fill="${D ? "#4E6EA8" : "#5D87C8"}"/>`);
-  backWall.push(`<rect x="619.5" y="-70.8" width="17" height="3" rx="0.7" fill="${D ? "#A6894A" : "#E5BE62"}"/>`);
-  backWall.push(`<rect x="641" y="-70.8" width="17" height="3" rx="0.7" fill="${D ? "#618C77" : "#78A98E"}"/>`);
-  // 极简便利贴
+  backWall.push(`<rect x="595" y="-73.8" width="68" height="36" rx="1.4" fill="${shadowInk}" opacity="${D ? "0.32" : "0.12"}"/>`);
+  backWall.push(`<rect x="594" y="-75" width="68" height="36" rx="1.4" fill="${D ? "#252F42" : "#3E4756"}"/>`);
+  backWall.push(`<rect x="596" y="-73" width="64" height="32" rx="0.7" fill="${D ? "#3D4961" : "#F8F9FB"}"/>`);
+  backWall.push(`<path d="M617.3 -73V-44M638.7 -73V-44" fill="none" stroke="${D ? "#2D384C" : "#D3D9E2"}" stroke-width="0.75"/>`);
+  backWall.push(`<rect x="598" y="-70.8" width="17" height="3" rx="0.7" fill="${D ? "#38BDF8" : "#2563EB"}"/>`);
+  backWall.push(`<rect x="619.5" y="-70.8" width="17" height="3" rx="0.7" fill="${D ? "#B89348" : "#E3BA5D"}"/>`);
+  backWall.push(`<rect x="641" y="-70.8" width="17" height="3" rx="0.7" fill="${D ? "#3B9C7B" : "#10B981"}"/>`);
+  // 极简便利贴（暗色专用低饱和曜石配比，零紫偏）
   const notes = [
-    [599, -65, "#9FC9F0"], [608, -65, "#FCE18A"], [599, -56, "#FCE18A"],
-    [620.5, -65, "#A9DFB4"], [629.5, -65, "#F5B8C8"], [620.5, -56, "#9FC9F0"],
-    [642, -65, "#A9DFB4"], [642, -56, "#A9DFB4"],
+    [599, -65, D ? "#5C89B5" : "#BFDBFE"], [608, -65, D ? "#B89F58" : "#FDE68A"], [599, -56, D ? "#B89F58" : "#FDE68A"],
+    [620.5, -65, D ? "#5B9B7E" : "#A7F3D0"], [629.5, -65, D ? "#A87082" : "#FECDD3"], [620.5, -56, D ? "#5C89B5" : "#BFDBFE"],
+    [642, -65, D ? "#5B9B7E" : "#A7F3D0"], [642, -56, D ? "#5B9B7E" : "#A7F3D0"],
   ];
   for (const [nx, ny, nc] of notes) {
-    backWall.push(`<rect x="${nx}" y="${ny}" width="7" height="6.5" rx="0.5" fill="${D ? toDarkHex(nc) : nc}"/>`);
+    backWall.push(`<rect x="${nx}" y="${ny}" width="7" height="6.5" rx="0.5" fill="${nc}"/>`);
   }
-  backWall.push(`<rect x="597" y="-42.5" width="62" height="1.6" rx="0.5" fill="${D ? "#384057" : "#646D7E"}"/>`);
+  backWall.push(`<rect x="597" y="-42.5" width="62" height="1.6" rx="0.5" fill="${D ? "#1E2636" : "#5D6677"}"/>`);
 
   // 8.6 茶水吧背景墙：浅橡木悬浮搁板与极简咖啡罐小绿植（x=682..828）
-  backWall.push(`<rect x="692" y="-58" width="128" height="3.2" rx="0.8" fill="${D ? "#5D4F54" : "#CFAF89"}"/>`);
-  backWall.push(`<rect x="692" y="-54.8" width="128" height="1.2" fill="${shadowInk}" opacity="0.22"/>`);
+  backWall.push(`<rect x="692" y="-58" width="128" height="3.2" rx="0.8" fill="${D ? "#3C3334" : "#CFC0AC"}"/>`);
+  backWall.push(`<rect x="692" y="-54.8" width="128" height="1.2" fill="${shadowInk}" opacity="${D ? "0.35" : "0.18"}"/>`);
   // 搁板上的简约密封罐与小垂吊盆栽
-  backWall.push(`<rect x="706" y="-67.5" width="7.5" height="9.5" rx="1" fill="${D ? "#6E7690" : "#EFECE6"}"/>`);
-  backWall.push(`<rect x="706" y="-68.8" width="7.5" height="1.6" rx="0.4" fill="${D ? "#5E4F46" : "#BA9872"}"/>`);
-  backWall.push(`<rect x="717" y="-65.5" width="6.5" height="7.5" rx="1" fill="${D ? "#5D7A6E" : "#89A895"}"/>`);
-  backWall.push(`<rect x="717" y="-66.8" width="6.5" height="1.5" rx="0.4" fill="${D ? "#5E4F46" : "#BA9872"}"/>`);
-  backWall.push(`<rect x="727" y="-69" width="7.5" height="11" rx="1" fill="${D ? "#9C6E60" : "#D69079"}"/>`);
-  backWall.push(`<rect x="727" y="-70.3" width="7.5" height="1.6" rx="0.4" fill="${D ? "#5E4F46" : "#BA9872"}"/>`);
+  backWall.push(`<rect x="706" y="-67.5" width="7.5" height="9.5" rx="1" fill="${D ? "#455169" : "#ECEEF2"}"/>`);
+  backWall.push(`<rect x="706" y="-68.8" width="7.5" height="1.6" rx="0.4" fill="${D ? "#4F423B" : "#B8A084"}"/>`);
+  backWall.push(`<rect x="717" y="-65.5" width="6.5" height="7.5" rx="1" fill="${D ? "#3D635B" : "#86A69B"}"/>`);
+  backWall.push(`<rect x="717" y="-66.8" width="6.5" height="1.5" rx="0.4" fill="${D ? "#4F423B" : "#B8A084"}"/>`);
+  backWall.push(`<rect x="727" y="-69" width="7.5" height="11" rx="1" fill="${D ? "#8C6356" : "#D5927E"}"/>`);
+  backWall.push(`<rect x="727" y="-70.3" width="7.5" height="1.6" rx="0.4" fill="${D ? "#4F423B" : "#B8A084"}"/>`);
   // 搁板小盆栽
-  backWall.push(`<rect x="794" y="-64.5" width="9" height="6.5" rx="1" fill="${D ? "#767D94" : "#F3F0EA"}"/>`);
-  backWall.push(`<ellipse cx="798.5" cy="-67" rx="6.5" ry="4" fill="${D ? "#4A6E5C" : "#6E9E7B"}"/>`);
-  backWall.push(`<ellipse cx="795.5" cy="-65" rx="4.2" ry="3" fill="${D ? "#567F69" : "#80B08B"}"/>`);
+  backWall.push(`<rect x="794" y="-64.5" width="9" height="6.5" rx="1" fill="${D ? "#4C5870" : "#F1F3F6"}"/>`);
+  backWall.push(`<ellipse cx="798.5" cy="-67" rx="6.5" ry="4" fill="${D ? "#325C4F" : "#679B7E"}"/>`);
+  backWall.push(`<ellipse cx="795.5" cy="-65" rx="4.2" ry="3" fill="${D ? "#3C6E5E" : "#7BAE91"}"/>`);
   // 极简挂画（咖啡吧小图标画）
-  backWall.push(`<rect x="752" y="-76.5" width="24" height="15" rx="0.8" fill="${D ? "#1E2235" : "#2D3440"}"/>`);
-  backWall.push(`<rect x="753.4" y="-75.1" width="21.2" height="12.2" rx="0.4" fill="${D ? "#686E8C" : "#F5F2EB"}"/>`);
-  backWall.push(`<circle cx="764" cy="-69" r="3.8" fill="none" stroke="${D ? "#8C7259" : "#C99F78"}" stroke-width="1.3"/>`);
-  backWall.push(`<path d="M760.2 -69 H767.8" stroke="${D ? "#5D7D73" : "#8EA898"}" stroke-width="1"/>`);
+  backWall.push(`<rect x="752" y="-76.5" width="24" height="15" rx="0.8" fill="${D ? "#0D111A" : "#262D3B"}"/>`);
+  backWall.push(`<rect x="753.4" y="-75.1" width="21.2" height="12.2" rx="0.4" fill="${D ? "#3A455B" : "#F8F9FB"}"/>`);
+  backWall.push(`<circle cx="764" cy="-69" r="3.8" fill="none" stroke="${D ? "#A48462" : "#C8A889"}" stroke-width="1.3"/>`);
+  backWall.push(`<path d="M760.2 -69 H767.8" stroke="${D ? "#4E8577" : "#8CA69C"}" stroke-width="1"/>`);
 
   // 8.7 顶部现代超细轨道射灯（沿实体墙段 x=436..844）
-  backWall.push(`<rect x="436" y="-85.5" width="408" height="1.6" rx="0.6" fill="${D ? "#1B2030" : "#2D3440"}"/>`);
+  backWall.push(`<rect x="436" y="-85.5" width="408" height="1.6" rx="0.6" fill="${D ? "#0D111A" : "#262D3B"}"/>`);
   for (let lx = 448; lx <= 832; lx += 64) {
-    backWall.push(`<g transform="translate(${lx} -85) rotate(-18)"><rect x="-1.1" y="1" width="2.2" height="2.4" rx="0.4" fill="${D ? "#383F57" : "#5D6575"}"/><rect x="-2.4" y="2.6" width="4.8" height="6" rx="1.1" fill="${D ? "#1B2030" : "#2D3440"}"/><circle cx="0" cy="9.4" r="1.5" fill="${D ? "#FFE7A3" : "#FFF2C9"}"/></g>`);
+    backWall.push(`<g transform="translate(${lx} -85) rotate(-18)"><rect x="-1.1" y="1" width="2.2" height="2.4" rx="0.4" fill="${D ? "#222938" : "#5B6475"}"/><rect x="-2.4" y="2.6" width="4.8" height="6" rx="1.1" fill="${D ? "#0D111A" : "#262D3B"}"/><circle cx="0" cy="9.4" r="1.5" fill="${D ? "#FFE7A3" : "#FFF3CE"}"/></g>`);
   }
   // 暗色模式为两盏吊灯在后墙补上极柔和的暖光漫反射晕
   if (D) {
     for (const p of PENDANTS) {
-      const gWallGlow = ctx.rad(p.c * T, -56, 46, [
-        ["0", "#FFE296", 0.24],
-        ["0.55", "#FFD47A", 0.08],
+      const gWallGlow = ctx.rad(p.c * T, -56, 48, [
+        ["0", "#FFE296", 0.22],
+        ["0.55", "#FFD47A", 0.07],
         ["1", "#FFD47A", 0],
-      ], true);
+      ]);
       backWall.push(`<rect x="${f(p.c * T - 50)}" y="${-WALL_H}" width="100" height="${WALL_H}" fill="${gWallGlow}"/>`);
     }
   }
 
   // 后墙统一踢脚线与左上阴角 AO
-  const gBaseB = ctx.lin(0, -5, 0, 0, D ? [["0", "#2A2F44"], ["1", "#202436"]] : [["0", "#3D4452"], ["1", "#303642"]], true);
+  const gBaseB = ctx.lin(0, -5, 0, 0, D ? [["0", "#0F131B"], ["1", "#0A0D13"]] : [["0", "#363E4D"], ["1", "#282E3A"]]);
   backWall.push(`<rect x="0" y="-5" width="${FLOOR_W}" height="5" fill="${gBaseB}"/>`);
-  backWall.push(`<rect x="0" y="-6.2" width="${FLOOR_W}" height="1.2" fill="${shadowInk}" opacity="0.14"/>`);
-  const gAoB = ctx.lin(0, 0, 32, 0, [["0", shadowInk, D ? 0.22 : 0.14], ["1", shadowInk, 0]], true);
+  backWall.push(`<rect x="0" y="-6.2" width="${FLOOR_W}" height="1.2" fill="${shadowInk}" opacity="${D ? "0.28" : "0.12"}"/>`);
+  const gAoB = ctx.lin(0, 0, 32, 0, [["0", shadowInk, D ? 0.36 : 0.10], ["1", shadowInk, 0]]);
   backWall.push(`<rect x="0" y="${-WALL_H}" width="32" height="${WALL_H}" fill="${gAoB}"/>`);
   parts.push(`<g transform="matrix(${CX} ${CY} 0 1 0 0)">${backWall.join("")}</g>`);
 
@@ -833,8 +827,8 @@ function renderRoom(theme) {
   const tB0 = [p00[0], p00[1] - WALL_H];
   const tB1 = [p10[0], p10[1] - WALL_H];
   const tB1o = [tB1[0] - capW * IX, tB1[1] - capW * IY];
-  parts.push(`<polygon points="${polyPts([tB0, tB1, tB1o, tL1o])}" fill="${D ? "#5E6485" : "#F3F0E9"}"/>`);
-  const gEdgeR = ctx.lin(0, -WALL_H, 0, 0, D ? [["0", "#585E7D"], ["1", "#494F6D"]] : [["0", "#EBE7DF"], ["1", "#D8D2C8"]], true);
+  parts.push(`<polygon points="${polyPts([tB0, tB1, tB1o, tL1o])}" fill="${D ? "#2B3447" : "#F8F9FB"}"/>`);
+  const gEdgeR = ctx.lin(0, -WALL_H, 0, 0, D ? [["0", "#262E41"], ["1", "#1D2433"]] : [["0", "#EEF0F4"], ["1", "#DFE3EA"]]);
   parts.push(`<g transform="matrix(${-IX} ${-IY} 0 1 ${f(tB1[0])} ${f(tB1[1] + WALL_H)})"><rect x="0" y="${-WALL_H}" width="${capW}" height="${WALL_H}" fill="${gEdgeR}"/></g>`);
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${VB_X} ${VB_Y} ${VB_W} ${VB_H}" width="${OUT_W}" height="${OUT_H}"><defs>${ctx.defs.join("")}</defs>${parts.join("")}</svg>`;
@@ -844,6 +838,7 @@ function renderRoom(theme) {
 const sceneData = {
   T,
   H,
+  roomSprite: "room",
   bays: [{ c: 0, i: 0, w: BAY_W, d: BAY_D }],
   IW,
   ID,
