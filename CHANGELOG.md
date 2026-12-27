@@ -1,0 +1,52 @@
+# Changelog
+
+本文件记录 `herdr-cn-studio`（「现代研发室」）的重要版本变更，遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
+
+## [v1.0.0] - 2026-12-27
+
+首个正式开源版本，带来完整的 24 人 3D 盲盒研发团队资产、原生四向走跑与低手位打字双帧动画、左侧两级 Space/会话树、三态自适应 0° 研发室以及亮/暗双色主题。
+
+### 主要特性
+
+- **24 位完全独立的 3D 盲盒中国研发同事**
+  - 重新设计全员 24 套五官神态、肤色、发型剪影、头颈强配饰与穿搭版型，取消千篇一律的胸前挂绳大工牌，搭配 `24` 张 `128×128` 莫兰迪圆角 3D 头像（`mods/studio-bar/faces-3d-v2/`）。
+  - 配备亮/暗双套 `228×368 RGBA` 精灵帧库（`mods/studio-office/art/{light,dark}/people-3d-v2/`，各 `432` 张，每人 `18` 帧）。
+- **原生四向行走 / 小跑与坐姿打字双帧动画**
+  - 行走帧：正面、右侧（大跨步 Stride ↔ 交错收腿 Passing）、左侧（沿 `cx=108` 轴对称镜像消除不对称发型偏移）与背面抬鞋底双帧；`空闲中 / 已完成` 舒缓漫步（`260ms/步`），`开发中 / 等你回 / 待确认` 紧急小跑（`145ms/步`），A/B 双帧严格互斥切换零重影。
+  - 工作帧：采用 v3 超低手位端坐敲键盘母版（不盘腿、手垂腰际不遮胸），配合头部 `0%~40%` 像素级 SAD 刚性配准，确保敲击动画头部稳固不抖。
+- **左侧两级 Space → 会话树与自定义命名**
+  - 左侧常驻可折叠空间树（默认 `236px`，可调 `180~360px`，`Ctrl+Option+S` 切换显隐），按 Space 分组呈现全部会话。
+  - 支持就地重命名空间与会话别名，持久化后实时同步至顶栏 `studio-bar`、窗格头 `studio-pane` 与研发室气泡，并内建账号与用量展示。
+- **三态自适应 0° 正交全幅现代研发室**
+  - 支持右侧停靠竖版（`380px`）、底部 4:1 超宽全景长廊（`250px`）与悬浮小窗（PiP）三种形态无缝切换（`Ctrl+Option+D` / `Ctrl+Option+O`），满幅延展无黑边。
+  - 全员常显，空闲及已标阅完成同事在走廊与茶水间休闲漫步；支持点击人物跳转会话、滚轮缩放漫游、智能避让气泡与详情卡。
+- **五路 AI Coding Agent 实时联动**
+  - 通过 `scan.sh` 联动 **Claude Code**、**Codex CLI**、**Gemini CLI**、**Kimi CLI** 与 **Herdr** 会话状态，统一呈现 `等你回` / `待确认` / `开发中` / `已完成` / `空闲中` 五态。
+- **亮 / 暗双色现代主题**
+  - 新增 `studio-cn-light`（暖白画布 `#F7F8FA` / 克莱因蓝 `#2563EB`）与 `studio-cn-dark`（深曜石画布 `#11141C` / 冰青 `#38BDF8`），房间底图、家具与全部 3D 人物均有独立亮/暗双套资源。
+
+### 架构与工具链
+
+- **模块化三件套**：`studio-bar`（顶栏与空间树）、`studio-office`（三态 0° 研发室）、`studio-pane`（28px 极简窗格头），零侵入共存于 Herdr App，不触碰已有 `cozy-*` / `cn-*` 或内置布局。
+- **资产烘焙与切图管线**（`tools/bake/`）：内置 `cast_v2.json`、3 个 Codex 并发出图脚本（`gen_*_codex.py`）与 3 个零外部重依赖切图配准脚本（`slice_*.py`，基于外边界 8-邻域 BFS 抠图防白衣误抠，行走图默认关闭 `--clean-shadow` 保护白袜）。
+- **自动化校验测试**：配备 `tests/test_studio_adaptive.mjs`、`tests/test_scan_kimi.py`、3 套切图管线单元测试及 `tools/verify-svg.mjs`。
+
+### 安装与升级
+
+- **远程安装（推荐）**：
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/longmon/herdr-cn-studio/main/install.sh | sh -s -- --merge-keys
+  ```
+- **本地安装**：
+  ```sh
+  git clone https://github.com/longmon/herdr-cn-studio.git
+  cd herdr-cn-studio
+  ./install.sh --merge-keys
+  ```
+- **启用方式**：在 Herdr App 布局选择器选择 **「现代研发室」**（`studio-cn`），或执行 `herdr-app do layout.switch --name studio-cn`。
+- **快捷键合并**：`--merge-keys` 会自动备份原有 `keys.json` 为 `keys.json.bak`，并仅写入 `"layout:studio-cn"` 段。
+
+### 致谢与许可
+
+- 感谢 [Herdr](https://herdr.dev) 与上游启发项目 [lcalmsky/herdr-cozy-office](https://github.com/lcalmsky/herdr-cozy-office)。
+- 本项目原创代码与布局主题采用 MIT License；内置 Nunito 字体采用 SIL OFL 1.1；源自 Herdr 内置模组的衍生部分保留 Apache-2.0。

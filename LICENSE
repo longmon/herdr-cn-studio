@@ -1,6 +1,7 @@
 MIT License
 
-Copyright (c) 2026 lcalmsky
+Copyright (c) 2026 longmon
+Portions derived from herdr-cozy-office, Copyright (c) 2026 lcalmsky
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -21,6 +22,5 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Not covered by this license:
-- mods/tower/fonts/: the Nunito font, SIL Open Font License 1.1 (mods/tower/fonts/OFL.txt).
-- mods/tower-tabs/: modified from Herdr's shipped `tabs` mod, Apache License 2.0
-  (mods/tower-tabs/LICENSE).
+- mods/studio-office/fonts/: the Nunito font, SIL Open Font License 1.1 (mods/studio-office/fonts/OFL.txt).
+- mods/studio-pane/: derived from Herdr's shipped pane/tabs mod, Apache License 2.0.

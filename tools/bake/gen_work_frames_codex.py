@@ -14,6 +14,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -28,11 +29,42 @@ from PIL import Image
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent
 DEFAULT_CAST_PATH = REPO_ROOT / "tools" / "bake" / "cast_v2.json"
-DEFAULT_CODEX_BIN = (
-    "/Users/longmon/.bun/install/global/node_modules/"
-    "@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex"
-)
-DEFAULT_PROXY = "http://127.0.0.1:7890"
+
+
+def resolve_default_codex_bin() -> Path:
+    """按 CODEX_BIN -> PATH -> ~/.bun 全局安装目录 顺序探测 Codex 原生二进制。"""
+    env_bin = os.environ.get("CODEX_BIN", "").strip()
+    if env_bin:
+        return Path(env_bin)
+    found = shutil.which("codex")
+    if found:
+        return Path(found)
+    bun_base = (
+        Path.home()
+        / ".bun"
+        / "install"
+        / "global"
+        / "node_modules"
+        / "@openai"
+        / "codex-darwin-arm64"
+        / "vendor"
+        / "aarch64-apple-darwin"
+    )
+    for candidate in (bun_base / "bin" / "codex", bun_base / "codex"):
+        if candidate.exists():
+            return candidate
+    return bun_base / "codex"
+
+
+def resolve_default_proxy() -> str:
+    """默认不硬编码代理，优先沿用环境变量中的 HTTPS_PROXY / HTTP_PROXY。"""
+    return (
+        os.environ.get("HTTPS_PROXY")
+        or os.environ.get("HTTP_PROXY")
+        or os.environ.get("https_proxy")
+        or os.environ.get("http_proxy")
+        or ""
+    ).strip()
 
 IDEAL_SIZE = 1024
 MIN_DIM = 768
@@ -509,14 +541,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--proxy",
         type=str,
-        default=DEFAULT_PROXY,
-        help=f"子进程 HTTP/HTTPS/ALL 代理地址（默认 {DEFAULT_PROXY}；传空串保持环境原样）",
+        default=resolve_default_proxy(),
+        help="子进程 HTTP/HTTPS/ALL 代理地址（默认读取 HTTPS_PROXY/HTTP_PROXY，未设置则留空）",
     )
     parser.add_argument(
         "--codex-bin",
         type=Path,
-        default=Path(DEFAULT_CODEX_BIN),
-        help="Codex 原生二进制路径",
+        default=resolve_default_codex_bin(),
+        help="Codex 原生二进制路径（默认按 CODEX_BIN -> PATH -> ~/.bun 全局安装目录 探测）",
     )
     parser.add_argument(
         "--force",
