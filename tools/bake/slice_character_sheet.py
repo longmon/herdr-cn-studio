@@ -658,7 +658,55 @@ def matte_cell(
 
         # 脚底极淡灰影清理（仅限底部区域、与外背景连通、低饱和淡灰）
         if clean_shadow:
-            meta["shadow_cleaned_px"] = _clean_foot_shadow(raw, ext_bg, w, h, local_bg)
+            cleaned_shadow = _clean_foot_shadow(raw, ext_bg, w, h, local_bg)
+            meta["shadow_cleaned_px"] = cleaned_shadow
+            # 淡灰影移除后可能释放原本被阴影封口的两腿间外部白底洞，补做一次局部 8-邻域 Flood-Fill
+            if cleaned_shadow > 0:
+                refill_q: deque[int] = deque()
+                scan_y0 = max(0, int(h * 0.60))
+                for y in range(scan_y0, h):
+                    roff = y * w
+                    for x in range(w):
+                        idx = roff + x
+                        if ext_bg[idx] != 0:
+                            continue
+                        p = idx * 4
+                        if raw[p + 3] > 12 and _color_dist_sq(raw[p], raw[p + 1], raw[p + 2], br, bg, bb) > tol_sq:
+                            continue
+                        # 仅从已紧贴外部背景的新开口处启动补漏
+                        y0_ = y - 1 if y > 0 else 0
+                        y1_ = y + 1 if y + 1 < h else h - 1
+                        x0_ = x - 1 if x > 0 else 0
+                        x1_ = x + 1 if x + 1 < w else w - 1
+                        touches = False
+                        for ny in range(y0_, y1_ + 1):
+                            nroff = ny * w
+                            for nx in range(x0_, x1_ + 1):
+                                if ext_bg[nroff + nx] == 1:
+                                    touches = True
+                                    break
+                            if touches:
+                                break
+                        if touches:
+                            ext_bg[idx] = 1
+                            refill_q.append(idx)
+                while refill_q:
+                    cur = refill_q.popleft()
+                    cy, cx = divmod(cur, w)
+                    y0_ = cy - 1 if cy > 0 else 0
+                    y1_ = cy + 1 if cy + 1 < h else h - 1
+                    x0_ = cx - 1 if cx > 0 else 0
+                    x1_ = cx + 1 if cx + 1 < w else w - 1
+                    for ny in range(y0_, y1_ + 1):
+                        nroff = ny * w
+                        for nx in range(x0_, x1_ + 1):
+                            nidx = nroff + nx
+                            if ext_bg[nidx]:
+                                continue
+                            p = nidx * 4
+                            if raw[p + 3] <= 12 or _color_dist_sq(raw[p], raw[p + 1], raw[p + 2], br, bg, bb) <= tol_sq:
+                                ext_bg[nidx] = 1
+                                refill_q.append(nidx)
 
         # 先按外部背景置 0，内部封闭像素保留原始 Alpha（绝不误抠白衬衫/眼白/白鞋）
         for i in range(n):

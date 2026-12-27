@@ -998,6 +998,10 @@ export default class StudioOffice extends View {
     this.lastSessions = [];
     this.workPhase = 0;
     this.hasActiveWorkAnim = false;
+    this.walkPhase = 0;
+    this.hasActiveWalkAnim = false;
+    this.runPhase = 0;
+    this.hasActiveRunAnim = false;
     // 零重复轮询：仅监听 studio-bar 共享扫描快照与焦点变更。
     cx.timer.every(FOCUS_WATCH_MS, (cx) => this.watchFocus(cx));
     // 活水日常漫步心跳（零子进程/IO）：驱动 idle/done 同事错峰散步，并准时收束到达步行动画。
@@ -1005,12 +1009,28 @@ export default class StudioOffice extends View {
       cx.timer.every(1200, (cx) => this.strollTick(cx));
       // 原生 3D 双帧工作动画节拍：仅在确实存在已落座且命中 WORK_ANIM_LOOKS 的 working 同事时翻转重绘。
       cx.timer.every(240, (cx) => this.workTick(cx));
+      // 原生 3D 四向慢走动画节拍（idle/done）：仅在存在活跃慢走同事时翻转重绘。
+      cx.timer.every(260, (cx) => this.walkTick(cx));
+      // 原生 3D 四向小跑动画节拍（working/needs/approve）：仅在存在活跃小跑同事时翻转重绘。
+      cx.timer.every(145, (cx) => this.runTick(cx));
     }
   }
 
   workTick(cx) {
     if (!this.isActiveDockMode() || !this.hasActiveWorkAnim) return;
     this.workPhase = this.workPhase ? 0 : 1;
+    cx?.notify?.();
+  }
+
+  walkTick(cx) {
+    if (!this.isActiveDockMode() || !this.hasActiveWalkAnim) return;
+    this.walkPhase = (this.walkPhase + 1) & 1;
+    cx?.notify?.();
+  }
+
+  runTick(cx) {
+    if (!this.isActiveDockMode() || !this.hasActiveRunAnim) return;
+    this.runPhase = (this.runPhase + 1) & 1;
     cx?.notify?.();
   }
 

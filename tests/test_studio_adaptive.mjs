@@ -163,8 +163,14 @@ const {
   focusAt,
   sayBoxes,
   officeView,
+  GAIT,
   WALK,
+  walkDir,
+  walkGait,
+  walkMs,
+  stepWalk,
   WORK_ANIM_LOOKS,
+  WALK_ANIM_LOOKS,
 } = await import("../mods/studio-office/office-view.js");
 const {
   default: StudioOffice,
@@ -1107,14 +1113,14 @@ describe("活水日常漫步与三维步态走路动画", () => {
     expect(farIdx).toBeGreaterThanOrEqual(0);
     view.stroll = { byId: { m1: { targetIdx: farIdx, nextMoveAt: t0 + 99999 } }, nextWakeAt: t0 + 99999 };
 
-    const treeWalk = officeView(view, items, t0 + 100, { dock: true, scenes: SCENES, orientMode: "landscape" });
+    const treeWalk = officeView(view, items, t0 + 100, { dock: true, scenes: SCENES, orientMode: "landscape", walkAnimLooks: new Set() });
     expect(treeWalk).toBeDefined();
     expect(view.nextWalkEnd).toBeGreaterThan(t0 + 100);
     expect(findId(treeWalk, "op-m1-sway0") || findId(treeWalk, "op-m1-sway1")).not.toBeNull();
 
     // 第 3 帧：到达终点后卸载 sway loop 并清空 nextWalkEnd
     const endAt = view.nextWalkEnd;
-    const treeDone = officeView(view, items, endAt + 10, { dock: true, scenes: SCENES, orientMode: "landscape" });
+    const treeDone = officeView(view, items, endAt + 10, { dock: true, scenes: SCENES, orientMode: "landscape", walkAnimLooks: new Set() });
     expect(treeDone).toBeDefined();
     expect(view.nextWalkEnd).toBeNull();
     expect(findId(treeDone, "op-m1-sway0") || findId(treeDone, "op-m1-sway1")).toBeNull();
@@ -1319,7 +1325,7 @@ describe("活水日常漫步与三维步态走路动画", () => {
     const viewWalk = makeView(0);
     const fullSet = new Set([lookI1]);
     officeView(viewWalk, items, t0, { dock: true, scenes: SCENES, orientMode: "landscape", workAnimLooks: fullSet });
-    const treeWalk = officeView(viewWalk, itemsReturn, t0 + 50, { dock: true, scenes: SCENES, orientMode: "landscape", workAnimLooks: fullSet });
+    const treeWalk = officeView(viewWalk, itemsReturn, t0 + 50, { dock: true, scenes: SCENES, orientMode: "landscape", workAnimLooks: fullSet, walkAnimLooks: new Set() });
     expect(viewWalk.hasActiveWorkAnim).toBe(false);
     expect(findId(treeWalk, "op-i1-wa-0")).toBeNull();
     expect(findId(treeWalk, "op-i1-wa-1")).toBeNull();
@@ -1343,6 +1349,218 @@ describe("活水日常漫步与三维步态走路动画", () => {
     expect(notifyCount).toBe(1);
     office.workTick(dummyCx);
     expect(office.workPhase).toBe(0);
+    expect(notifyCount).toBe(2);
+  });
+
+  test("原生 3D 四向双帧走/跑动画（walk-{dir}-{a,b} 硬切错峰 + 走跑分离双按需心跳）", () => {
+    expect(WALK_ANIM_LOOKS instanceof Set).toBe(true);
+    expect(WALK_ANIM_LOOKS.size).toBe(24);
+    for (let i = 0; i < 24; i++) {
+      expect(WALK_ANIM_LOOKS.has(i)).toBe(true);
+    }
+    const missingWalkFrames = [];
+    for (const tone of ["light", "dark"]) {
+      for (let i = 0; i < 24; i++) {
+        for (const dir of ["down", "right", "left", "up"]) {
+          for (const frame of ["a", "b"]) {
+            const p = resolve(ROOT, `mods/studio-office/art/${tone}/people-3d-v2/${i}-walk-${dir}-${frame}.png`);
+            if (!existsSync(p) || statSync(p).size <= 0) missingWalkFrames.push(`${tone}/${i}-walk-${dir}-${frame}.png`);
+          }
+        }
+      }
+    }
+    expect(missingWalkFrames).toEqual([]);
+    const mainSrc = readText("mods/studio-office/main.js");
+    expect(mainSrc).toContain("cx.timer.every(260, (cx) => this.walkTick(cx))");
+    expect(mainSrc).toContain("cx.timer.every(145, (cx) => this.runTick(cx))");
+
+    // 1. 纯函数校验：四象限方向判定、走/跑状态映射与耗时对比
+    expect(walkDir([0, 0], [100, 0])).toBe("right");
+    expect(walkDir([0, 0], [-100, 10])).toBe("left");
+    expect(walkDir([0, 0], [10, 100])).toBe("down");
+    expect(walkDir([0, 0], [-10, -100])).toBe("up");
+    expect(walkDir([0, 0], [85, 100])).toBe("right"); // |dx| >= |dy| * 0.85
+    expect(walkDir([0, 0], [80, 100])).toBe("down");
+
+    expect(walkGait("working")).toBe("run");
+    expect(walkGait("needs")).toBe("run");
+    expect(walkGait("approve")).toBe("run");
+    expect(walkGait("idle")).toBe("walk");
+    expect(walkGait("done")).toBe("walk");
+
+    const msWalk = walkMs([0, 0], [300, 0], "walk");
+    const msRun = walkMs([0, 0], [300, 0], "run");
+    expect(msRun).toBeLessThan(msWalk);
+
+    const r0 = stepWalk(undefined, [100, 100], 1000, "idle");
+    expect(r0.dir).toBe("down");
+    expect(r0.gait).toBe("walk");
+    const rSmall = stepWalk(r0, [105, 105], 1200, "working");
+    expect(rSmall.dir).toBe("down");
+    expect(rSmall.gait).toBe("walk");
+    const rRun = stepWalk(rSmall, [320, 105], 1500, "working");
+    expect(rRun.dir).toBe("right");
+    expect(rRun.gait).toBe("run");
+    expect(rRun.ms).toBe(walkMs(rSmall.to, [320, 105], "run"));
+    const rIdle = stepWalk(rRun, [320, 320], 5000, "done");
+    expect(rIdle.dir).toBe("down");
+    expect(rIdle.gait).toBe("walk");
+    expect(rIdle.ms).toBe(walkMs(rRun.to, [320, 320], "walk"));
+
+    const collectImages = (el, out = []) => {
+      const rec = el?.__rec;
+      if (!rec) return out;
+      if (rec.tag === "image" && typeof rec.src === "string") out.push(rec.src);
+      for (const child of rec.children) collectImages(child, out);
+      return out;
+    };
+    const findId = (el, id) => {
+      const rec = el?.__rec;
+      if (!rec) return null;
+      if (rec.id === id) return rec;
+      for (const child of rec.children) {
+        const hit = findId(child, id);
+        if (hit) return hit;
+      }
+      return null;
+    };
+
+    const lookM1 = lookIndex("m1", S_LANDSCAPE);
+    const spots = strollSpots(S_LANDSCAPE);
+    const sorted = spots.map((sp, idx) => ({ sp, idx })).sort((a, b) => a.sp.c - b.sp.c);
+    const leftIdx = sorted[0].idx;
+    const rightIdx = sorted[sorted.length - 1].idx;
+    const itemsIdle = [
+      { sessionId: "m1", group: "done", raw: { cwd: "/demo/a" }, title: "休闲", lastSentence: "休息中", viewed: true },
+    ];
+    const itemsWork = [
+      { sessionId: "m1", group: "working", raw: { cwd: "/demo/a" }, title: "返工", lastSentence: "跑回工位", viewed: false },
+    ];
+    const makeView = (walkPhase = 0, runPhase = 0) => ({
+      demo: true,
+      stage: { w: 920, h: 480 },
+      sel: null,
+      camFocus: false,
+      walkPhase,
+      runPhase,
+      dockMode: () => "right",
+      orientMode: () => "landscape",
+      bandParts: () => ({ pageCount: 0, query: "", searching: false }),
+      timeText: () => "1分",
+      emptyMessage: () => "办公室暂时风平浪静",
+    });
+    const walkSet = new Set([lookM1]);
+
+    // 2. 悠闲散步（done 漫步）：walk-right-{a,b}.png、260ms 步频、由 walkPhase 驱动
+    const t0 = 50000;
+    const viewStroll = makeView(0, 0);
+    viewStroll.stroll = { byId: { m1: { targetIdx: leftIdx, nextMoveAt: 99999 } } };
+    officeView(viewStroll, itemsIdle, t0, { dock: true, scenes: SCENES, orientMode: "landscape", walkAnimLooks: walkSet });
+    viewStroll.stroll = { byId: { m1: { targetIdx: rightIdx, nextMoveAt: 99999 } } };
+    const treeStroll0 = officeView(viewStroll, itemsIdle, t0 + 100, { dock: true, scenes: SCENES, orientMode: "landscape", walkAnimLooks: walkSet });
+    expect(viewStroll.hasActiveWalkAnim).toBe(true);
+    expect(viewStroll.hasActiveRunAnim).toBe(false);
+    expect(findId(treeStroll0, "op-m1-sway0") || findId(treeStroll0, "op-m1-sway1")).toBeNull();
+    const strollSlot = findId(treeStroll0, "op-m1-wka-0") ? 0 : 1;
+    const strollDir = viewStroll.walks.get("m1").dir;
+    expect(strollDir).toBe("right");
+    const strollWka = findId(treeStroll0, `op-m1-wka-${strollSlot}`);
+    const strollWkb0 = findId(treeStroll0, `op-m1-wkb-${strollSlot}`);
+    const strollBody = findId(treeStroll0, `op-m1-p${strollSlot}`);
+    const strollShadow = findId(treeStroll0, `op-m1-w${strollSlot}`);
+    expect(collectImages({ __rec: strollWka }).some((s) => s.endsWith(`/${lookM1}-walk-${strollDir}-a.png`))).toBe(true);
+    expect(collectImages({ __rec: strollWkb0 }).some((s) => s.endsWith(`/${lookM1}-walk-${strollDir}-b.png`))).toBe(true);
+    expect(strollBody.loops.length).toBe(1);
+    expect(strollBody.loops[0].policy.period).toBe(GAIT.walk.step);
+    expect(strollShadow.loops.some((l) => l.prop === "opacity" && l.policy.period === GAIT.walk.step)).toBe(true);
+
+    // 翻转 walkPhase 硬切，runPhase 不干扰慢走帧
+    const expectedWalkB0 = ((0 + lookM1) % 2) === 1 ? 1 : 0;
+    expect(strollWkb0.opacity).toBe(expectedWalkB0);
+    viewStroll.runPhase = 1;
+    const treeStrollSame = officeView(viewStroll, itemsIdle, t0 + 180, { dock: true, scenes: SCENES, orientMode: "landscape", walkAnimLooks: walkSet });
+    expect(findId(treeStrollSame, `op-m1-wkb-${strollSlot}`).opacity).toBe(expectedWalkB0);
+    viewStroll.walkPhase = 1;
+    const treeStrollFlip = officeView(viewStroll, itemsIdle, t0 + 360, { dock: true, scenes: SCENES, orientMode: "landscape", walkAnimLooks: walkSet });
+    expect(findId(treeStrollFlip, `op-m1-wkb-${strollSlot}`).opacity).toBe(expectedWalkB0 === 1 ? 0 : 1);
+
+    // 3. 赶活小跑（done→working）：walk-{dir}-{a,b}.png、145ms 步频、由 runPhase 驱动
+    const viewRun = makeView(0, 0);
+    officeView(viewRun, itemsIdle, t0, { dock: true, scenes: SCENES, orientMode: "landscape", walkAnimLooks: walkSet });
+    const treeRun0 = officeView(viewRun, itemsWork, t0 + 100, { dock: true, scenes: SCENES, orientMode: "landscape", walkAnimLooks: walkSet });
+    expect(viewRun.hasActiveRunAnim).toBe(true);
+    expect(viewRun.hasActiveWalkAnim).toBe(false);
+    expect(findId(treeRun0, "op-m1-sway0") || findId(treeRun0, "op-m1-sway1")).toBeNull();
+    const runSlot = findId(treeRun0, "op-m1-wka-0") ? 0 : 1;
+    const runDir = viewRun.walks.get("m1").dir;
+    expect(["up", "down", "left", "right"]).toContain(runDir);
+    const runWka = findId(treeRun0, `op-m1-wka-${runSlot}`);
+    const runWkb0 = findId(treeRun0, `op-m1-wkb-${runSlot}`);
+    const runBody = findId(treeRun0, `op-m1-p${runSlot}`);
+    const runShadow = findId(treeRun0, `op-m1-w${runSlot}`);
+    expect(collectImages({ __rec: runWka }).some((s) => s.endsWith(`/${lookM1}-walk-${runDir}-a.png`))).toBe(true);
+    expect(collectImages({ __rec: runWkb0 }).some((s) => s.endsWith(`/${lookM1}-walk-${runDir}-b.png`))).toBe(true);
+    expect(runBody.loops[0].policy.period).toBe(GAIT.run.step);
+    expect(runShadow.loops.some((l) => l.prop === "opacity" && l.policy.period === GAIT.run.step)).toBe(true);
+
+    // 翻转 runPhase 硬切，walkPhase 不干扰小跑帧
+    const expectedRunB0 = ((0 + lookM1) % 2) === 1 ? 1 : 0;
+    expect(runWkb0.opacity).toBe(expectedRunB0);
+    viewRun.walkPhase = 1;
+    const treeRunSame = officeView(viewRun, itemsWork, t0 + 160, { dock: true, scenes: SCENES, orientMode: "landscape", walkAnimLooks: walkSet });
+    expect(findId(treeRunSame, `op-m1-wkb-${runSlot}`).opacity).toBe(expectedRunB0);
+    viewRun.runPhase = 1;
+    const treeRunFlip = officeView(viewRun, itemsWork, t0 + 260, { dock: true, scenes: SCENES, orientMode: "landscape", walkAnimLooks: walkSet });
+    expect(findId(treeRunFlip, `op-m1-wkb-${runSlot}`).opacity).toBe(expectedRunB0 === 1 ? 0 : 1);
+
+    // 4. 到达终点后走路槽淡出停在 walk-${dir}-a，卸载 loop 且两活跃旗标均置 false
+    const treeDone = officeView(viewRun, itemsWork, t0 + 100 + GAIT.walk.max + 200, { dock: true, scenes: SCENES, orientMode: "landscape", walkAnimLooks: walkSet });
+    expect(viewRun.hasActiveWalkAnim).toBe(false);
+    expect(viewRun.hasActiveRunAnim).toBe(false);
+    expect(findId(treeDone, `op-m1-wka-${runSlot}`)).toBeNull();
+    const fadeBody = findId(treeDone, `op-m1-p${runSlot}`);
+    expect(fadeBody.loops.length).toBe(0);
+    expect(collectImages({ __rec: fadeBody }).some((s) => s.endsWith(`/${lookM1}-walk-${runDir}-a.png`))).toBe(true);
+
+    // 5. 未命中 walkAnimLooks 时兼容回退 stand + sway + bob
+    const viewFallback = makeView(0, 0);
+    officeView(viewFallback, itemsIdle, t0, { dock: true, scenes: SCENES, orientMode: "landscape", walkAnimLooks: new Set() });
+    const treeFallback = officeView(viewFallback, itemsWork, t0 + 100, { dock: true, scenes: SCENES, orientMode: "landscape", walkAnimLooks: new Set() });
+    expect(viewFallback.hasActiveWalkAnim).toBe(false);
+    expect(viewFallback.hasActiveRunAnim).toBe(false);
+    expect(findId(treeFallback, "op-m1-wka-0") || findId(treeFallback, "op-m1-wka-1")).toBeNull();
+    expect(findId(treeFallback, "op-m1-sway0") || findId(treeFallback, "op-m1-sway1")).not.toBeNull();
+    expect(collectImages(treeFallback).some((s) => s.endsWith(`/${lookM1}-stand.png`))).toBe(true);
+
+    // 6. StudioOffice.walkTick 与 runTick 双按需门控零空转
+    const office = new StudioOffice();
+    office.role = "dock-right";
+    office.demo = false;
+    office.walkPhase = 0;
+    office.hasActiveWalkAnim = false;
+    office.runPhase = 0;
+    office.hasActiveRunAnim = false;
+    let active = true;
+    office.isActiveDockMode = () => active;
+    let notifyCount = 0;
+    const dummyCx = { notify: () => { notifyCount++; } };
+    office.walkTick(dummyCx);
+    office.runTick(dummyCx);
+    expect(notifyCount).toBe(0);
+    office.hasActiveWalkAnim = true;
+    office.walkTick(dummyCx);
+    expect(office.walkPhase).toBe(1);
+    expect(office.runPhase).toBe(0);
+    expect(notifyCount).toBe(1);
+    office.hasActiveRunAnim = true;
+    office.runTick(dummyCx);
+    expect(office.runPhase).toBe(1);
+    expect(notifyCount).toBe(2);
+    active = false;
+    office.walkTick(dummyCx);
+    office.runTick(dummyCx);
+    expect(office.walkPhase).toBe(1);
+    expect(office.runPhase).toBe(1);
     expect(notifyCount).toBe(2);
   });
 });

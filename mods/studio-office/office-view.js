@@ -8,6 +8,9 @@ import { LOOK, lookCamera, zoomAt, panBy, panStep, pinchFactor, wheelFactor } fr
 /** 已就绪原生 3D 双帧工作动画（*-sit-a/b.png、*-back-a/b.png）的全员 24 人 look 索引集合。 */
 export const WORK_ANIM_LOOKS = new Set(Array.from({ length: 24 }, (_, i) => i));
 const workFrameSrc = (tone, look, pose, frame) => `${ART}/${tone}/people-3d-v2/${look}-${pose}-${frame}.png`;
+/** 已就绪原生 3D 四向双帧走/跑动画（*-walk-{down,up,right,left}-{a,b}.png）的全员 24 人 look 索引集合。 */
+export const WALK_ANIM_LOOKS = new Set(Array.from({ length: 24 }, (_, i) => i));
+const walkFrameSrc = (tone, look, dir = "down", frame = "a") => `${ART}/${tone}/people-3d-v2/${look}-walk-${dir}-${frame}.png`;
 
 export const PIP_KEY = "studio-cn.pip";
 const ART = "mods/studio-office/art";
@@ -15,27 +18,44 @@ const FONT = "Geist";
 const MOVE = { duration: 450, easing: "ease-in-out" };
 // While a pinch, a ⌘ + scroll or a drag is moving the view, the scene keeps up with the pointer.
 const LIVE = 40;
-// 三维立体感步态参数：仅使用已实测可用的 .transition 与 .loop("top"|"left"|"opacity")。
-// 走路期间（now < rec.at + rec.ms）直接满不透明显示 stand 站姿 + 上下弹跳 + 左右摇摆 + 阴影呼吸；
-// 到达终点时由 StudioOffice 定时器刷新收束 loop 并平滑淡入最终姿势。
+// 走/跑双节奏步态参数：悠闲散步（idle/done）慢而轻，赶活/急找你（working/needs/approve）快而轻快。
+export const GAIT = {
+  walk: { speed: 0.095, min: 1400, max: 4200, step: 260, bobMin: 1.8, bobMax: 3.4, bobK: 2.4 },
+  run: { speed: 0.21, min: 700, max: 2200, step: 145, bobMin: 3.4, bobMax: 5.8, bobK: 4.6 },
+};
+// 保留 WALK 兼容旧引用与未就绪角色的 stand 回退步态。
 export const WALK = { speed: 0.13, min: 1100, max: 3600, still: 16, fade: 150, step: 280, bob: 7.5, sway: 2.8 };
 
-export function walkMs(from, to) {
+export function walkDir(from, to) {
+  const dx = to[0] - from[0];
+  const dy = to[1] - from[1];
+  if (Math.abs(dx) >= Math.abs(dy) * 0.85) return dx >= 0 ? "right" : "left";
+  return dy >= 0 ? "down" : "up";
+}
+
+export function walkGait(state) {
+  return (state === "working" || state === "needs" || state === "approve") ? "run" : "walk";
+}
+
+export function walkMs(from, to, gait = "walk") {
+  const cfg = GAIT[gait] ?? GAIT.walk;
   const d = Math.hypot(to[0] - from[0], to[1] - from[1]);
-  return Math.round(Math.min(WALK.max, Math.max(WALK.min, d / WALK.speed)));
+  return Math.round(Math.min(cfg.max, Math.max(cfg.min, d / cfg.speed)));
 }
 
 /** One person's walk memory, kept on the view (never in shared(), so a demo copy cannot touch the
- *  window in use): { to: feet the person was last sent to, slot: the look slot now current, at, ms }.
+ *  window in use): { to: feet last sent to, slot: active look slot, at, ms, dir, gait }.
  *  A spot `still` px or nearer (an overflowing person changing pose at their own desk) is no walk. */
-export function stepWalk(rec, feet, now) {
-  if (!rec) return { to: feet, slot: 0, at: -Infinity, ms: 0 };
+export function stepWalk(rec, feet, now, state = "idle") {
+  if (!rec) return { to: feet, slot: 0, at: -Infinity, ms: 0, dir: "down", gait: "walk" };
   const d = Math.hypot(feet[0] - rec.to[0], feet[1] - rec.to[1]);
   if (d === 0) return rec;
-  if (d < WALK.still) return { ...rec, to: feet };
+  if (d < WALK.still) return { ...rec, to: feet, dir: rec.dir ?? "down", gait: rec.gait ?? "walk" };
+  const dir = walkDir(rec.to, feet);
+  const gait = walkGait(state);
   // Sent on again mid-walk, they keep walking in the walker's slot.
   const walking = now < rec.at + rec.ms;
-  return { to: feet, slot: walking ? rec.slot : 1 - rec.slot, at: now, ms: walkMs(rec.to, feet) };
+  return { to: feet, slot: walking ? rec.slot : 1 - rec.slot, at: now, ms: walkMs(rec.to, feet, gait), dir, gait };
 }
 const STATE_PALETTE = {
   light: { needs: "#EF4444", approve: "#F59E0B", working: "#2563EB", done: "#10B981", idle: "#94A3B8" },
@@ -495,7 +515,7 @@ function band(view, t, tone, M, W, counts, focus, opts = {}) {
  * items: 当前可见会话列表。mini: 悬浮小窗 (MINI 度量)。dock: 嵌入式右侧/底部停靠栏 (DOCK 度量，reserve=0)。
  * scenes: { landscape, portrait?, wide? }. orientMode: "auto"|"portrait"|"wide"|"landscape".
  */
-export function officeView(view, items, now, { mini = false, dock = false, scenes = null, orientMode = "auto", counts: countsOverride = null, workAnimLooks = WORK_ANIM_LOOKS } = {}) {
+export function officeView(view, items, now, { mini = false, dock = false, scenes = null, orientMode = "auto", counts: countsOverride = null, workAnimLooks = WORK_ANIM_LOOKS, walkAnimLooks = WALK_ANIM_LOOKS } = {}) {
   const tone = appearance();
   const t = TOKENS[tone];
   const M = mini ? MINI : dock ? DOCK : FULL;
@@ -545,10 +565,14 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
   const walkStates = new Map();
   let nextWalkEnd = null;
   let hasActiveWorkAnim = false;
+  let hasActiveWalkAnim = false;
+  let hasActiveRunAnim = false;
   const animSet = workAnimLooks instanceof Set ? workAnimLooks : WORK_ANIM_LOOKS;
+  const walkAnimSet = walkAnimLooks instanceof Set ? walkAnimLooks : WALK_ANIM_LOOKS;
   for (const d of L.drawables) {
     if (d.kind !== "person") continue;
-    const rec = stepWalk(view.walks.get(d.id), d.feet, now);
+    const state = byId.get(d.id)?.state ?? "idle";
+    const rec = stepWalk(view.walks.get(d.id), d.feet, now, state);
     view.walks.set(d.id, rec);
     const endAt = rec.at + rec.ms;
     const moving = now < endAt;
@@ -559,6 +583,8 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
   const bobPx = Math.max(4.5, Math.min(9.5, WALK.bob * k));
   const swayPx = Math.max(1.5, Math.min(3.8, WALK.sway * k));
   const workPhase = view.workPhase ? 1 : 0;
+  const walkPhase = view.walkPhase ? 1 : 0;
+  const runPhase = view.runPhase ? 1 : 0;
   const scene = [], says = [];
   L.drawables.forEach((d) => {
     if (isWorn(d)) return;
@@ -592,13 +618,14 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
     const accent = stateHex(tone, "working");
     const badgeBg = tone === "dark" ? "#181D29E8" : "#FFFFFFE8";
     // Halo and shadow sit at the feet, placed against the person's own box.
-    const under = (f, fid, pulse = false) => div().id(fid).absolute().left((f.x - d.x) * k).top((f.y - d.y) * k).w(f.w * k).h(f.h * k)
-      .when(pulse, (el) => el.loop("opacity", { from: 0.78, to: 0.36, period: WALK.step, easing: "ease-in-out" }))
+    const under = (f, fid, pulse = false, pulsePeriod = WALK.step) => div().id(fid).absolute().left((f.x - d.x) * k).top((f.y - d.y) * k).w(f.w * k).h(f.h * k)
+      .when(pulse, (el) => el.loop("opacity", { from: 0.78, to: 0.36, period: pulsePeriod, easing: "ease-in-out" }))
       .child(imageOf(src(tone, f)));
+    const hasWalkFrames = walkAnimSet.has(d.look);
     const looks = [0, 1].map((slot) => {
       const current = slot === rec.slot;
       const isWalkSlot = !current;
-      // 另一槽专用于站姿步行（到达后保留用于淡出过渡）。
+      // 另一槽专用于步行（到达后保留用于淡出过渡）。
       const look = current
         ? { pose: d.pose, halo: g.halo, shadow: g.shadow }
         : rec.at > -Infinity
@@ -606,6 +633,16 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
           : null;
       const slotVisible = isWalkSlot ? moving : !moving;
       const bobbing = isWalkSlot && moving;
+      const useWalkFrames = bobbing && hasWalkFrames;
+      const isWalkFadeOut = isWalkSlot && !moving && rec.at > -Infinity && hasWalkFrames;
+      const dir = rec.dir ?? "down";
+      const isRun = rec.gait === "run";
+      const gaitCfg = isRun ? GAIT.run : GAIT.walk;
+      const gaitBobPx = Math.max(gaitCfg.bobMin, Math.min(gaitCfg.bobMax, gaitCfg.bobK * k));
+      if (useWalkFrames) {
+        if (isRun) hasActiveRunAnim = true;
+        else hasActiveWalkAnim = true;
+      }
       const isWorking = current && !moving && s.state === "working";
       const useWorkFrames = isWorking && (d.pose === "sit" || d.pose === "back") && animSet.has(d.look);
       if (useWorkFrames) hasActiveWorkAnim = true;
@@ -620,11 +657,27 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
           .child(div().id(`op-${d.id}-wb-${slot}`).absolute().left(0).top(0).size_full()
             .opacity(showB ? 1 : 0)
             .child(imageOf(workFrameSrc(tone, d.look, d.pose, "b"))));
+      } else if (useWalkFrames) {
+        // 原生 3D 四向双帧走/跑动画：按角色奇偶错峰硬切 a/b 两帧（零拖影）。
+        const phase = isRun ? runPhase : walkPhase;
+        const showWalkB = ((phase + d.look) % 2) === 1;
+        body = body
+          .child(div().id(`op-${d.id}-wka-${slot}`).absolute().left(0).top(0).size_full()
+            .child(imageOf(walkFrameSrc(tone, d.look, dir, "a"))))
+          .child(div().id(`op-${d.id}-wkb-${slot}`).absolute().left(0).top(0).size_full()
+            .opacity(showWalkB ? 1 : 0)
+            .child(imageOf(walkFrameSrc(tone, d.look, dir, "b"))));
+      } else if (isWalkFadeOut) {
+        // 到达终点后走路槽淡出时停在对应朝向的 walk-${dir}-a，立即卸载步态 loop 避免闪回 stand。
+        body = body.child(imageOf(walkFrameSrc(tone, d.look, dir, "a")));
       } else if (look) {
         body = body.child(imageOf(src(tone, { ...d, pose: look.pose })));
       }
-      if (bobbing) {
-        // 外层垂直小步弹跳，内嵌左右微摆（周期 2 倍），呈现可爱 3D 盲盒摇摆迈步。
+      if (useWalkFrames) {
+        // 腿脚和手臂已在真迈步/小跑，仅保留对应步态节奏的克制微弹（无夸张左右 sway）。
+        body = body.loop("top", { from: 0, to: -gaitBobPx, period: gaitCfg.step, easing: "ease-in-out" });
+      } else if (bobbing) {
+        // 未就绪角色兼容回退：外层垂直小步弹跳，内嵌左右微摆（周期 2 倍）。
         body = div().id(`op-${d.id}-sway${slot}`).absolute().left(0).top(0).size_full()
           .loop("left", { from: -swayPx, to: swayPx, period: WALK.step * 2, easing: "ease-in-out" })
           .child(body.loop("top", { from: 0, to: -bobPx, period: WALK.step, easing: "ease-in-out" }));
@@ -638,7 +691,7 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
       let el = div().id(`op-${d.id}-s${slot}`).absolute().left(0).top(0).size_full()
         .opacity(slotVisible ? 1 : 0).transition("opacity", fade);
       if (look?.halo) el = el.child(under(look.halo, `op-${d.id}-h${slot}`, false));
-      if (look?.shadow) el = el.child(under(look.shadow, `op-${d.id}-w${slot}`, bobbing));
+      if (look?.shadow) el = el.child(under(look.shadow, `op-${d.id}-w${slot}`, bobbing, useWalkFrames ? gaitCfg.step : WALK.step));
       el = el.child(body);
       if (isWorking) {
         // 极简微缩右肩三点输入脉冲微章（克制不抢镜，不遮脸不挡气泡）。
@@ -685,6 +738,8 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
   });
   view.nextWalkEnd = nextWalkEnd;
   view.hasActiveWorkAnim = hasActiveWorkAnim;
+  view.hasActiveWalkAnim = hasActiveWalkAnim;
+  view.hasActiveRunAnim = hasActiveRunAnim;
   const bubbles = sayLayer(view, says, W, H, k, M.band, t, tone);
   // Bubbles go over the zone plates, so a plate never covers what someone says; while someone is
   // framed they stay in the scene, under the spotlight that dims everyone else.
