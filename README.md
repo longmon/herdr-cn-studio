@@ -50,49 +50,91 @@
 
 > 零侵入安装：仅写入 `layouts/studio-cn.{json,png}`、`themes/studio-cn-{light,dark}.json` 与 `mods/studio-{bar,office,pane}/`，不会触碰已有 `cozy-*` / `cn-*` 或内置布局。
 
-### 方式一：一行命令远程安装（推荐）
+### 方式一：Herdr 官方方式 — 让你的 Coding Agent 一句话安装（推荐）
 
-```sh
-# 远程安装并安全合并专属快捷键（自动备份原 keys.json 为 keys.json.bak）
-curl -fsSL https://raw.githubusercontent.com/longmon/herdr-cn-studio/main/install.sh | sh -s -- --merge-keys
+在 Herdr 中直接向你的 Coding Agent（Claude Code / Codex / Gemini / Kimi 等）发送：
 
-# 纯安装（不修改现有 keys.json）
-curl -fsSL https://raw.githubusercontent.com/longmon/herdr-cn-studio/main/install.sh | sh
-
-# 安装指定发布版本（例如 v1.0.0）
-curl -fsSL https://raw.githubusercontent.com/longmon/herdr-cn-studio/main/install.sh | sh -s -- --ref v1.0.0 --merge-keys
+```text
+Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/longmon/herdr-cn-studio
 ```
 
-### 方式二：克隆仓库本地安装
+Agent 会读取 `~/.config/herdr-app/AGENTS.md` 与本仓库的 [RECIPE.md](./RECIPE.md)，自动完成文件复制、可执行权限设置、`keys.json` 安全合并（保留原有快捷键）与 `herdr-app check` 校验，不影响已有布局。完成后按 `Ctrl+Shift+L` 即可切换为 **「现代研发室」**（`studio-cn`）。
+
+> 注：被 `herdr.dev` Gallery 收录后，也可直接使用 `herdr.dev/layouts/longmon/herdr-cn-studio`。
+
+### 方式二：官方标准手动安装（Add it）
+
+与 [lcalmsky/herdr-cozy-office](https://github.com/lcalmsky/herdr-cozy-office) 保持一致的透明原生步骤：
 
 ```sh
 git clone https://github.com/longmon/herdr-cn-studio.git
 cd herdr-cn-studio
 
-# 可先预览安装计划（不实际写入）
-./install.sh --dry-run --merge-keys
+TARGET="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
+mkdir -p "$TARGET/layouts" "$TARGET/themes" "$TARGET/mods"
 
-# 正式安装并合并快捷键（支持 --target <dir> 指定自定义配置目录）
-./install.sh --merge-keys
+# 1. 复制布局、主题与 3 个 Mod
+cp layouts/studio-cn.json layouts/studio-cn.png "$TARGET/layouts/"
+cp themes/studio-cn-light.json themes/studio-cn-dark.json "$TARGET/themes/"
+rm -rf "$TARGET/mods/studio-bar" "$TARGET/mods/studio-office" "$TARGET/mods/studio-pane"
+cp -R mods/studio-bar mods/studio-office mods/studio-pane "$TARGET/mods/"
+
+# 2. 为内置扫描与用量脚本添加可执行权限
+chmod +x \
+  "$TARGET/mods/studio-office/scan.sh" \
+  "$TARGET/mods/studio-bar/cca" \
+  "$TARGET/mods/studio-bar/usage-tap.sh"
+
+# 3. 校验全部 3 个 Mod
+for mod in studio-bar studio-office studio-pane; do
+  herdr-app check "$TARGET/mods/$mod"
+done
 ```
 
-### 启用布局
+将本仓库 [keys.json](./keys.json) 中的 `"layout:studio-cn"` 分组**合并**进 `$TARGET/keys.json`（不要覆盖已有分组）：
 
-安装完成后，在 Herdr App 布局选择器中切换为 **「现代研发室」**（`studio-cn`），或在终端执行：
+```json
+"layout:studio-cn": {
+  "ctrl-alt-s": "studio-bar.spaces_toggle",
+  "ctrl-alt-p": "studio-bar.toggle",
+  "ctrl-alt-d": "studio-bar.dock_next",
+  "ctrl-alt-o": "studio-bar.orient_next",
+  "cmd-=": "studio-bar.font_in",
+  "cmd-+": "studio-bar.font_in",
+  "cmd--": "studio-bar.font_out",
+  "cmd-0": "studio-bar.font_reset",
+  "cmd-[": "studio-bar.prev",
+  "cmd-]": "studio-bar.next"
+}
+```
+
+启用布局：按 `Ctrl+Shift+L` 在布局选择器中切换为 **「现代研发室」**（`studio-cn`），或在终端执行：
 
 ```sh
 herdr-app do layout.switch --name studio-cn
 ```
 
-### 更新与安全卸载
+### 方式三：可选辅助脚本（便捷安装 / 更新 / 卸载）
 
-- **平滑更新**：重新执行一次安装命令即可覆盖升级 `studio-cn` 专属文件，自定义别名与已有布局配置不受影响。
-- **安全卸载**：仅移除 `studio-cn` 专属文件与快捷键段，不影响其它布局。
+如果你希望由脚本自动完成备份与合并，也可使用仓库附带的辅助脚本：
+
+```sh
+# 克隆后本地安装并安全合并快捷键（自动备份原 keys.json 为 keys.json.bak）
+./install.sh --merge-keys
+
+# 或远程一键安装 / 指定版本（例如 v1.0.0）
+curl -fsSL https://raw.githubusercontent.com/longmon/herdr-cn-studio/main/install.sh | sh -s -- --merge-keys
+curl -fsSL https://raw.githubusercontent.com/longmon/herdr-cn-studio/main/install.sh | sh -s -- --ref v1.0.0 --merge-keys
+
+# 纯安装（不改动 keys.json）
+curl -fsSL https://raw.githubusercontent.com/longmon/herdr-cn-studio/main/install.sh | sh
+```
+
+- **平滑更新**：重新执行安装命令或重新让 Agent 按 [RECIPE.md](./RECIPE.md) 同步即可，自定义别名与已有布局配置不受影响。
+- **安全卸载**：仅移除 `studio-cn` 专属文件与 `"layout:studio-cn"` 快捷键段，不影响其它布局。
   ```sh
-  # 本地仓库卸载
   ./uninstall.sh
-
-  # 或远程卸载
+  # 或远程卸载：
   curl -fsSL https://raw.githubusercontent.com/longmon/herdr-cn-studio/main/install.sh | sh -s -- --uninstall
   ```
 
@@ -144,6 +186,7 @@ herdr-cn-studio/
 │   ├── test_slice_character_sheet.py  # 3×2 基础角色表切图与抠图测试
 │   ├── test_slice_work_frames.py      # 2×2 工作双帧刚性配准测试
 │   └── test_slice_walk_frames.py      # 3×2 四向行走切图与镜像对齐测试
+├── RECIPE.md                          # Herdr 官方 Gallery / Agent 自动安装配方
 ├── install.sh                         # 零侵入安装、远程安装与 mod 校验脚本
 ├── uninstall.sh                       # 仅移除 studio-cn 专属文件的安全卸载脚本
 ├── CHANGELOG.md                       # 版本发布记录

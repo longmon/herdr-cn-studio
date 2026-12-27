@@ -2,6 +2,19 @@
 
 本文件记录 `herdr-cn-studio`（「现代研发室」）的重要版本变更，遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [v1.0.1] - 2026-12-27
+
+对齐 **Herdr 官方发布与安装规范**（`herdr.dev/layouts` Gallery 收录与 Coding Agent 一句话安装标准）。
+
+### 变更内容
+
+- **新增 `RECIPE.md`**：按 Herdr 官方结构（`What you see` / `Built from` / `Watch out` / `Done when`）补齐完整安装与验收配方，精确列出窗口布局结构、24 位 3D 同事与五态动画、亮/暗双色主题色板、10 条快捷键、可执行权限与客观测验清单，供 AI Agent 零歧义自动安装与 `herdr.dev` Gallery 收录使用。
+- **调整 `README.md` 安装指引顺序**：
+  - 方式一（推荐）：Herdr 官方 **Coding Agent 一句话安装**（`Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/longmon/herdr-cn-studio`）。
+  - 方式二：**官方标准手动安装（Add it）**，提供透明的 `cp` / `chmod +x` / `herdr-app check` 步骤与 `"layout:studio-cn"` 快捷键片段。
+  - 方式三：将 `install.sh` / `uninstall.sh` 收纳为可选便捷脚本章节。
+- **同步目录结构**：在 `README.md` 文件树中补齐 `RECIPE.md`。
+
 ## [v1.0.0] - 2026-12-27
 
 首个正式开源版本，带来完整的 24 人 3D 盲盒研发团队资产、原生四向走跑与低手位打字双帧动画、左侧两级 Space/会话树、三态自适应 0° 研发室以及亮/暗双色主题。
