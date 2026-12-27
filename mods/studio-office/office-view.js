@@ -61,7 +61,7 @@ const STATE_PALETTE = {
   light: { needs: "#EF4444", approve: "#F59E0B", working: "#2563EB", done: "#10B981", idle: "#94A3B8" },
   dark: { needs: "#FB7185", approve: "#FBBF24", working: "#38BDF8", done: "#34D399", idle: "#64748B" },
 };
-const STATE_WORD = { needs: "等你回", approve: "待确认", working: "开发中", done: "已完成", idle: "摸鱼中" };
+const STATE_WORD = { needs: "等你回", approve: "待确认", working: "开发中", done: "已完成", idle: "空闲中" };
 const stateHex = (tone, state) => (STATE_PALETTE[tone] ?? STATE_PALETTE.light)[state] ?? STATE_PALETTE.light.idle;
 
 // Speech bubbles. As on the chiikawa beach, everyone in the office says one line: the last thing
@@ -793,7 +793,10 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
         .on_click((_e, cx) => { view.requestScan?.(); cx.notify(); })
         .child("重试")));
   }
-  if (focus) chrome.push(memo(view, t, tone, selected, focus, sx, sy, W, H, now, M.band));
+  if (focus) {
+    const spaceLabel = input.spaces.find((sp) => sp.key === selected.space)?.label ?? null;
+    chrome.push(memo(view, t, tone, selected, focus, sx, sy, W, H, now, M.band, spaceLabel));
+  }
   if (!input.sessions.length) {
     chrome.push(div().id("o-empty").absolute().left(0).right(0).bottom(14).flex().justify_center()
       .child(div().px(12).h(26).flex().items_center().rounded(13).bg(t.chip).border(1).border_color(t.line)
@@ -930,10 +933,27 @@ export function focusAt(W) {
   return 0.36 * W + 46 + w <= W - 10 ? 0.36 : Math.max(30 / W, (W - 10 - w - 46) / W);
 }
 
+export function memoSummary(item, state) {
+  if (!item) return "";
+  const reply = sayMessage(item.replyTail);
+  const last = sayMessage(item.lastSentence);
+  const topic = item.topic && item.topic !== item.title ? item.topic : "";
+  if (state === "needs" || state === "approve") {
+    return item.answer || reply || last || (state === "approve" ? "等待权限审批" : "等待你的回复");
+  }
+  if (state === "working") {
+    return item.nowLine || sayMessage(item.raw?.currentAction) || last || topic || "正在处理中";
+  }
+  if (state === "done") {
+    return reply || last || topic || "已完成，点击打开终端查看";
+  }
+  return reply || last || item.nowLine || "当前空闲待命";
+}
+
 /** 计算 Memo 备忘卡片屏幕位置：优先右/左侧；极扁底部压缩卡片高度防溢出；窄屏居中于人物上/下方避让顶栏。 */
 export function memoRect(headX, headY, W, H, bandTop = BAND) {
   const flatBottom = H < 280;
-  const cardH = flatBottom ? Math.min(136, Math.max(96, H - bandTop - 12)) : 150;
+  const cardH = flatBottom ? Math.min(148, Math.max(108, H - bandTop - 10)) : 178;
   const w = Math.min(memoWidth(W), Math.max(120, W - 16));
   const minTop = bandTop + 4;
   const maxTop = Math.max(minTop, H - cardH - 6);
@@ -967,40 +987,77 @@ export function memoRect(headX, headY, W, H, bandTop = BAND) {
   return { left, top: clampTop(belowTop), w, h: cardH, placement: "center" };
 }
 
-function memo(view, t, tone, s, focus, sx, sy, W, H, now, bandTop = BAND) {
+function memo(view, t, tone, s, focus, sx, sy, W, H, now, bandTop = BAND, spaceLabel = null) {
   const item = s.item, state = s.state;
   const flatBottom = H < 280;
   const { left, top, w, h } = memoRect(sx(focus.head[0]), sy(focus.head[1]), W, H, bandTop);
   const dotColor = stateHex(tone, state);
-  const message = item.answer || item.message || item.topic || "";
-  const steps = view.expanded?.has(item.sessionId) && item.steps?.length ? view.visibleSteps(item) : [];
+  const message = memoSummary(item, state);
+  const prog = item.programName ?? item.agent?.program?.name ?? item.raw?.agent ?? item.agent?.app ?? null;
+  const rawSpace = spaceLabel && spaceLabel !== "其他" ? spaceLabel : (item.place || item.spot?.label || spaceLabel);
+  const metaLine = [rawSpace, prog].filter(Boolean).join(" · ");
+  const hasSteps = Boolean(item.steps?.length > 0);
+  const expanded = Boolean(hasSteps && view.expanded?.has(item.sessionId));
+  const steps = expanded ? view.visibleSteps(item) : [];
+  const showLinks = Boolean(view.hasCardActions?.(item));
+  const showAck = state === "done" || item.bucket === "stall";
+  const accentText = tone === "dark" ? "#0B1120" : "#FFFFFF";
   const glyph = { done: ["✓", stateHex(tone, "done")], blocked: ["!", stateHex(tone, "needs")], now: ["•", stateHex(tone, "working")], side: ["•", stateHex(tone, "working")] };
+  const stopLeft = (_e, cx) => cx?.stop_propagation?.();
   return div().id("o-memo").absolute().left(left).top(top).w(w).max_h(h).overflow_hidden()
-    .p(flatBottom ? 9 : 12).flex().flex_col().gap(flatBottom ? 4 : 6).rounded(10)
+    .p(flatBottom ? 8 : 11).flex().flex_col().gap(flatBottom ? 3 : 5).rounded(10)
     .bg(t.memo).border(1).border_color(t.line).shadow_md()
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .child(div().flex().items_center().gap(6)
+    .on_mouse_down("left", stopLeft)
+    .child(div().flex().items_center().gap(6).flex_none()
       .child(div().size(7).rounded(4).bg(dotColor))
       .child(div().text_size(11).font_family(FONT).font_semibold().text_color(dotColor).child(STATE_WORD[state]))
       .child(div().flex_1())
-      .child(div().text_size(11).font_family(FONT).text_color(t.chipMuted).child(view.timeText(item, now) ?? "")))
-    .child(div().text_size(flatBottom ? 13 : 14).font_family(FONT).font_semibold().text_color(t.chipText)
-      .line_height(flatBottom ? "17px" : "19px").max_h(flatBottom ? 20 : 38).overflow_hidden().child(item.title))
-    .when(Boolean(message) && message !== item.title, (el) => el.child(div().text_size(12).font_family(FONT)
-      .text_color(t.chipMuted).line_height("16px").max_h(flatBottom ? 32 : 48).overflow_hidden().child(message)))
+      .child(div().text_size(10).font_family(FONT).text_color(t.chipMuted).child(view.timeText(item, now) ?? ""))
+      .child(div().id("o-memo-close").size(18).flex().items_center().justify_center().rounded(5).cursor_pointer()
+        .hover((el) => el.bg(t.hover))
+        .text_size(11).font_family(FONT).font_semibold().text_color(t.chipMuted)
+        .on_mouse_down("left", stopLeft)
+        .on_click((_e, cx) => { cx?.stop_propagation?.(); view.closeMemo?.(cx); })
+        .tooltip("关闭浮卡 (Esc)")
+        .child("✕")))
+    .when(Boolean(metaLine), (el) => el.child(div().text_size(10).font_family(FONT).text_color(t.chipMuted)
+      .truncate().child(metaLine)))
+    .child(div().text_size(flatBottom ? 12 : 13).font_family(FONT).font_semibold().text_color(t.chipText)
+      .line_height(flatBottom ? "16px" : "18px").max_h(flatBottom ? 18 : 36).overflow_hidden().child(item.title))
+    .when(Boolean(message) && message !== item.title, (el) => el.child(div().text_size(flatBottom ? 11 : 12).font_family(FONT)
+      .text_color(t.chipMuted).line_height("15px").max_h(flatBottom ? 30 : 45).overflow_hidden().child(message)))
     .children(steps.map((step, n) => {
       const [g, c] = glyph[step.state] ?? ["○", t.chipMuted];
       return div().id(`o-step-${n}`).flex().items_center().gap(6).min_w(0)
         .child(div().w(12).flex_none().text_size(11).font_family(FONT).font_bold().text_color(c).child(g))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(FONT)
+        .child(div().flex_1().min_w(0).truncate().text_size(11).font_family(FONT)
           .text_color(step.state === "done" ? t.chipMuted : t.chipText).child(step.label));
     }))
-    .when(!steps.length && item.steps?.length > 0, (el) => el.child(div().text_size(11).font_family(FONT)
-      .text_color(t.chipMuted).child(`${item.steps.length} 个步骤 · ↓ 展开`)))
-    .child(div().flex().gap(10).pt(flatBottom ? 1 : 2)
-      .child(div().text_size(10).font_family(FONT).font_semibold().text_color(t.chipMuted).child("↩ 打开"))
-      .child(div().text_size(10).font_family(FONT).font_semibold().text_color(t.chipMuted).child("⌘↩ 链接"))
-      .child(div().text_size(10).font_family(FONT).font_semibold().text_color(t.chipMuted).child("⌫ 已读")));
+    .when(hasSteps, (el) => el.child(div().id("o-memo-steps-toggle").flex_none().px(5).py(2).rounded(5).cursor_pointer()
+      .hover((st) => st.bg(t.hover))
+      .text_size(10).font_family(FONT).font_semibold().text_color(t.chipMuted)
+      .on_mouse_down("left", stopLeft)
+      .on_click((_e, cx) => { cx?.stop_propagation?.(); view.toggleSteps?.(item, cx); })
+      .child(expanded ? "收起步骤" : `${item.steps.length} 个步骤 · 点击展开`)))
+    .child(div().flex().items_center().gap(6).pt(flatBottom ? 1 : 3).flex_none()
+      .child(div().id("o-memo-open").px(7).py(3).rounded(6).cursor_pointer()
+        .bg(t.accent).hover((st) => st.opacity(0.9))
+        .text_size(10).font_family(FONT).font_semibold().text_color(accentText)
+        .on_mouse_down("left", stopLeft)
+        .on_click((_e, cx) => { cx?.stop_propagation?.(); view.goTo?.(item, cx); cx?.notify?.(); })
+        .child("↩ 打开"))
+      .when(showLinks, (el) => el.child(div().id("o-memo-links").px(7).py(3).rounded(6).cursor_pointer()
+        .bg(t.hover).border(1).border_color(t.line).hover((st) => st.bg(t.line))
+        .text_size(10).font_family(FONT).font_semibold().text_color(t.chipText)
+        .on_mouse_down("left", stopLeft)
+        .on_click((_e, cx) => { cx?.stop_propagation?.(); view.openLinks?.(`card-${item.sessionId}`, cx); })
+        .child("⌘↩ 链接")))
+      .when(showAck, (el) => el.child(div().id("o-memo-ack").px(7).py(3).rounded(6).cursor_pointer()
+        .bg(t.hover).border(1).border_color(t.line).hover((st) => st.bg(t.line))
+        .text_size(10).font_family(FONT).font_semibold().text_color(t.chipText)
+        .on_mouse_down("left", stopLeft)
+        .on_click((_e, cx) => { cx?.stop_propagation?.(); view.acknowledge?.(item, cx); view.camFocus = false; cx?.notify?.(); })
+        .child("⌫ 已读"))));
 }
 
 const FENCE = /^\s*(?:```|~~~)/;

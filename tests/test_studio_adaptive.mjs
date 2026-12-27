@@ -22,7 +22,7 @@ globalThis.localStorage = {
 };
 
 function makeEl(tag = "div", src = null) {
-  const rec = { tag, src, id: null, children: [], tooltip: null, text: [], opacity: 1, loops: [] };
+  const rec = { tag, src, id: null, children: [], tooltip: null, text: [], opacity: 1, loops: [], onClick: null };
   const proxy = new Proxy(rec, {
     get: (target, prop) => {
       if (prop === "__rec") return target;
@@ -30,6 +30,7 @@ function makeEl(tag = "div", src = null) {
       if (prop === "id") return (v) => { target.id = v; return proxy; };
       if (prop === "tooltip") return (v) => { target.tooltip = v; return proxy; };
       if (prop === "opacity") return (v) => { target.opacity = v; return proxy; };
+      if (prop === "on_click") return (fn) => { target.onClick = fn; return proxy; };
       if (prop === "loop") return (k, policy) => { target.loops.push({ prop: k, policy }); return proxy; };
       if (prop === "child") return (c) => {
         if (typeof c === "string" || typeof c === "number") target.text.push(String(c));
@@ -159,6 +160,7 @@ const {
   bandChips,
   memoWidth,
   memoRect,
+  memoSummary,
   inBand,
   focusAt,
   sayBoxes,
@@ -517,6 +519,8 @@ describe("pip.js 与顶栏/Memo 自适应契约", () => {
     expect(rFlat.top).toBeGreaterThanOrEqual(DOCK.band + 4);
     expect(rFlat.top + rFlat.h).toBeLessThanOrEqual(244);
     expect(rFlat.placement === "right" || rFlat.placement === "left").toBe(true);
+    expect(rNarrow.h).toBe(178);
+    expect(rFlat.h).toBeLessThanOrEqual(148);
   });
 
   test("inBand 保留 PiP 顶栏空白区域拖拽判断", () => {
@@ -1584,5 +1588,194 @@ describe("活水日常漫步与三维步态走路动画", () => {
     expect(office.walkPhase).toBe(1);
     expect(office.runPhase).toBe(1);
     expect(notifyCount).toBe(2);
+  });
+});
+
+describe("人物浮卡状态信息与快捷操作交互修复", () => {
+  const findById = (el, id) => {
+    const rec = el?.__rec;
+    if (!rec) return null;
+    if (rec.id === id) return rec;
+    for (const child of rec.children) {
+      const hit = findById(child, id);
+      if (hit) return hit;
+    }
+    return null;
+  };
+
+  test("memoSummary 与 agentItems 状态正文准确，非待回复态绝不显示「等待你的回复」", () => {
+    // 1. 纯函数各状态摘要
+    expect(memoSummary({ title: "A", nowLine: "Antigravity 正在处理中", answer: "等待你的回复" }, "working")).toBe("Antigravity 正在处理中");
+    expect(memoSummary({ title: "A", nowLine: null, answer: "等待你的回复" }, "working")).toBe("正在处理中");
+    expect(memoSummary({ title: "A", nowLine: "Antigravity 空闲待命", answer: "等待你的回复" }, "idle")).toBe("Antigravity 空闲待命");
+    expect(memoSummary({ title: "A", replyTail: "已修复双脚重影", answer: "等待你的回复" }, "done")).toBe("已修复双脚重影");
+    expect(memoSummary({ title: "A", answer: "等待你的回复" }, "done")).toBe("已完成，点击打开终端查看");
+    expect(memoSummary({ title: "A", answer: "请确认是否发布" }, "needs")).toBe("请确认是否发布");
+    expect(memoSummary({ title: "A", answer: null }, "approve")).toBe("等待权限审批");
+
+    // 2. agentItems 真实映射 antigravity 原生 Agent 四种状态
+    const savedAgents = mockAgents;
+    try {
+      mockAgents = [
+        { address: "t-work", app: "antigravity", status: "working", seq: 1, space: "s1", space_name: "研发空间", program: { name: "Antigravity" } },
+        { address: "t-idle", app: "antigravity", status: "idle", seq: 2, space: "s1", space_name: "研发空间", program: { name: "Antigravity" } },
+        { address: "t-done", app: "antigravity", status: "done", seq: 3, space: "s1", space_name: "研发空间", program: { name: "Antigravity" } },
+        { address: "t-block", app: "antigravity", status: "blocked", seq: 4, space: "s1", space_name: "研发空间", program: { name: "Antigravity" } },
+      ];
+      const office = new StudioOffice();
+      office.demo = false;
+      office.since = {};
+      office.viewed = [];
+      const list = office.agentItems(10000, new Set(), { spaces: {}, sessions: {} });
+      const byAddr = new Map(list.map((it) => [it.terminal, it]));
+      expect(byAddr.get("t-work").answer).toBeNull();
+      expect(byAddr.get("t-work").nowLine).toBe("Antigravity 正在处理中");
+      expect(byAddr.get("t-work").programName).toBe("Antigravity");
+      expect(byAddr.get("t-idle").answer).toBeNull();
+      expect(byAddr.get("t-idle").nowLine).toBe("Antigravity 空闲待命");
+      expect(byAddr.get("t-done").answer).toBeNull();
+      expect(byAddr.get("t-done").nowLine).toBe("Antigravity 已完成任务");
+      expect(byAddr.get("t-block").answer).toBe("等待你的回复");
+      expect(byAddr.get("t-block").nowLine).toBe("Antigravity 等待你的回复");
+    } finally {
+      mockAgents = savedAgents;
+    }
+
+    // 3. 浮卡渲染：working / idle / done 不含「等待你的回复」，展示准确状态词与空间·程序副标
+    const cases = [
+      { item: { sessionId: "ag-w", group: "working", place: "主空间", programName: "Antigravity", title: "任务W", nowLine: "Antigravity 正在处理中", answer: null }, word: "开发中", expectText: "Antigravity 正在处理中", forbidWait: true },
+      { item: { sessionId: "ag-i", group: "done", viewed: true, place: "主空间", programName: "Antigravity", title: "任务I", nowLine: "Antigravity 空闲待命", answer: null }, word: "空闲中", expectText: "Antigravity 空闲待命", forbidWait: true },
+      { item: { sessionId: "ag-d", group: "done", viewed: false, place: "主空间", programName: "Antigravity", title: "任务D", nowLine: "Antigravity 已完成任务", answer: null }, word: "已完成", expectText: "已完成，点击打开终端查看", forbidWait: true },
+      { item: { sessionId: "ag-n", group: "attention", bucket: "wait", place: "主空间", programName: "Antigravity", title: "任务N", answer: "等待你的回复" }, word: "等你回", expectText: "等待你的回复", forbidWait: false },
+      { item: { sessionId: "ag-a", group: "attention", bucket: "wait", place: "主空间", programName: "Claude", title: "任务A", raw: { waitingFor: "permission prompt" }, answer: null }, word: "待确认", expectText: "等待权限审批", forbidWait: false },
+    ];
+    for (const c of cases) {
+      const view = {
+        demo: true,
+        stage: { w: 920, h: 520 },
+        sel: c.item.sessionId,
+        camFocus: true,
+        dockMode: () => "right",
+        orientMode: () => "landscape",
+        bandParts: () => ({ pageCount: 0, query: "", searching: false }),
+        timeText: () => "1分",
+        hasCardActions: () => false,
+        emptyMessage: () => "空",
+      };
+      const tree = officeView(view, [c.item], 20000, { dock: true, scenes: SCENES, orientMode: "landscape" });
+      const memoEl = findById(tree, "o-memo");
+      expect(memoEl).not.toBeNull();
+      const texts = collectText({ __rec: memoEl });
+      expect(texts).toContain(c.word);
+      expect(texts).toContain(c.expectText);
+      expect(texts.some((t) => t.includes("主空间") && t.includes(c.item.programName))).toBe(true);
+      if (c.forbidWait) {
+        expect(texts.some((t) => t.includes("等待你的回复"))).toBe(false);
+      }
+    }
+  });
+
+  test("浮卡快捷操作按钮可点击触发，无效按钮按条件隐藏且步骤支持点击展开", () => {
+    const calls = { goTo: [], closeMemo: 0, openLinks: [], ack: [], toggleSteps: [] };
+    const cx = { stop_propagation() {}, notify() {} };
+    const makeView = (sel, opts = {}) => ({
+      demo: true,
+      stage: { w: 920, h: 520 },
+      sel,
+      camFocus: true,
+      expanded: new Set(),
+      visibleSteps: (it) => it.steps ?? [],
+      dockMode: () => "right",
+      orientMode: () => "landscape",
+      bandParts: () => ({ pageCount: 0, query: "", searching: false }),
+      timeText: () => "2分",
+      emptyMessage: () => "空",
+      hasCardActions: (it) => Boolean(it.prLinks?.length),
+      goTo: (it) => calls.goTo.push(it.sessionId),
+      closeMemo: () => { calls.closeMemo++; },
+      openLinks: (key) => calls.openLinks.push(key),
+      acknowledge: (it) => calls.ack.push(it.sessionId),
+      toggleSteps: (it) => calls.toggleSteps.push(it.sessionId),
+      ...opts,
+    });
+
+    // 1. 无链接的 working 会话：有 o-memo-open / o-memo-close / 步骤展开，无 o-memo-links / o-memo-ack
+    const workItem = {
+      sessionId: "w-plain",
+      group: "working",
+      place: "空间A",
+      programName: "Antigravity",
+      title: "普通开发中",
+      nowLine: "Antigravity 正在处理中",
+      answer: null,
+      prLinks: [],
+      steps: [{ state: "now", label: "跑测试" }],
+    };
+    const treeWork = officeView(makeView("w-plain"), [workItem], 30000, { dock: true, scenes: SCENES, orientMode: "landscape" });
+    const openBtn = findById(treeWork, "o-memo-open");
+    const closeBtn = findById(treeWork, "o-memo-close");
+    const stepsBtn = findById(treeWork, "o-memo-steps-toggle");
+    expect(openBtn?.onClick).toBeTypeOf("function");
+    expect(closeBtn?.onClick).toBeTypeOf("function");
+    expect(stepsBtn?.onClick).toBeTypeOf("function");
+    expect(findById(treeWork, "o-memo-links")).toBeNull();
+    expect(findById(treeWork, "o-memo-ack")).toBeNull();
+    openBtn.onClick({}, cx);
+    closeBtn.onClick({}, cx);
+    stepsBtn.onClick({}, cx);
+    expect(calls.goTo).toEqual(["w-plain"]);
+    expect(calls.closeMemo).toBe(1);
+    expect(calls.toggleSteps).toEqual(["w-plain"]);
+
+    // 2. 有链接且已完成的会话：同时显示并可点击 o-memo-links 与 o-memo-ack
+    const doneItem = {
+      sessionId: "d-link",
+      group: "done",
+      viewed: false,
+      place: "空间B",
+      programName: "Claude",
+      title: "已完成带PR",
+      replyTail: "已提交 PR",
+      prLinks: [{ url: "https://example.com/pr/1", tag: "#1" }],
+    };
+    const viewDone = makeView("d-link");
+    const treeDone = officeView(viewDone, [doneItem], 30000, { dock: true, scenes: SCENES, orientMode: "landscape" });
+    const linksBtn = findById(treeDone, "o-memo-links");
+    const ackBtn = findById(treeDone, "o-memo-ack");
+    expect(linksBtn?.onClick).toBeTypeOf("function");
+    expect(ackBtn?.onClick).toBeTypeOf("function");
+    linksBtn.onClick({}, cx);
+    ackBtn.onClick({}, cx);
+    expect(calls.openLinks).toEqual(["card-d-link"]);
+    expect(calls.ack).toEqual(["d-link"]);
+    expect(viewDone.camFocus).toBe(false);
+
+    // 3. clickPerson 在 dock 模式下同样 grabKeys，goTo 退出 camFocus，closeMemo 干净收起
+    const office = new StudioOffice();
+    office.role = "dock-right";
+    office.demo = false;
+    office.camFocus = false;
+    office.sel = "";
+    office.expanded = new Set();
+    let grabbed = 0;
+    let left = 0;
+    office.grabKeys = () => { grabbed++; };
+    office.leaveKeys = () => { left++; };
+    office.clickPerson(workItem, { notify() {} });
+    expect(grabbed).toBe(1);
+    expect(office.camFocus).toBe(true);
+    expect(office.sel).toBe("w-plain");
+    office.closeMemo({ notify() {} });
+    expect(office.camFocus).toBe(false);
+    expect(left).toBe(1);
+
+    // 4. hasCardActions 与 toggleSteps 行为校验
+    expect(office.hasCardActions(workItem)).toBe(false);
+    expect(office.hasCardActions(doneItem)).toBe(true);
+    office.stepTop = {};
+    office.toggleSteps(workItem, { notify() {} });
+    expect(office.expanded.has("w-plain")).toBe(true);
+    office.toggleSteps(workItem, { notify() {} });
+    expect(office.expanded.has("w-plain")).toBe(false);
   });
 });

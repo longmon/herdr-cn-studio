@@ -1276,10 +1276,20 @@ export default class StudioOffice extends View {
       const defaultName = agentName(a);
       const sessionAlias = aliasForSession([a.address, sessionId, a.tab], aliases);
       const effectiveTitle = clip(sessionAlias ?? defaultName, 60) ?? a.address;
+      const programName = clean(a.program?.name) ?? clean(a.app) ?? null;
+      const prefix = programName ? `${programName} ` : "";
+      const nowLine = a.status === "working"
+        ? `${prefix}正在处理中`
+        : a.status === "blocked"
+          ? `${prefix}等待你的回复`
+          : a.status === "done"
+            ? `${prefix}已完成任务`
+            : `${prefix}空闲待命`;
       items.push({
         sessionId,
         pid: null,
         agent: a,
+        programName,
         spaceId: a.space ?? null,
         originalTitle: clip(defaultName, 60) ?? a.address,
         customAlias: sessionAlias,
@@ -1311,8 +1321,8 @@ export default class StudioOffice extends View {
         blocked: group === "attention",
         eta: null,
         nowLabel: null,
-        nowLine: a.program?.name ? `${a.program.name} 正在运行` : null,
-        answer: "等待你的回复",
+        nowLine,
+        answer: group === "attention" ? "等待你的回复" : null,
         prompt: null,
         replyTail: null,
         lastSentence: null,
@@ -1440,15 +1450,18 @@ export default class StudioOffice extends View {
       else if (currentAction) nowLine = currentAction;
       else if (lastSentence) nowLine = lastSentence;
 
+      const programName = clean(spoke?.program?.name) ?? clean(raw.agent) ?? clean(spoke?.app) ?? null;
       let answer;
       if (bucket === "stall") {
         const quiet = Math.max(1, minutesOf(now - (raw.lastMeaningfulAt ?? since ?? now)));
         answer = `已 ${quiet} 分钟无新动态，请检查是否卡住`;
       } else if (hasChecklist && (counts?.blocked ?? 0) > 0 && deadhd.blockedAsk) {
         answer = deadhd.blockedAsk;
-      } else {
+      } else if (group === "attention") {
         answer = clean(raw.lastAnswer)
           ?? (raw.waitingFor === "permission prompt" ? "等待权限审批" : "等待你的回复");
+      } else {
+        answer = clean(raw.lastAnswer) ?? null;
       }
 
       const pages = Array.isArray(raw.pages) ? raw.pages : [];
@@ -1460,6 +1473,7 @@ export default class StudioOffice extends View {
         sessionId: raw.sessionId,
         pid: raw.pid,
         agent: spoke ?? null,
+        programName,
         spaceId,
         originalTitle: defaultTitle,
         customAlias: sessionAlias,
@@ -1827,6 +1841,7 @@ export default class StudioOffice extends View {
   goTo(item, cx) {
     if (!item) return;
     // The person chose to leave the scene, so the catch does not pull the keyboard back.
+    this.camFocus = false;
     this.keysWanted = false;
     this.backPane = null;
     if (item.group === "done") this.markViewed(item);
@@ -1960,6 +1975,7 @@ export default class StudioOffice extends View {
       handled = false;
     } else if (key === "escape" && this.camFocus && !searching) {
       this.camFocus = false;
+      this.leaveKeys();
     } else if (key === "escape") {
       const chipFilter = shared(FILTER_KEY);
       if (searching) this.query = "";
@@ -2369,9 +2385,35 @@ export default class StudioOffice extends View {
     return { x: Math.round(box.x + x), y: Math.round(box.y + box.height - 8 * zoom) };
   }
 
+  closeMemo(cx) {
+    this.camFocus = false;
+    this.sel = NONE;
+    this.leaveKeys();
+    cx?.notify?.();
+  }
+
+  toggleSteps(item, cx) {
+    if (!item?.steps?.length) return;
+    if (this.expanded.has(item.sessionId)) this.expanded.delete(item.sessionId);
+    else this.openSteps(item);
+    cx?.notify?.();
+  }
+
+  hasCardActions(item) {
+    return Boolean(
+      item && (
+        linksOf(item).length > 0
+        || (Boolean(item.terminal) && item.raw?.t === "s" && !item.hasChecklist)
+        || Boolean(item.backgrounded)
+      ),
+    );
+  }
+
   // A right-click on a card: the card's links in a menu at the pointer (or at `at`), and the card selected.
   openLinks(key, cx, at) {
-    const item = this.viewData().groups.flatMap((group) => group.items).find((entry) => `card-${entry.sessionId}` === key);
+    const data = this.viewData();
+    const list = Array.isArray(data.allItems) ? data.allItems : data.groups.flatMap((group) => group.items);
+    const item = list.find((entry) => `card-${entry.sessionId}` === key);
     if (!item) return;
     this.sel = item.sessionId;
     cx.notify();
@@ -3107,13 +3149,13 @@ export default class StudioOffice extends View {
       .when(focused, (el) => el.child(this.focusRing()));
   }
 
-  // A click picks the person and frames them; a click on the one already framed opens their terminal.
-  // In the PiP the click also brings the keyboard there.
+  // 点击选中人物并聚焦（接管键盘以响应 ↩/⌘↩/⌫/Esc/←/→）；再次点击已聚焦人物直接跳回其终端。
   clickPerson(item, cx) {
     if (!item) return;
-    if (this.role === "pip") this.grabKeys(cx);
-    if (this.camFocus && this.sel === item.sessionId) this.goTo(item, cx);
-    else {
+    if (this.camFocus && this.sel === item.sessionId) {
+      this.goTo(item, cx);
+    } else {
+      this.grabKeys(cx);
       this.sel = item.sessionId;
       this.camFocus = true;
     }
