@@ -311,7 +311,19 @@ export function saveSpaceAlias(spaceId, name) {
   return saved;
 }
 
-export function saveSessionAlias(keys, name) {
+export function explicitTabName(tab, agent) {
+  if (tab?.named && typeof tab.name === "string") {
+    const name = tab.name.trim();
+    if (name && !/^(?:\d+|tb\d+)$/.test(name)) return name;
+  }
+  if ((!tab || tab.named !== false) && typeof agent?.tab_name === "string") {
+    const name = agent.tab_name.trim();
+    if (name && !/^(?:\d+|tb\d+)$/.test(name)) return name;
+  }
+  return "";
+}
+
+export function saveSessionAlias(keys, name, tabId = null) {
   const list = uniqueKeys(keys);
   if (!list.length) return readAliases();
   const next = readAliases();
@@ -320,7 +332,14 @@ export function saveSessionAlias(keys, name) {
     if (trimmed) next.sessions[k] = trimmed;
     else delete next.sessions[k];
   }
-  return persistAliases(next);
+  const saved = persistAliases(next);
+  const tid = typeof tabId === "string" ? tabId.trim() : "";
+  if (tid && !checking()) {
+    try {
+      run("tab.rename", { id: tid, name: trimmed });
+    } catch {}
+  }
+  return saved;
 }
 
 export function faceIndex(key, count = 24) {
@@ -568,13 +587,13 @@ export function buildSpaceSessionTree(
     const face = faceIndex(key);
     const placeTopic = addr ? placeMap[addr]?.topic : null;
     const rawTitle = cleanSnippet(
-      placeTopic
+      explicitTabName(tab, agent)
+        || placeTopic
         || raw.customTitle
         || (hasChecklist ? deadhd.title : "")
         || raw.identity?.firstPrompt
         || cleanLiveTitle(agent?.title, agent?.program?.name)
         || pane?.name
-        || (tab?.named ? tab.name : "")
         || raw.agentName
         || raw.name
         || term?.program?.name
@@ -632,12 +651,11 @@ export function buildSpaceSessionTree(
     const aliasKeys = uniqueKeys([key]);
     const face = faceIndex(key);
     const rawTitle = cleanSnippet(
-      placeMap[key]?.topic
+      explicitTabName(tab, agent)
+        || placeMap[key]?.topic
         || cleanLiveTitle(agent.title, agent.program?.name)
         || pane?.name
         || agent.pane_name
-        || (tab?.named ? tab.name : "")
-        || (agent.tab_name && !/^\d+$/.test(agent.tab_name) ? agent.tab_name : "")
         || agent.program?.name
         || "智能体",
       40,
@@ -687,10 +705,10 @@ export function buildSpaceSessionTree(
         const face = faceIndex(key);
         const liveTitle = cleanLiveTitle(pane.title || term?.title, pane.program?.name || term?.program?.name);
         const rawTitle = cleanSnippet(
-          placeMap[key]?.topic
+          explicitTabName(tab, null)
+            || placeMap[key]?.topic
             || pane.name
             || liveTitle
-            || (tab.named && !/^tb\d+$/.test(tab.name) ? tab.name : "")
             || pane.program?.name
             || term?.program?.name
             || "终端",
@@ -1210,6 +1228,8 @@ export default class StudioBar extends View {
     const role = p.role;
     this.role = role === "popup" || role === "spaces-popup" || role === "spaces-rail" ? role : "bar";
     this.isCheck = Boolean(checking());
+    this.seenSpaceNames = new Map();
+    this.seenTabNames = new Map();
 
     if (this.role === "popup") {
       this.initPopup(p, cx);
@@ -1378,10 +1398,78 @@ export default class StudioBar extends View {
     entry.closed = true;
     const val = String(entry.input.value() ?? "").trim();
     if (entry.kind === "space") saveSpaceAlias(entry.id, val);
-    else saveSessionAlias(entry.keys, val);
+    else saveSessionAlias(entry.keys, val, entry.tabId ?? null);
     this.releaseRenameInput();
     if (this.role === "spaces-popup") this.spacesPopupHandle?.focus?.();
     cx?.notify?.();
+  }
+
+  reconcileNativeRenames(spaceList, paneList) {
+    if (this.isCheck || !Array.isArray(spaceList)) return;
+    if (!this.seenSpaceNames) this.seenSpaceNames = new Map();
+    if (!this.seenTabNames) this.seenTabNames = new Map();
+
+    const aliases = readAliases();
+    const pList = Array.isArray(paneList) ? paneList : [];
+    const scanList = this.role === "bar" && Array.isArray(this.scanSessions)
+      ? this.scanSessions
+      : readSharedScanSessions();
+    const termList = terminals();
+    let dirty = false;
+
+    for (const space of spaceList) {
+      if (!space?.id) continue;
+      const curSpaceName = space.named ? String(space.name ?? "").trim() : "";
+      if (this.seenSpaceNames.has(space.id)) {
+        const prevSpaceName = this.seenSpaceNames.get(space.id);
+        if (prevSpaceName !== curSpaceName) {
+          const oldAlias = aliases.spaces[space.id];
+          if (oldAlias && oldAlias !== curSpaceName) {
+            delete aliases.spaces[space.id];
+            dirty = true;
+          }
+        }
+      }
+      this.seenSpaceNames.set(space.id, curSpaceName);
+
+      for (const tab of space.tabs ?? []) {
+        if (!tab?.id) continue;
+        const curTabName = tab.named ? String(tab.name ?? "").trim() : "";
+        if (this.seenTabNames.has(tab.id)) {
+          const prevTabName = this.seenTabNames.get(tab.id);
+          if (prevTabName !== curTabName) {
+            const tabPanes = pList.filter((p) => p.tab === tab.id && p.terminal);
+            const staleKeys = [tab.id];
+            if (tabPanes.length === 1 && tabPanes[0].terminal) {
+              const solePane = tabPanes[0];
+              const soleTerm = solePane.terminal;
+              staleKeys.push(soleTerm);
+              const termObj = termList.find((item) => item?.address === soleTerm);
+              const fgPid = Number(termObj?.foreground?.pid);
+              for (const raw of scanList) {
+                if (!raw?.sessionId) continue;
+                const matchPane = raw.where?.paneId && raw.where.paneId === solePane.pane;
+                const matchTerm = raw.where?.terminalId && raw.where.terminalId === soleTerm;
+                const matchPid = Number.isFinite(fgPid) && fgPid > 0 && Number(raw.pid) === fgPid;
+                if (matchPane || matchTerm || matchPid) staleKeys.push(raw.sessionId);
+              }
+            }
+            for (const key of uniqueKeys(staleKeys)) {
+              const oldAlias = aliases.sessions[key];
+              if (oldAlias && oldAlias !== curTabName) {
+                delete aliases.sessions[key];
+                dirty = true;
+              }
+            }
+          }
+        }
+        this.seenTabNames.set(tab.id, curTabName);
+      }
+    }
+
+    if (dirty) {
+      persistAliases(aliases);
+    }
   }
 
   cancelRename(cx) {
@@ -2330,6 +2418,7 @@ export default class StudioBar extends View {
   renderSpaceSessionGroups(t, groups, mode, closeSelf = null) {
     const prefix = mode === "popup" ? "sb-sp-pop" : "sb-rail";
     const collapsed = this.collapsedSpaces ?? (this.collapsedSpaces = new Set());
+    const allPanes = panes();
     const stateDotColor = (state) => {
       if (state === "needs") return t.blocked;
       if (state === "approve") return t.warn;
@@ -2609,10 +2698,16 @@ export default class StudioBar extends View {
             )
             .when(showSessPen, (el2) => el2.child(
               renamePenBtn(`${prefix}-ren-s-${group.id}-${s.key}`, "重命名会话", (later) => {
+                const targetTabId = s.jumpTarget?.tabId ?? null;
+                const tabTermCount = targetTabId
+                  ? allPanes.filter((p) => p.tab === targetTabId && p.terminal).length
+                  : 0;
+                const syncTabId = targetTabId && tabTermCount <= 1 ? targetTabId : null;
                 this.startRename({
                   kind: "session",
                   id: `${group.id}:${s.key}`,
                   keys: s.aliasKeys ?? [s.key],
+                  tabId: syncTabId,
                   currentName: s.title,
                   rawName: s.rawTitle,
                   placeholder: "输入会话名，留空恢复默认",
@@ -3196,6 +3291,9 @@ export default class StudioBar extends View {
   }
 
   render() {
+    if (!this.isCheck && this.role !== "popup") {
+      this.reconcileNativeRenames(spaces(), panes());
+    }
     if (this.role === "popup") return this.renderPopup();
     if (this.role === "spaces-popup") return this.renderSpacesPopup();
     if (this.role === "spaces-rail") return this.renderSpacesRail();

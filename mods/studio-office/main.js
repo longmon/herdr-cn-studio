@@ -17,7 +17,7 @@ import {
   showPlace, anchoredResize, halfOf,
   originOf, boxFor, pipBeat, pipGone, markPipOpened, PIP_EDGE, PIP_SETTLE_MS,
 } from "./pip.js";
-import { exec, run, appHome, settings, readTextFile, writeTextFile, terminals, panes, agents, focused, nextCommand, props, shared, setShared, openOverlay, closeOverlay, theme, layout, window as appWindow } from "herdr";
+import { exec, run, appHome, settings, readTextFile, writeTextFile, terminals, panes, agents, spaces, focused, nextCommand, props, shared, setShared, openOverlay, closeOverlay, theme, layout, window as appWindow } from "herdr";
 
 const SCENES = { landscape: S_LANDSCAPE, portrait: S_PORTRAIT, wide: S_WIDE };
 export const DOCK_KEY = "studio-cn.dock";
@@ -751,8 +751,34 @@ function ackSession(key) {
   return index > 0 ? key.slice(0, index) : key;
 }
 
-// The tower's session name: the terminal title without leading symbols, else the tab, else the program.
-function agentName(a) {
+export function explicitTabName(tab, agent = null) {
+  if (tab?.named && typeof tab.name === "string") {
+    const name = tab.name.trim();
+    if (name && !/^(?:\d+|tb\d+)$/.test(name)) return name;
+  }
+  if ((!tab || tab.named !== false) && typeof agent?.tab_name === "string") {
+    const name = agent.tab_name.trim();
+    if (name && !/^(?:\d+|tb\d+)$/.test(name)) return name;
+  }
+  return null;
+}
+
+function buildTabIndex(spaceList = spaces()) {
+  const map = new Map();
+  if (!Array.isArray(spaceList)) return map;
+  for (const sp of spaceList) {
+    if (!Array.isArray(sp?.tabs)) continue;
+    for (const tab of sp.tabs) {
+      if (tab?.id) map.set(tab.id, tab);
+    }
+  }
+  return map;
+}
+
+// 优先取 Herdr 原生 tab.rename 显式命名，其次终端标题（剥离前导符号），最后 tab_name 或程序名。
+function agentName(a, tab = null) {
+  const tabName = explicitTabName(tab, a);
+  if (tabName) return tabName;
   const live = String(a.title ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
   if (live && !/^[~/]/.test(live) && !live.includes("@") && live !== a.program?.name) return live;
   return a.tab_name && !/^\d+$/.test(a.tab_name) ? a.tab_name : a.program?.name ?? a.address;
@@ -1259,7 +1285,7 @@ export default class StudioOffice extends View {
 
   // Herdr agents Pulse doesn't list, as cards: blocked -> Needs you, working -> Working,
   // done and idle -> Done. Claude Code agents are left to Pulse's own rows.
-  agentItems(now, claimed, aliases = readAliases()) {
+  agentItems(now, claimed, aliases = readAliases(), tabById = buildTabIndex()) {
     const items = [];
     const list = agents();
     const present = new Set(list.map((a) => a.address));
@@ -1271,9 +1297,11 @@ export default class StudioOffice extends View {
       const since = this.since[a.address].at;
       const sessionId = `agent:${a.address}`;
       const ackKey = `${sessionId}+${a.seq}`;
+      const tab = a.tab ? (tabById.get(a.tab) ?? null) : null;
+      const tabName = explicitTabName(tab, a);
       const spaceAlias = aliasForSpace(a.space, aliases);
       const effectiveSpaceName = clip(spaceAlias ?? a.space_name, 40);
-      const defaultName = agentName(a);
+      const defaultName = agentName(a, tab);
       const sessionAlias = aliasForSession([a.address, sessionId, a.tab], aliases);
       const effectiveTitle = clip(sessionAlias ?? defaultName, 60) ?? a.address;
       const programName = clean(a.program?.name) ?? clean(a.app) ?? null;
@@ -1302,7 +1330,7 @@ export default class StudioOffice extends View {
         sortDate: since,
         place: effectiveSpaceName,
         spot: { key: null, rest: null, repo: spaceAlias ?? null, label: effectiveSpaceName, slack: false },
-        topic: sessionAlias ?? null,
+        topic: sessionAlias ?? tabName ?? null,
         round: null,
         lane: null,
         keyTag: null,
@@ -1346,6 +1374,7 @@ export default class StudioOffice extends View {
     this.viewed = strings(shared(VIEWED_SHARED)) ?? this.viewed;
     const aliases = readAliases();
     const agentList = agents();
+    const tabById = buildTabIndex();
     const seen = new Set(this.seen);
     const live = liveTerminals();
     const claimed = new Set();
@@ -1394,7 +1423,11 @@ export default class StudioOffice extends View {
         raw.where?.tabId,
         raw.where?.terminalId,
       ], aliases);
+      const tabId = spoke?.tab ?? raw.tabId ?? raw.where?.tabId ?? null;
+      const tab = tabId ? (tabById.get(tabId) ?? null) : null;
+      const tabName = explicitTabName(tab, spoke);
       const defaultTitle = clip(firstNonEmpty(
+        tabName,
         hasChecklist ? deadhd.title : null,
         raw.customTitle,
         raw.agentName,
@@ -1416,7 +1449,9 @@ export default class StudioOffice extends View {
         spot.repo = spaceAlias;
       }
       if (!spot.key && !spot.slack && deadhd?.key) spot.key = String(deadhd.key).toUpperCase();
-      const topic = clip(sessionAlias ?? firstNonEmpty(
+      const topic = clip(firstNonEmpty(
+        sessionAlias,
+        tabName,
         chosenTitle(raw.customTitle),
         hasChecklist ? deadhd.title : null,
         topicOf(identity, spot.key, spot.key ? this.meta?.objectives?.[spot.key] : null, sessionAlias),
@@ -1521,7 +1556,7 @@ export default class StudioOffice extends View {
       });
     }
 
-    for (const item of this.agentItems(now, claimed, aliases)) {
+    for (const item of this.agentItems(now, claimed, aliases, tabById)) {
       if (item.group === "done" && seen.has(item.ackKey)) item.viewed = true;
       items.push(item);
     }

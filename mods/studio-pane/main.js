@@ -4,7 +4,7 @@
 
 import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, agents, props, run, shared, theme } from "herdr";
+import { panes, agents, spaces, props, run, shared, theme } from "herdr";
 
 const PLACES_KEY = "studio-cn.places";
 const ALIASES_KEY = "studio-cn.aliases";
@@ -45,6 +45,12 @@ const TOKENS = {
     idle: "#64748B",
   },
 };
+
+export function explicitTabName(tab) {
+  if (!tab?.named || typeof tab.name !== "string") return null;
+  const name = tab.name.trim();
+  return name && !/^(?:\d+|tb\d+)$/.test(name) ? name : null;
+}
 
 function appearance() {
   const bg = String(theme()?.background ?? "#ffffff").replace("#", "");
@@ -175,9 +181,24 @@ export default class StudioPane extends View {
     return list.find((a) => a.pane === p.pane) ?? null;
   }
 
-  titleOf(p, place) {
+  tabFor(p) {
+    const tabId = p?.tab;
+    if (!tabId) return null;
+    const list = spaces();
+    if (!Array.isArray(list)) return null;
+    for (const sp of list) {
+      if (!Array.isArray(sp?.tabs)) continue;
+      const hit = sp.tabs.find((tab) => tab?.id === tabId);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  titleOf(p, place, tab = null) {
     const manual = typeof p.name === "string" ? p.name.trim() : "";
     if (manual) return manual;
+    const tabName = explicitTabName(tab);
+    if (tabName) return tabName;
     const topic = typeof place?.topic === "string" ? place.topic.trim() : "";
     if (topic) return topic;
     if ((p.program?.agent || p.program?.shell) && p.program?.name) return p.program.name;
@@ -218,7 +239,8 @@ export default class StudioPane extends View {
       ? null
       : aliasForSession([p.terminal, agent?.address, p.tab, agent?.tab], aliases);
     const status = statusMeta(t, agent?.status ?? p.status ?? null);
-    const defaultTitle = this.titleOf(p, place);
+    const tab = demo ? null : this.tabFor(p);
+    const defaultTitle = this.titleOf(p, place, tab);
     const title = sessionAlias ?? defaultTitle;
     const titleTip = sessionAlias
       ? `${sessionAlias}\n原名：${defaultTitle}${p.cwd ? ` · ${p.cwd}` : ""}`

@@ -11,6 +11,7 @@ const sharedStore = new Map();
 const localStore = new Map();
 let mockThemeBg = "#FFFFFF";
 let mockAgents = [];
+let mockSpaces = [];
 let mockTerminals = [];
 let mockPanes = [];
 let mockProps = {};
@@ -76,7 +77,7 @@ mock.module("herdr", () => ({
   shared: (key) => sharedStore.get(key),
   setShared: (key, val) => { sharedStore.set(key, val); return null; },
   agents: () => mockAgents,
-  spaces: () => [],
+  spaces: () => mockSpaces,
   terminals: () => mockTerminals,
   panes: () => mockPanes,
   focused: () => null,
@@ -180,10 +181,11 @@ const {
   readAliases,
   aliasForSpace,
   aliasForSession,
+  explicitTabName,
   placesOf,
   topicOf,
 } = await import("../mods/studio-office/main.js");
-const { default: StudioPane } = await import("../mods/studio-pane/main.js");
+const { default: StudioPane, explicitTabName: paneExplicitTabName } = await import("../mods/studio-pane/main.js");
 
 const SCENES = { landscape: S_LANDSCAPE, portrait: S_PORTRAIT, wide: S_WIDE };
 const LAYOUT = readJson("layouts/studio-cn.json");
@@ -675,11 +677,11 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     expect(groups[0].sessions[1].jumpTarget).toEqual({ spaceId: "sp1", tabId: "tb1", paneId: "p1", terminalAddress: "t1" });
     expect(groups[0].sessions[2].title).toBe("日志监控");
 
-    // Space 2：按 cwd 前缀归入的 Codex + Gemini
+    // Space 2：按 cwd 前缀归入的 Codex + Gemini（tab tb3 显式 named: true，标题优先取「页面」）
     expect(groups[1].id).toBe("sp2");
     expect(groups[1].sessions.length).toBe(2);
     expect(groups[1].sessions.map((s) => s.badge).sort()).toEqual(["Codex", "Gemini"]);
-    expect(groups[1].sessions.find((s) => s.badge === "Gemini")?.title).toBe("Gemini 覆盖率验证");
+    expect(groups[1].sessions.find((s) => s.badge === "Gemini")?.title).toBe("页面");
 
     // 游离会话不丢数据，落入「其他会话」
     expect(groups[2].other).toBe(true);
@@ -1777,5 +1779,155 @@ describe("人物浮卡状态信息与快捷操作交互修复", () => {
     expect(office.expanded.has("w-plain")).toBe(true);
     office.toggleSteps(workItem, { notify() {} });
     expect(office.expanded.has("w-plain")).toBe(false);
+  });
+});
+
+describe("Herdr 原生 tab.rename 标题同步 (studio-office & studio-pane)", () => {
+  test("explicitTabName 过滤未显式命名、纯数字与 tb* 占位名", () => {
+    expect(explicitTabName({ id: "tb1", name: "支付重构", named: true })).toBe("支付重构");
+    expect(explicitTabName({ id: "tb1", name: "  支付重构  ", named: true })).toBe("支付重构");
+    expect(explicitTabName({ id: "tb1", name: "支付重构", named: false })).toBeNull();
+    expect(explicitTabName({ id: "tb1", name: "1", named: true })).toBeNull();
+    expect(explicitTabName({ id: "tb1", name: "tb12", named: true })).toBeNull();
+    expect(explicitTabName({ id: "tb1", name: "   ", named: true })).toBeNull();
+    expect(explicitTabName(null, { tab_name: "订单结算" })).toBe("订单结算");
+    expect(explicitTabName(null, { tab_name: "3" })).toBeNull();
+    expect(explicitTabName(null, { tab_name: "tb2" })).toBeNull();
+    expect(explicitTabName({ id: "tb1", name: "1", named: false }, { tab_name: "旧名" })).toBeNull();
+
+    expect(paneExplicitTabName({ id: "tb1", name: "支付重构", named: true })).toBe("支付重构");
+    expect(paneExplicitTabName({ id: "tb1", name: "tb1", named: true })).toBeNull();
+    expect(paneExplicitTabName({ id: "tb1", name: "2", named: true })).toBeNull();
+    expect(paneExplicitTabName({ id: "tb1", name: "未命名", named: false })).toBeNull();
+  });
+
+  test("studio-office agentItems 与 buildModel（含 placesOf）优先采用 tab.rename 标题，且 sessionAlias 仍可覆盖", () => {
+    const savedSpaces = mockSpaces;
+    const savedAgents = mockAgents;
+    const savedTerminals = mockTerminals;
+    const savedAliases = sharedStore.get(ALIASES_KEY);
+    try {
+      sharedStore.delete(ALIASES_KEY);
+      localStore.clear();
+      mockSpaces = [
+        {
+          id: "sp1",
+          name: "核心空间",
+          tabs: [
+            { id: "tb-ag", name: "支付重构", named: true },
+            { id: "tb-sc", name: "支付重构", named: true },
+            { id: "tb-num", name: "12", named: true },
+          ],
+        },
+      ];
+      mockTerminals = [
+        { address: "term-sc", cwd: "/repo/pay", foreground: { pid: 4001, cwd: "/repo/pay" }, state: "live" },
+      ];
+      mockAgents = [
+        { address: "term-ag", app: "antigravity", status: "working", seq: 1, space: "sp1", space_name: "核心空间", tab: "tb-ag", title: "原始 Agent 标题", program: { name: "Antigravity" } },
+        { address: "term-num", app: "antigravity", status: "idle", seq: 2, space: "sp1", space_name: "核心空间", tab: "tb-num", title: "默认会话标题", program: { name: "Antigravity" } },
+        { address: "term-sc", app: "claude-code", status: "working", seq: 3, space: "sp1", space_name: "核心空间", tab: "tb-sc", title: "原始扫描标题", program: { name: "claude" } },
+      ];
+
+      const office = new StudioOffice();
+      office.demo = false;
+      office.since = {};
+      office.viewed = [];
+      office.seen = [];
+      office.snoozed = {};
+      office.meta = {};
+      office.sessions = [
+        {
+          sessionId: "sess-sc",
+          pid: 4001,
+          status: "busy",
+          customTitle: "扫描自定义旧标题",
+          lastPrompt: "帮我看看支付代码",
+          cwd: "/repo/pay",
+          startedAt: 1000,
+          statusUpdatedAt: 2000,
+        },
+      ];
+
+      const model = office.buildModel(5000);
+      const all = [...model.attention, ...model.working, ...model.done];
+      const agItem = all.find((it) => it.sessionId === "agent:term-ag");
+      const numItem = all.find((it) => it.sessionId === "agent:term-num");
+      const scItem = all.find((it) => it.sessionId === "sess-sc");
+      expect(agItem?.title).toBe("支付重构");
+      expect(agItem?.topic).toBe("支付重构");
+      expect(numItem?.title).toBe("默认会话标题"); // 纯数字 tab.name 不覆盖真实标题
+      expect(scItem?.title).toBe("支付重构");
+      expect(scItem?.topic).toBe("支付重构");
+
+      const published = placesOf(all, { spaces: {}, sessions: {} });
+      expect(published["term-ag"]?.topic).toBe("支付重构");
+      expect(published["term-sc"]?.topic).toBe("支付重构");
+
+      // sessionAlias 依然拥有最高覆盖优先级
+      sharedStore.set(ALIASES_KEY, { spaces: {}, sessions: { "term-ag": "手写别名", "term-sc": "扫描手写别名" } });
+      const modelAliased = office.buildModel(5000);
+      const allAliased = [...modelAliased.attention, ...modelAliased.working, ...modelAliased.done];
+      expect(allAliased.find((it) => it.sessionId === "agent:term-ag")?.title).toBe("手写别名");
+      expect(allAliased.find((it) => it.sessionId === "sess-sc")?.title).toBe("扫描手写别名");
+    } finally {
+      mockSpaces = savedSpaces;
+      mockAgents = savedAgents;
+      mockTerminals = savedTerminals;
+      if (savedAliases === undefined) sharedStore.delete(ALIASES_KEY);
+      else sharedStore.set(ALIASES_KEY, savedAliases);
+    }
+  });
+
+  test("studio-pane 优先渲染 tab.rename 标题（优于 place.topic 与 p.title，仅低于 p.name 与 sessionAlias）", () => {
+    const savedSpaces = mockSpaces;
+    const savedAgents = mockAgents;
+    const savedPanes = mockPanes;
+    const savedProps = mockProps;
+    const savedPlaces = sharedStore.get("studio-cn.places");
+    const savedAliases = sharedStore.get(ALIASES_KEY);
+    try {
+      sharedStore.delete(ALIASES_KEY);
+      localStore.clear();
+      mockProps = { pane: "p-ren" };
+      mockSpaces = [
+        { id: "sp1", name: "核心空间", tabs: [{ id: "tb-ren", name: "支付重构", named: true }] },
+      ];
+      mockAgents = [
+        { address: "term-ren", pane: "p-ren", tab: "tb-ren", status: "working", program: { name: "Antigravity" } },
+      ];
+      mockPanes = [
+        { pane: "p-ren", terminal: "term-ren", tab: "tb-ren", title: "原始窗格标题", name: null, status: "working", focused: true, zoomed: false },
+      ];
+      sharedStore.set("studio-cn.places", { "term-ren": { topic: "旧话题标题" } });
+
+      const pane = new StudioPane();
+      pane.init();
+      const texts1 = collectText(pane.render());
+      expect(texts1).toContain("支付重构");
+      expect(texts1).not.toContain("旧话题标题");
+      expect(texts1).not.toContain("原始窗格标题");
+
+      // 手动窗格名 p.name 仍高于 tab.name
+      mockPanes = [
+        { pane: "p-ren", terminal: "term-ren", tab: "tb-ren", title: "原始窗格标题", name: "手动窗格名", status: "working", focused: true, zoomed: false },
+      ];
+      const texts2 = collectText(pane.render());
+      expect(texts2).toContain("手动窗格名");
+
+      // sessionAlias 仍高于 defaultTitle
+      sharedStore.set(ALIASES_KEY, { spaces: {}, sessions: { "term-ren": "用户别名" } });
+      const texts3 = collectText(pane.render());
+      expect(texts3).toContain("用户别名");
+    } finally {
+      mockSpaces = savedSpaces;
+      mockAgents = savedAgents;
+      mockPanes = savedPanes;
+      mockProps = savedProps;
+      if (savedPlaces === undefined) sharedStore.delete("studio-cn.places");
+      else sharedStore.set("studio-cn.places", savedPlaces);
+      if (savedAliases === undefined) sharedStore.delete(ALIASES_KEY);
+      else sharedStore.set(ALIASES_KEY, savedAliases);
+    }
   });
 });
