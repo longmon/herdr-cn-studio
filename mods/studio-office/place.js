@@ -313,51 +313,18 @@ export function layout(sessions, prev, scene = S, opts = {}) {
     const d = deskOf(s.id);
     if (s.state === "working") {
       if (!d) continue;
-      const deskIdx = seats.desk[s.id];
-      const look = lookIndex(s.id, scene);
-      const is = scene.islands[d.island];
-      const [isX, isY] = world(is.c, is.i, 0, scene);
-      const centerX = isX + d.sc * scene.proj.cx;
       person(s, SEAT_POSE(d), d.c, d.i, 0, depth(d.c, d.i, scene));
       if (d.side === "near") {
+        const is = scene.islands[d.island];
         out.push(spriteAt(
           "screen-on",
           is.c + d.sc,
           is.i,
           0,
           depth(is.c + scene.IW / 2, is.i + scene.ID / 2, scene) + 0.01,
-          { uid: `screen-${deskIdx}` },
+          { uid: `screen-${seats.desk[s.id]}` },
           scene,
         ));
-        // near 侧背对镜头：双手从双肩外侧探出搭向键盘/鼠标两翼，绝对不遮挡后脑勺。
-        out.push({
-          kind: "fx",
-          name: "work-hands",
-          uid: `hands-${deskIdx}`,
-          id: s.id,
-          look,
-          side: "near",
-          x: centerX - 19,
-          y: isY - 2,
-          w: 38,
-          h: 15,
-          key: depth(d.c, d.i, scene) + 0.02,
-        });
-      } else {
-        // far 侧面对镜头：双手搭在显示器下沿两侧桌沿键鼠区，清晰露于显示器前方且不遮脸。
-        out.push({
-          kind: "fx",
-          name: "work-hands",
-          uid: `hands-${deskIdx}`,
-          id: s.id,
-          look,
-          side: "far",
-          x: centerX - 18,
-          y: isY - 25,
-          w: 36,
-          h: 14,
-          key: depth(is.c + scene.IW / 2, is.i + scene.ID / 2, scene) + 0.03,
-        });
       }
       continue;
     }

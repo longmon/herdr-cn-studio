@@ -3,8 +3,11 @@
 import { div, image } from "gpui-kit";
 import { agents, spaces, shared, setShared, theme, settings } from "herdr";
 import { layout, camera, signPlates, shadowBox, charEm, resolveScene, roomHorizonY } from "./place.js";
-import { handColors } from "./cast-colors.js";
 import { LOOK, lookCamera, zoomAt, panBy, panStep, pinchFactor, wheelFactor } from "./zoom.js";
+
+/** 已就绪原生 3D 双帧工作动画（*-sit-a/b.png、*-back-a/b.png）的全员 24 人 look 索引集合。 */
+export const WORK_ANIM_LOOKS = new Set(Array.from({ length: 24 }, (_, i) => i));
+const workFrameSrc = (tone, look, pose, frame) => `${ART}/${tone}/people-3d-v2/${look}-${pose}-${frame}.png`;
 
 export const PIP_KEY = "studio-cn.pip";
 const ART = "mods/studio-office/art";
@@ -492,7 +495,7 @@ function band(view, t, tone, M, W, counts, focus, opts = {}) {
  * items: 当前可见会话列表。mini: 悬浮小窗 (MINI 度量)。dock: 嵌入式右侧/底部停靠栏 (DOCK 度量，reserve=0)。
  * scenes: { landscape, portrait?, wide? }. orientMode: "auto"|"portrait"|"wide"|"landscape".
  */
-export function officeView(view, items, now, { mini = false, dock = false, scenes = null, orientMode = "auto", counts: countsOverride = null } = {}) {
+export function officeView(view, items, now, { mini = false, dock = false, scenes = null, orientMode = "auto", counts: countsOverride = null, workAnimLooks = WORK_ANIM_LOOKS } = {}) {
   const tone = appearance();
   const t = TOKENS[tone];
   const M = mini ? MINI : dock ? DOCK : FULL;
@@ -538,9 +541,11 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
     if (d.name === "halo" || d.name === "shadow") worn.get(d.id)[d.name] = d;
   }
   view.walks ??= new Map();
-  // 预计算各人物走路状态，确保排在 person 之前或之后的 work-hands 都能准确在走路期间隐藏。
+  // 预计算各人物走路状态，并追踪是否存在需要播放原生双帧工作动画的已落座 working 同事。
   const walkStates = new Map();
   let nextWalkEnd = null;
+  let hasActiveWorkAnim = false;
+  const animSet = workAnimLooks instanceof Set ? workAnimLooks : WORK_ANIM_LOOKS;
   for (const d of L.drawables) {
     if (d.kind !== "person") continue;
     const rec = stepWalk(view.walks.get(d.id), d.feet, now);
@@ -553,85 +558,15 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
 
   const bobPx = Math.max(4.5, Math.min(9.5, WALK.bob * k));
   const swayPx = Math.max(1.5, Math.min(3.8, WALK.sway * k));
-  const renderWorkHands = (d, id, moving) => {
-    const hc = handColors(d.look, tone);
-    const accent = stateHex(tone, "working");
-    const handW = Math.max(4.5, Math.min(7.5, 5.8 * k));
-    const handH = Math.max(3.8, Math.min(6.2, 4.8 * k));
-    const cuffW = Math.max(5.0, Math.min(8.2, 6.4 * k));
-    const cuffH = Math.max(3.0, Math.min(5.0, 3.8 * k));
-    const tapPx = Math.max(2.6, Math.min(5.2, 4.0 * k));
-    const shiftPx = Math.max(0.8, Math.min(1.8, 1.2 * k));
-    const isNear = d.side === "near";
-    const look = d.look ?? 0;
-    // far 侧紧贴显示器下沿两侧桌沿；near 侧从双肩外侧探向键盘/鼠标两翼，0% 遮挡后脑勺。
-    const lx = (isNear ? 5.2 : 8.5) * k;
-    const rx = (isNear ? 32.8 : 27.5) * k;
-    const baseY = (isNear ? 7.0 : 6.0) * k;
-    const kcapL = (isNear ? 9.6 : 14.0) * k;
-    const kcapR = (isNear ? 28.4 : 22.0) * k;
-    const kcapY = (isNear ? 8.2 : 6.4) * k;
-    const kcapSize = Math.max(2.0, Math.min(3.2, 2.5 * k));
-
-    const makeHand = (side, cx, tapFrom, tapTo, tapPeriod, shiftFrom, shiftTo, shiftPeriod) => {
-      const cuff = div().absolute()
-        .left(Math.round((handW - cuffW) / 2))
-        .top(isNear ? Math.round(handH * 0.55) : -Math.round(cuffH * 0.55))
-        .w(cuffW).h(cuffH).rounded(Math.max(1.5, cuffH * 0.4))
-        .bg(hc.sleeve).border(1).border_color(hc.sleeveShade);
-      const palm = div().absolute().left(0).top(0).w(handW).h(handH)
-        .rounded_full().bg(hc.skin).border(1).border_color(hc.skinShade);
-      const wrap = div().id(`op-${d.id}-hand-${side}`).absolute()
-        .left(Math.round(cx - handW / 2))
-        .top(Math.round(baseY - handH / 2))
-        .w(handW).h(handH)
-        .child(cuff)
-        .child(palm);
-      if (moving) return wrap;
-      return wrap
-        .loop("top", { from: tapFrom, to: tapTo, period: tapPeriod, easing: "ease-in-out" })
-        .loop("left", { from: shiftFrom, to: shiftTo, period: shiftPeriod, easing: "ease-in-out" });
-    };
-
-    const makeCapFlash = (side, x, period) => {
-      const dot = div().id(`op-${d.id}-kcap-${side}`).absolute()
-        .left(Math.round(x - kcapSize / 2))
-        .top(Math.round(kcapY - kcapSize / 2))
-        .w(kcapSize).h(kcapSize).rounded_full().bg(accent).opacity(0.2);
-      return moving
-        ? dot
-        : dot.loop("opacity", { from: 0.12, to: 0.78, period, easing: "ease-in-out" });
-    };
-
-    const tapL = 175 + (look % 4) * 26;
-    const tapR = 220 + (look % 5) * 24;
-    const shiftL = 620 + (look % 3) * 110;
-    const shiftR = 790 + (look % 4) * 120;
-
-    return place(div(), id, d.x, d.y, d.w, d.h)
-      .opacity(moving ? 0 : 1)
-      .transition("opacity", { duration: WALK.fade, easing: "ease-in-out" })
-      .child(makeCapFlash("l", kcapL, tapL * 2))
-      .child(makeCapFlash("r", kcapR, tapR * 2))
-      .child(makeHand("l", lx, 0, -tapPx, tapL, -shiftPx, shiftPx, shiftL))
-      .child(makeHand("r", rx, -tapPx, 0, tapR, shiftPx, -shiftPx, shiftR));
-  };
-
+  const workPhase = view.workPhase ? 1 : 0;
   const scene = [], says = [];
   L.drawables.forEach((d) => {
     if (isWorn(d)) return;
     const id = d.kind === "person"
       ? `op-${d.id}`
-      : d.kind === "fx" && d.uid
-        ? `od-${d.uid}`
-        : d.kind === "fx" && d.id
-          ? `of-${d.name}-${d.id}`
-          : `od-${d.uid ?? `${d.name}-${Math.round(d.x)}-${Math.round(d.y)}`}`;
-    if (d.kind === "fx" && d.name === "work-hands") {
-      const ws = walkStates.get(d.id);
-      scene.push(renderWorkHands(d, id, Boolean(ws?.moving)));
-      return;
-    }
+      : d.kind === "fx" && d.id
+        ? `of-${d.name}-${d.id}`
+        : `od-${d.uid ?? `${d.name}-${Math.round(d.x)}-${Math.round(d.y)}`}`;
     if (d.kind !== "person") {
       const isScreenOn = d.kind === "sprite" && d.name === "screen-on";
       let content = div().size_full().child(imageOf(src(tone, d)));
@@ -672,9 +607,22 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
       const slotVisible = isWalkSlot ? moving : !moving;
       const bobbing = isWalkSlot && moving;
       const isWorking = current && !moving && s.state === "working";
+      const useWorkFrames = isWorking && (d.pose === "sit" || d.pose === "back") && animSet.has(d.look);
+      if (useWorkFrames) hasActiveWorkAnim = true;
       const isSipping = current && !moving && d.pose === "cup";
       let body = div().id(`op-${d.id}-p${slot}`).absolute().left(0).top(0).size_full();
-      if (look) body = body.child(imageOf(src(tone, { ...d, pose: look.pose })));
+      if (useWorkFrames) {
+        // 原生 3D 双帧工作动画：头与身体稳稳不动，按角色奇偶错峰硬切 a/b 两帧（零过渡拖影）。
+        const showB = ((workPhase + d.look) % 2) === 1;
+        body = body
+          .child(div().id(`op-${d.id}-wa-${slot}`).absolute().left(0).top(0).size_full()
+            .child(imageOf(workFrameSrc(tone, d.look, d.pose, "a"))))
+          .child(div().id(`op-${d.id}-wb-${slot}`).absolute().left(0).top(0).size_full()
+            .opacity(showB ? 1 : 0)
+            .child(imageOf(workFrameSrc(tone, d.look, d.pose, "b"))));
+      } else if (look) {
+        body = body.child(imageOf(src(tone, { ...d, pose: look.pose })));
+      }
       if (bobbing) {
         // 外层垂直小步弹跳，内嵌左右微摆（周期 2 倍），呈现可爱 3D 盲盒摇摆迈步。
         body = div().id(`op-${d.id}-sway${slot}`).absolute().left(0).top(0).size_full()
@@ -683,11 +631,8 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
       } else if (current && !moving && s.state === "needs") {
         // 等你回的同事轻柔招手上下跳动。
         body = body.loop("top", { from: 0, to: -Math.max(2.2, 2.8 * k), period: 700, easing: "ease-in-out" });
-      } else if (isWorking) {
-        // 工位坐姿沉稳专注（彻底告别全身哆嗦），仅保留极轻缓微呼吸，真正动的是键盘上的双手。
-        body = body.loop("top", { from: 0, to: -Math.min(0.85, Math.max(0.55, 0.7 * k)), period: 2600, easing: "ease-in-out" });
       } else if (isSipping) {
-        // 茶水间坐着喝咖啡/奶茶摸鱼，舒缓惬意慢摇，与工位敲键盘形成鲜明动静反差。
+        // 茶水间坐着喝咖啡/奶茶摸鱼，舒缓惬意慢摇，与工位沉稳敲代码形成动静反差。
         body = body.loop("top", { from: 0, to: -Math.max(1.0, 1.4 * k), period: 2200, easing: "ease-in-out" });
       }
       let el = div().id(`op-${d.id}-s${slot}`).absolute().left(0).top(0).size_full()
@@ -739,6 +684,7 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
     scene.push(el);
   });
   view.nextWalkEnd = nextWalkEnd;
+  view.hasActiveWorkAnim = hasActiveWorkAnim;
   const bubbles = sayLayer(view, says, W, H, k, M.band, t, tone);
   // Bubbles go over the zone plates, so a plate never covers what someone says; while someone is
   // framed they stay in the scene, under the spotlight that dims everyone else.

@@ -996,12 +996,22 @@ export default class StudioOffice extends View {
     this.nextWalkEnd = null;
     this.scheduledWalkEnd = null;
     this.lastSessions = [];
+    this.workPhase = 0;
+    this.hasActiveWorkAnim = false;
     // 零重复轮询：仅监听 studio-bar 共享扫描快照与焦点变更。
     cx.timer.every(FOCUS_WATCH_MS, (cx) => this.watchFocus(cx));
     // 活水日常漫步心跳（零子进程/IO）：驱动 idle/done 同事错峰散步，并准时收束到达步行动画。
     if (!this.demo) {
       cx.timer.every(1200, (cx) => this.strollTick(cx));
+      // 原生 3D 双帧工作动画节拍：仅在确实存在已落座且命中 WORK_ANIM_LOOKS 的 working 同事时翻转重绘。
+      cx.timer.every(240, (cx) => this.workTick(cx));
     }
+  }
+
+  workTick(cx) {
+    if (!this.isActiveDockMode() || !this.hasActiveWorkAnim) return;
+    this.workPhase = this.workPhase ? 0 : 1;
+    cx?.notify?.();
   }
 
   strollTick(cx, now = Date.now()) {
