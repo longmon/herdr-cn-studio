@@ -1301,13 +1301,19 @@ describe("活水日常漫步与三维步态走路动画", () => {
       expect(w2Imgs.some((s) => s.endsWith(`/${lookW2}-sit.png`) || s.endsWith(`/${lookW2}-back.png`))).toBe(true);
     }
 
-    // 翻转 workPhase 后，wb 层 opacity 严格在 0 与 1 之间硬切
+    // 翻转 workPhase 后，wa 与 wb 层 opacity 严格互斥并在 0 与 1 之间硬切（绝不同时为 1 产生重影）
     const expectedB0 = ((0 + lookW1) % 2) === 1 ? 1 : 0;
+    const expectedA0 = expectedB0 === 1 ? 0 : 1;
+    expect(w1Wa0.opacity).toBe(expectedA0);
     expect(w1Wb0.opacity).toBe(expectedB0);
+    expect(w1Wa0.opacity + w1Wb0.opacity).toBe(1);
     view.workPhase = 1;
     const tree1 = officeView(view, items, t0 + 240, { dock: true, scenes: SCENES, orientMode: "landscape", workAnimLooks: partialSet });
+    const w1Wa1 = findId(tree1, "op-w1-wa-0") || findId(tree1, "op-w1-wa-1");
     const w1Wb1 = findId(tree1, "op-w1-wb-0") || findId(tree1, "op-w1-wb-1");
-    expect(w1Wb1.opacity).toBe(expectedB0 === 1 ? 0 : 1);
+    expect(w1Wa1.opacity).toBe(expectedB0);
+    expect(w1Wb1.opacity).toBe(expectedA0);
+    expect(w1Wa1.opacity + w1Wb1.opacity).toBe(1);
 
     // 保留 typing 三点脉冲微章与 screen-on 亮屏
     expect(findId(tree1, "op-w1-typing0") || findId(tree1, "op-w1-typing1")).not.toBeNull();
@@ -1474,15 +1480,23 @@ describe("活水日常漫步与三维步态走路动画", () => {
     expect(strollBody.loops[0].policy.period).toBe(GAIT.walk.step);
     expect(strollShadow.loops.some((l) => l.prop === "opacity" && l.policy.period === GAIT.walk.step)).toBe(true);
 
-    // 翻转 walkPhase 硬切，runPhase 不干扰慢走帧
+    // 翻转 walkPhase 硬切，wka 与 wkb 严格互斥（绝不同时为 1 产生双脚重影），runPhase 不干扰慢走帧
     const expectedWalkB0 = ((0 + lookM1) % 2) === 1 ? 1 : 0;
+    const expectedWalkA0 = expectedWalkB0 === 1 ? 0 : 1;
+    expect(strollWka.opacity).toBe(expectedWalkA0);
     expect(strollWkb0.opacity).toBe(expectedWalkB0);
+    expect(strollWka.opacity + strollWkb0.opacity).toBe(1);
     viewStroll.runPhase = 1;
     const treeStrollSame = officeView(viewStroll, itemsIdle, t0 + 180, { dock: true, scenes: SCENES, orientMode: "landscape", walkAnimLooks: walkSet });
+    expect(findId(treeStrollSame, `op-m1-wka-${strollSlot}`).opacity).toBe(expectedWalkA0);
     expect(findId(treeStrollSame, `op-m1-wkb-${strollSlot}`).opacity).toBe(expectedWalkB0);
     viewStroll.walkPhase = 1;
     const treeStrollFlip = officeView(viewStroll, itemsIdle, t0 + 360, { dock: true, scenes: SCENES, orientMode: "landscape", walkAnimLooks: walkSet });
-    expect(findId(treeStrollFlip, `op-m1-wkb-${strollSlot}`).opacity).toBe(expectedWalkB0 === 1 ? 0 : 1);
+    const strollWkaFlip = findId(treeStrollFlip, `op-m1-wka-${strollSlot}`);
+    const strollWkbFlip = findId(treeStrollFlip, `op-m1-wkb-${strollSlot}`);
+    expect(strollWkaFlip.opacity).toBe(expectedWalkB0);
+    expect(strollWkbFlip.opacity).toBe(expectedWalkA0);
+    expect(strollWkaFlip.opacity + strollWkbFlip.opacity).toBe(1);
 
     // 3. 赶活小跑（done→working）：walk-{dir}-{a,b}.png、145ms 步频、由 runPhase 驱动
     const viewRun = makeView(0, 0);
@@ -1503,15 +1517,23 @@ describe("活水日常漫步与三维步态走路动画", () => {
     expect(runBody.loops[0].policy.period).toBe(GAIT.run.step);
     expect(runShadow.loops.some((l) => l.prop === "opacity" && l.policy.period === GAIT.run.step)).toBe(true);
 
-    // 翻转 runPhase 硬切，walkPhase 不干扰小跑帧
+    // 翻转 runPhase 硬切，wka 与 wkb 严格互斥（绝不同时为 1 产生双脚重影），walkPhase 不干扰小跑帧
     const expectedRunB0 = ((0 + lookM1) % 2) === 1 ? 1 : 0;
+    const expectedRunA0 = expectedRunB0 === 1 ? 0 : 1;
+    expect(runWka.opacity).toBe(expectedRunA0);
     expect(runWkb0.opacity).toBe(expectedRunB0);
+    expect(runWka.opacity + runWkb0.opacity).toBe(1);
     viewRun.walkPhase = 1;
     const treeRunSame = officeView(viewRun, itemsWork, t0 + 160, { dock: true, scenes: SCENES, orientMode: "landscape", walkAnimLooks: walkSet });
+    expect(findId(treeRunSame, `op-m1-wka-${runSlot}`).opacity).toBe(expectedRunA0);
     expect(findId(treeRunSame, `op-m1-wkb-${runSlot}`).opacity).toBe(expectedRunB0);
     viewRun.runPhase = 1;
     const treeRunFlip = officeView(viewRun, itemsWork, t0 + 260, { dock: true, scenes: SCENES, orientMode: "landscape", walkAnimLooks: walkSet });
-    expect(findId(treeRunFlip, `op-m1-wkb-${runSlot}`).opacity).toBe(expectedRunB0 === 1 ? 0 : 1);
+    const runWkaFlip = findId(treeRunFlip, `op-m1-wka-${runSlot}`);
+    const runWkbFlip = findId(treeRunFlip, `op-m1-wkb-${runSlot}`);
+    expect(runWkaFlip.opacity).toBe(expectedRunB0);
+    expect(runWkbFlip.opacity).toBe(expectedRunA0);
+    expect(runWkaFlip.opacity + runWkbFlip.opacity).toBe(1);
 
     // 4. 到达终点后走路槽淡出停在 walk-${dir}-a，卸载 loop 且两活跃旗标均置 false
     const treeDone = officeView(viewRun, itemsWork, t0 + 100 + GAIT.walk.max + 200, { dock: true, scenes: SCENES, orientMode: "landscape", walkAnimLooks: walkSet });

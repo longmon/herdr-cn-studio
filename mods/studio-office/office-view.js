@@ -649,20 +649,22 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
       const isSipping = current && !moving && d.pose === "cup";
       let body = div().id(`op-${d.id}-p${slot}`).absolute().left(0).top(0).size_full();
       if (useWorkFrames) {
-        // 原生 3D 双帧工作动画：头与身体稳稳不动，按角色奇偶错峰硬切 a/b 两帧（零过渡拖影）。
+        // 原生 3D 双帧工作动画：头与身体稳稳不动，按角色奇偶错峰硬切 a/b 两帧（严格互斥零重影）。
         const showB = ((workPhase + d.look) % 2) === 1;
         body = body
           .child(div().id(`op-${d.id}-wa-${slot}`).absolute().left(0).top(0).size_full()
+            .opacity(showB ? 0 : 1)
             .child(imageOf(workFrameSrc(tone, d.look, d.pose, "a"))))
           .child(div().id(`op-${d.id}-wb-${slot}`).absolute().left(0).top(0).size_full()
             .opacity(showB ? 1 : 0)
             .child(imageOf(workFrameSrc(tone, d.look, d.pose, "b"))));
       } else if (useWalkFrames) {
-        // 原生 3D 四向双帧走/跑动画：按角色奇偶错峰硬切 a/b 两帧（零拖影）。
+        // 原生 3D 四向双帧走/跑动画：按角色奇偶错峰硬切 a/b 两帧（严格互斥零重影）。
         const phase = isRun ? runPhase : walkPhase;
         const showWalkB = ((phase + d.look) % 2) === 1;
         body = body
           .child(div().id(`op-${d.id}-wka-${slot}`).absolute().left(0).top(0).size_full()
+            .opacity(showWalkB ? 0 : 1)
             .child(imageOf(walkFrameSrc(tone, d.look, dir, "a"))))
           .child(div().id(`op-${d.id}-wkb-${slot}`).absolute().left(0).top(0).size_full()
             .opacity(showWalkB ? 1 : 0)
