@@ -143,6 +143,8 @@ import {
 } from "../mods/studio-office/place.js";
 const {
   faceIndex,
+  formatShortModel,
+  detectModelLabel,
   buildSpaceSessionTree,
   readSpacesRail,
   DAYNIGHT_KEY,
@@ -831,20 +833,53 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     const barSrc = readText("mods/studio-bar/main.js");
     expect(barSrc).toContain("-s-work-");
     expect(barSrc).toContain("-s-wdot-");
+    expect(barSrc).toContain("-s-adot-");
+    expect(barSrc).toContain("-s-bar-");
     expect(barSrc).toContain('"工作中"');
+    expect(barSrc).toContain('"已完成"');
     expect(barSrc).toContain("-s-dot-");
     expect(barSrc).toContain("-grp-dot-");
     expect(barSrc).toContain("-grp-wdot-");
-    expect(barSrc).toContain("s.badge && s.badge !== \"终端\" && !isWorking");
+    // 双行大卡片：状态胶囊与模型徽章全状态并行清晰展示，不互相隐藏
+    expect(barSrc).toContain('const cardH = mode === "popup" ? 48 : 52;');
+    expect(barSrc).toContain('const avatarSize = mode === "popup" ? 30 : 34;');
+    expect(barSrc).toContain("modelLabel");
+    expect(barSrc).toContain("s.modelLabel || s.badge");
+    expect(barSrc).not.toContain('s.badge && s.badge !== "终端" && !isWorking');
 
     // 确认每处 .loop("opacity" 所在的链式元素均包含唯一 .id(...)
     const loopMatches = [...barSrc.matchAll(/\.loop\("opacity"/g)];
-    expect(loopMatches.length).toBeGreaterThanOrEqual(4);
+    expect(loopMatches.length).toBeGreaterThanOrEqual(5);
     for (const m of loopMatches) {
       const divStart = barSrc.lastIndexOf("div()", m.index);
       const before = barSrc.slice(divStart >= 0 ? divStart : Math.max(0, m.index - 640), m.index);
       expect(before).toContain(".id(");
     }
+  });
+
+  test("formatShortModel 与 detectModelLabel 提取真实模型标签并回退 Agent 名", () => {
+    expect(formatShortModel("claude-opus-4-6")).toBe("Opus 4.6");
+    expect(formatShortModel("anthropic/claude-opus-4")).toBe("Opus 4");
+    expect(formatShortModel("claude-sonnet-4-5")).toBe("Sonnet 4.5");
+    expect(formatShortModel("claude-sonnet-4-20250514")).toBe("Sonnet 4");
+    expect(formatShortModel("claude-haiku-4-5")).toBe("Haiku 4.5");
+    expect(formatShortModel("gpt-5.3-codex")).toBe("GPT-5.3");
+    expect(formatShortModel("gpt-5.2")).toBe("GPT-5.2");
+    expect(formatShortModel("gemini-2.5-pro")).toBe("2.5 Pro");
+    expect(formatShortModel("gemini-3-flash")).toBe("3 Flash");
+    expect(formatShortModel("kimi-k2.5")).toBe("K2.5");
+    expect(formatShortModel("kimi-k2")).toBe("K2");
+    expect(formatShortModel("provider/very-long-custom-model-name-xyz")).toBe("very-long-custom-m");
+    expect(formatShortModel("")).toBe("");
+
+    // 从 raw.model / agent.report.model / argv 提取
+    expect(detectModelLabel({ agent: "claude", model: "claude-opus-4-6" }, null, null, null)).toBe("Claude · Opus 4.6");
+    expect(detectModelLabel({ agent: "codex" }, { report: { model: "gpt-5.3-codex" } }, null, null)).toBe("Codex · GPT-5.3");
+    expect(detectModelLabel(null, { app: "gemini", program: { key: "gemini", name: "Gemini", agent: true } }, { argv: ["gemini", "--model", "gemini-2.5-pro"] }, null)).toBe("Gemini · 2.5 Pro");
+    expect(detectModelLabel(null, null, { argv: ["kimi", "--model=kimi-k2.5"], program: { key: "kimi", name: "Kimi", agent: true } }, null)).toBe("Kimi · K2.5");
+    // 无具体模型字段时安全回退 Agent 名或「终端」
+    expect(detectModelLabel(null, { program: { key: "antigravity", name: "Antigravity", agent: true } }, null, null)).toBe("Antigravity");
+    expect(detectModelLabel(null, null, { program: { key: "shell", name: "zsh", shell: true } }, null)).toBe("终端");
   });
 
   test("白天/黑夜自动与手动切换逻辑及源码契约", () => {

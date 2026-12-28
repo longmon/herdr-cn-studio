@@ -449,6 +449,74 @@ function detectBadge(raw, agent, term, pane) {
   return "终端";
 }
 
+function extractModelFromArgv(argv) {
+  if (!Array.isArray(argv)) return "";
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = String(argv[i] ?? "").trim();
+    if (arg.startsWith("--model=")) {
+      const val = arg.slice("--model=".length).trim();
+      if (val) return val;
+    } else if (arg === "--model" || arg === "-m") {
+      const next = String(argv[i + 1] ?? "").trim();
+      if (next && !next.startsWith("-")) return next;
+    }
+  }
+  return "";
+}
+
+export function formatShortModel(modelRaw) {
+  const raw = String(modelRaw ?? "").trim();
+  if (!raw) return "";
+  const cleaned = raw.includes("/") ? raw.slice(raw.lastIndexOf("/") + 1).trim() : raw;
+  if (!cleaned) return "";
+  const lower = cleaned.toLowerCase();
+
+  const claudeMatch = lower.match(/^claude-(opus|sonnet|haiku)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:$|[-_@:])/);
+  if (claudeMatch) {
+    const tier = claudeMatch[1][0].toUpperCase() + claudeMatch[1].slice(1);
+    const ver = claudeMatch[3] ? `${claudeMatch[2]}.${claudeMatch[3]}` : claudeMatch[2];
+    return `${tier} ${ver}`;
+  }
+
+  const gptMatch = lower.match(/^gpt-(\d+(?:\.\d+)?)(?:-codex)?(?:$|[-_@:])/);
+  if (gptMatch) {
+    return `GPT-${gptMatch[1]}`;
+  }
+
+  const geminiMatch = lower.match(/^gemini-(\d+(?:\.\d+)?)-(pro|flash|ultra|lite)(?:$|[-_@:])/);
+  if (geminiMatch) {
+    const tier = geminiMatch[2][0].toUpperCase() + geminiMatch[2].slice(1);
+    return `${geminiMatch[1]} ${tier}`;
+  }
+
+  const kimiMatch = lower.match(/^kimi-(k\d+(?:\.\d+)?)(?:$|[-_@:])/);
+  if (kimiMatch) {
+    return kimiMatch[1].toUpperCase();
+  }
+
+  return cleaned.length > 18 ? cleaned.slice(0, 18) : cleaned;
+}
+
+export function detectModelLabel(raw, agent, term, pane) {
+  const badge = detectBadge(raw, agent, term, pane);
+  const rawModel = [
+    raw?.model,
+    agent?.model,
+    agent?.report?.model,
+    term?.report?.model,
+    extractModelFromArgv(term?.argv),
+    extractModelFromArgv(raw?.argv),
+  ].find((v) => typeof v === "string" && v.trim());
+  const shortModel = formatShortModel(rawModel);
+  if (shortModel) {
+    if (badge !== "终端" && !shortModel.toLowerCase().includes(badge.toLowerCase())) {
+      return `${badge} · ${shortModel}`;
+    }
+    return shortModel;
+  }
+  return badge;
+}
+
 function formatElapsed(ms) {
   if (!Number.isFinite(ms) || ms < 0) return "";
   const min = Math.floor(ms / 60000);
@@ -669,6 +737,7 @@ export function buildSpaceSessionTree(
       rawTitle,
       custom: Boolean(customTitle),
       badge: detectBadge(raw, agent, term, pane),
+      modelLabel: detectModelLabel(raw, agent, term, pane),
       elapsed: since ? formatElapsed(now - since) : "",
       startedAt: Number.isFinite(raw.startedAt) ? raw.startedAt : Number.MAX_SAFE_INTEGER,
       updatedAt,
@@ -729,6 +798,7 @@ export function buildSpaceSessionTree(
       rawTitle,
       custom: Boolean(customTitle),
       badge: detectBadge(null, agent, term, pane),
+      modelLabel: detectModelLabel(null, agent, term, pane),
       elapsed: since ? formatElapsed(now - since) : "",
       updatedAt: since ?? 0,
       active: isActive,
@@ -781,6 +851,7 @@ export function buildSpaceSessionTree(
           rawTitle,
           custom: Boolean(customTitle),
           badge: detectBadge(null, null, term, pane),
+          modelLabel: detectModelLabel(null, null, term, pane),
           elapsed: "",
           updatedAt: 0,
           active: isActive,
@@ -810,6 +881,7 @@ export function buildSpaceSessionTree(
           rawTitle,
           custom: Boolean(customTitle),
           badge: "终端",
+          modelLabel: "终端",
           elapsed: "",
           updatedAt: 0,
           active: Boolean(space.active && tab.active && !focusedTerm),
@@ -2830,11 +2902,14 @@ export default class StudioBar extends View {
               .child(String(group.sessions.length)),
           ));
 
+      const cardH = mode === "popup" ? 48 : 52;
+      const avatarSize = mode === "popup" ? 30 : 34;
       const sessionRows = group.sessions.map((s) => {
         const dotColor = stateDotColor(s.state);
         const isAlert = s.state === "needs" || s.state === "approve";
         const isWorking = s.state === "working";
-        const showBadge = Boolean(s.badge && s.badge !== "终端" && !isWorking);
+        const isDone = s.state === "done";
+        const modelText = s.modelLabel || s.badge || "终端";
         const sessHoverId = `session:${group.id}:${s.key}`;
         const editingSession = this.renaming?.kind === "session" && this.renaming.id === `${group.id}:${s.key}`;
         const isHighlighted = Boolean(s.active || editingSession);
@@ -2842,26 +2917,124 @@ export default class StudioBar extends View {
         const titleWithRaw = s.custom && s.rawTitle && s.rawTitle !== s.title
           ? `${s.title}（原名：${s.rawTitle}）`
           : s.title;
-        const tip = [group.name, titleWithRaw, s.badge, s.stateWord, s.elapsed].filter(Boolean).join(" · ");
+        const tip = [group.name, titleWithRaw, modelText, s.stateWord, s.elapsed].filter(Boolean).join(" · ");
+
+        const statePill = isWorking
+          ? h_flex()
+            .id(`${prefix}-s-work-${group.id}-${s.key}`)
+            .flex_none()
+            .h(17)
+            .px(5.5)
+            .gap(3.5)
+            .items_center()
+            .rounded_full()
+            .bg(isHighlighted ? t.surface : `${t.working}1C`)
+            .border(1)
+            .border_color(isHighlighted ? t.selectedBorder : `${t.working}48`)
+            .child(
+              div()
+                .id(`${prefix}-s-wdot-${group.id}-${s.key}`)
+                .size(4.5)
+                .flex_none()
+                .rounded_full()
+                .bg(t.working)
+                .loop("opacity", { from: 1, to: 0.25, period: 1000, easing: "ease-in-out" }),
+            )
+            .child(
+              div()
+                .whitespace_nowrap()
+                .text_size(9)
+                .font_weight(600)
+                .text_color(t.working)
+                .child("工作中"),
+            )
+          : isAlert
+            ? h_flex()
+              .flex_none()
+              .h(17)
+              .px(5.5)
+              .gap(3.5)
+              .items_center()
+              .rounded_full()
+              .bg(`${dotColor}1C`)
+              .border(1)
+              .border_color(`${dotColor}48`)
+              .child(
+                div()
+                  .id(`${prefix}-s-adot-${group.id}-${s.key}`)
+                  .size(4.5)
+                  .flex_none()
+                  .rounded_full()
+                  .bg(dotColor)
+                  .loop("opacity", { from: 1, to: 0.25, period: 950, easing: "ease-in-out" }),
+              )
+              .child(
+                div()
+                  .whitespace_nowrap()
+                  .text_size(9)
+                  .font_weight(600)
+                  .text_color(dotColor)
+                  .child(s.stateWord),
+              )
+            : isDone
+              ? h_flex()
+                .flex_none()
+                .h(17)
+                .px(5.5)
+                .gap(3.5)
+                .items_center()
+                .rounded_full()
+                .bg(`${t.done}1A`)
+                .border(1)
+                .border_color(`${t.done}44`)
+                .child(div().size(4.5).flex_none().rounded_full().bg(t.done))
+                .child(
+                  div()
+                    .whitespace_nowrap()
+                    .text_size(9)
+                    .font_weight(600)
+                    .text_color(t.done)
+                    .child("已完成"),
+                )
+              : h_flex()
+                .flex_none()
+                .h(17)
+                .px(5.5)
+                .gap(3.5)
+                .items_center()
+                .rounded_full()
+                .bg(t.surface)
+                .border(1)
+                .border_color(t.border)
+                .child(div().size(4).flex_none().rounded_full().bg(t.dim))
+                .child(
+                  div()
+                    .whitespace_nowrap()
+                    .text_size(9)
+                    .font_weight(500)
+                    .text_color(t.muted)
+                    .child(s.stateWord),
+                );
 
         return h_flex()
           .id(`${prefix}-s-${group.id}-${s.key}`)
           .relative()
           .w_full()
-          .h(29)
-          .pl(18)
-          .pr(7)
-          .gap(7)
+          .h(cardH)
+          .pl(12)
+          .pr(8)
+          .py(6)
+          .gap(9)
           .flex_none()
           .items_center()
-          .rounded(7)
+          .rounded(9)
           .border(1)
           .cursor_pointer()
           .role("row")
           .aria_selected(s.active)
           .tooltip(tip)
-          .bg(isHighlighted ? t.selectedBg : CLEAR)
-          .border_color(isHighlighted ? t.selectedBorder : CLEAR)
+          .bg(isHighlighted ? t.selectedBg : (mode === "popup" ? t.surface : t.raised))
+          .border_color(isHighlighted ? t.selectedBorder : t.border)
           .when(!isHighlighted, (el) => el.hover((h) => h.bg(t.hoverSoft)))
           .on_hover((hovered, cx) => setHover(sessHoverId, hovered, cx))
           .when(!editingSession, (el) => el.on_click(() => jumpToSession(s.jumpTarget, closeSelf)))
@@ -2869,24 +3042,24 @@ export default class StudioBar extends View {
             div()
               .id(`${prefix}-s-bar-${group.id}-${s.key}`)
               .absolute()
-              .left(5)
-              .top(6)
-              .w(3)
-              .h(16)
+              .left(3.5)
+              .top(9)
+              .bottom(9)
+              .w(3.5)
               .rounded_full()
               .bg(t.accent),
           ))
           .child(
             div()
               .relative()
-              .size(18)
+              .size(avatarSize)
               .flex_none()
               .child(
                 div()
-                  .size(18)
-                  .rounded(5)
+                  .size(avatarSize)
+                  .rounded(8)
                   .overflow_hidden()
-                  .bg(t.raised)
+                  .bg(t.surface)
                   .when(isHighlighted, (el) => el.border(1.5).border_color(t.accent))
                   .child(image(s.avatar).size_full()),
               )
@@ -2894,12 +3067,12 @@ export default class StudioBar extends View {
                 div()
                   .id(`${prefix}-s-dot-${group.id}-${s.key}`)
                   .absolute()
-                  .right(-1.5)
-                  .bottom(-1.5)
-                  .size(6.5)
+                  .right(-2)
+                  .bottom(-2)
+                  .size(8.5)
                   .rounded_full()
-                  .border(1.5)
-                  .border_color(isHighlighted ? t.selectedBg : (mode === "popup" ? t.raised : t.surface))
+                  .border(2)
+                  .border_color(isHighlighted ? t.selectedBg : (mode === "popup" ? t.surface : t.raised))
                   .bg(dotColor)
                   .when(isWorking || isAlert, (el) => el.loop("opacity", {
                     from: 1,
@@ -2909,97 +3082,95 @@ export default class StudioBar extends View {
                   })),
               ),
           )
-          .when(editingSession, (el) => el.child(inlineEditor(`${prefix}-edit-s-${group.id}-${s.key}`, this.renaming, 24)))
-          .when(!editingSession, (el) => el
-            .child(
-              div()
-                .flex_1()
-                .min_w(0)
-                .truncate()
-                .text_size(11.5)
-                .font_weight(isHighlighted ? 700 : isAlert ? 600 : isWorking ? 500 : 400)
-                .text_color(isAlert ? dotColor : isHighlighted ? t.selectedText : t.text)
-                .child(s.title),
-            )
-            .when(showSessPen, (el2) => el2.child(
-              renamePenBtn(`${prefix}-ren-s-${group.id}-${s.key}`, "重命名会话", (later) => {
-                const targetTabId = s.jumpTarget?.tabId ?? null;
-                const tabTermCount = targetTabId
-                  ? allPanes.filter((p) => p.tab === targetTabId && p.terminal).length
-                  : 0;
-                const syncTabId = targetTabId && tabTermCount <= 1 ? targetTabId : null;
-                this.startRename({
-                  kind: "session",
-                  id: `${group.id}:${s.key}`,
-                  keys: s.aliasKeys ?? [s.key],
-                  tabId: syncTabId,
-                  currentName: s.title,
-                  rawName: s.rawTitle,
-                  placeholder: "输入会话名，留空恢复默认",
-                }, later);
-              }),
-            ))
-            .when(isWorking, (el2) => el2.child(
-              h_flex()
-                .id(`${prefix}-s-work-${group.id}-${s.key}`)
-                .flex_none()
-                .h(17)
-                .px(5)
-                .gap(3.5)
-                .items_center()
-                .rounded_full()
-                .bg(isHighlighted ? t.surface : `${t.working}1A`)
-                .border(1)
-                .border_color(isHighlighted ? t.selectedBorder : `${t.working}44`)
-                .child(
-                  div()
-                    .id(`${prefix}-s-wdot-${group.id}-${s.key}`)
-                    .size(4.5)
-                    .flex_none()
-                    .rounded_full()
-                    .bg(t.working)
-                    .loop("opacity", { from: 1, to: 0.25, period: 1000, easing: "ease-in-out" }),
-                )
-                .child(
-                  div()
-                    .whitespace_nowrap()
-                    .text_size(9)
-                    .font_weight(600)
-                    .text_color(t.working)
-                    .child("工作中"),
-                ),
-            ))
-            .when(showBadge, (el2) => el2.child(
-              div()
-                .flex_none()
-                .px(4)
-                .py(0.5)
-                .rounded(4)
-                .bg(isHighlighted ? t.surface : t.raised)
-                .border(1)
-                .border_color(isHighlighted ? t.selectedBorder : t.border)
-                .text_size(9)
-                .font_weight(500)
-                .text_color(isHighlighted ? t.selectedText : t.muted)
-                .child(s.badge),
-            ))
-            .when(Boolean(s.elapsed), (el2) => el2.child(
-              div()
-                .flex_none()
-                .text_size(9)
-                .font_family(MONO)
-                .text_color(t.dim)
-                .child(s.elapsed),
-            )));
+          .child(
+            v_flex()
+              .flex_1()
+              .min_w(0)
+              .gap(4)
+              .child(
+                h_flex()
+                  .w_full()
+                  .min_w(0)
+                  .items_center()
+                  .gap(5)
+                  .when(editingSession, (el) => el.child(inlineEditor(`${prefix}-edit-s-${group.id}-${s.key}`, this.renaming, 24)))
+                  .when(!editingSession, (el) => el
+                    .child(
+                      div()
+                        .flex_1()
+                        .min_w(0)
+                        .truncate()
+                        .text_size(12.5)
+                        .font_weight(isHighlighted ? 700 : (isAlert || isWorking) ? 600 : 500)
+                        .text_color(isAlert ? dotColor : isHighlighted ? t.selectedText : t.text)
+                        .child(s.title),
+                    )
+                    .when(showSessPen, (el2) => el2.child(
+                      renamePenBtn(`${prefix}-ren-s-${group.id}-${s.key}`, "重命名会话", (later) => {
+                        const targetTabId = s.jumpTarget?.tabId ?? null;
+                        const tabTermCount = targetTabId
+                          ? allPanes.filter((p) => p.tab === targetTabId && p.terminal).length
+                          : 0;
+                        const syncTabId = targetTabId && tabTermCount <= 1 ? targetTabId : null;
+                        this.startRename({
+                          kind: "session",
+                          id: `${group.id}:${s.key}`,
+                          keys: s.aliasKeys ?? [s.key],
+                          tabId: syncTabId,
+                          currentName: s.title,
+                          rawName: s.rawTitle,
+                          placeholder: "输入会话名，留空恢复默认",
+                        }, later);
+                      }),
+                    ))
+                    .when(Boolean(s.elapsed), (el2) => el2.child(
+                      div()
+                        .flex_none()
+                        .text_size(9.5)
+                        .font_family(MONO)
+                        .text_color(t.dim)
+                        .child(s.elapsed),
+                    ))),
+              )
+              .child(
+                h_flex()
+                  .w_full()
+                  .min_w(0)
+                  .items_center()
+                  .gap(5)
+                  .child(statePill)
+                  .child(
+                    h_flex()
+                      .min_w(0)
+                      .max_w(118)
+                      .h(17)
+                      .px(5)
+                      .items_center()
+                      .rounded(4)
+                      .bg(t.surface)
+                      .border(1)
+                      .border_color(isHighlighted ? t.selectedBorder : t.border)
+                      .child(
+                        div()
+                          .min_w(0)
+                          .truncate()
+                          .text_size(9.5)
+                          .font_weight(500)
+                          .text_color(isHighlighted ? t.selectedText : t.muted)
+                          .child(modelText),
+                      ),
+                  ),
+              ),
+          );
       });
 
       return v_flex()
         .w_full()
         .flex_none()
-        .gap(1)
+        .gap(2)
         .child(header)
         .when(!isCollapsed && sessionRows.length > 0, (el) => el.child(
-          v_flex().w_full().gap(1).children(sessionRows),
+          v_flex().w_full().gap(4).children(sessionRows),
         ))
         .when(!isCollapsed && sessionRows.length === 0, (el) => el.child(
           div()
