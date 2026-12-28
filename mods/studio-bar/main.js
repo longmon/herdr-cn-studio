@@ -98,6 +98,9 @@ const PALETTE = {
     raised: "#F8FAFC",
     border: "#E4E7EC",
     selected: "#EFF6FF",
+    selectedBg: "#DBEAFE",
+    selectedBorder: "#93C5FD",
+    selectedText: "#1D4ED8",
     hover: "#E8EDF3",
     hoverSoft: "#F1F5F9",
     text: "#111827",
@@ -119,6 +122,9 @@ const PALETTE = {
     raised: "#1F2636",
     border: "#262D3D",
     selected: "#1B2A42",
+    selectedBg: "#1E3A5F",
+    selectedBorder: "#38BDF880",
+    selectedText: "#7DD3FC",
     hover: "#222A3A",
     hoverSoft: "#1E2534",
     text: "#F1F5F9",
@@ -156,6 +162,9 @@ function tokens() {
     raised: t.raised ?? base.raised,
     border: t.border ?? base.border,
     selected: t.selected ?? base.selected,
+    selectedBg: base.selectedBg,
+    selectedBorder: base.selectedBorder,
+    selectedText: base.selectedText,
     hover: t.hover ?? base.hover,
     hoverSoft: base.hoverSoft,
     text: t.foreground ?? base.text,
@@ -807,6 +816,20 @@ export function buildSpaceSessionTree(
     grp.alertCount = grp.sessions.filter((s) => s.state === "needs" || s.state === "approve").length;
     grp.workingCount = grp.sessions.filter((s) => s.state === "working").length;
     grp.doneCount = grp.sessions.filter((s) => s.state === "done").length;
+  }
+
+  // 失焦兜底：焦点离开终端（例如点击右侧 3D 办公室）且无任何 pane.focused 时，
+  // 保持当前活跃 Space & Tab 的主会话高亮。
+  const hasAnyActive = finalGroups.some((grp) => grp.sessions.some((s) => s.active));
+  if (!hasAnyActive) {
+    const activeGroup = finalGroups.find((grp) => grp.active && grp.space);
+    if (activeGroup) {
+      const activeTab = (activeGroup.space.tabs ?? []).find((tb) => tb.active);
+      if (activeTab) {
+        const lead = activeGroup.sessions.find((s) => s.jumpTarget?.tabId === activeTab.id);
+        if (lead) lead.active = true;
+      }
+    }
   }
 
   return finalGroups;
@@ -2656,6 +2679,7 @@ export default class StudioBar extends View {
         const showBadge = Boolean(s.badge && s.badge !== "终端");
         const sessHoverId = `session:${group.id}:${s.key}`;
         const editingSession = this.renaming?.kind === "session" && this.renaming.id === `${group.id}:${s.key}`;
+        const isHighlighted = Boolean(s.active || editingSession);
         const showSessPen = !editingSession && (s.active || this.hoverKey === sessHoverId);
         const titleWithRaw = s.custom && s.rawTitle && s.rawTitle !== s.title
           ? `${s.title}（原名：${s.rawTitle}）`
@@ -2664,6 +2688,7 @@ export default class StudioBar extends View {
 
         return h_flex()
           .id(`${prefix}-s-${group.id}-${s.key}`)
+          .relative()
           .w_full()
           .h(29)
           .pl(18)
@@ -2672,14 +2697,27 @@ export default class StudioBar extends View {
           .flex_none()
           .items_center()
           .rounded(7)
+          .border(1)
           .cursor_pointer()
           .role("row")
           .aria_selected(s.active)
           .tooltip(tip)
-          .bg(s.active || editingSession ? t.selected : CLEAR)
-          .when(!s.active && !editingSession, (el) => el.hover((h) => h.bg(t.hoverSoft)))
+          .bg(isHighlighted ? t.selectedBg : CLEAR)
+          .border_color(isHighlighted ? t.selectedBorder : CLEAR)
+          .when(!isHighlighted, (el) => el.hover((h) => h.bg(t.hoverSoft)))
           .on_hover((hovered, cx) => setHover(sessHoverId, hovered, cx))
           .when(!editingSession, (el) => el.on_click(() => jumpToSession(s.jumpTarget, closeSelf)))
+          .when(isHighlighted, (el) => el.child(
+            div()
+              .id(`${prefix}-s-bar-${group.id}-${s.key}`)
+              .absolute()
+              .left(5)
+              .top(6)
+              .w(3)
+              .h(16)
+              .rounded_full()
+              .bg(t.accent),
+          ))
           .child(
             div()
               .relative()
@@ -2691,6 +2729,7 @@ export default class StudioBar extends View {
                   .rounded(5)
                   .overflow_hidden()
                   .bg(t.raised)
+                  .when(isHighlighted, (el) => el.border(1.5).border_color(t.accent))
                   .child(image(s.avatar).size_full()),
               )
               .child(
@@ -2701,7 +2740,7 @@ export default class StudioBar extends View {
                   .size(6.5)
                   .rounded_full()
                   .border(1.5)
-                  .border_color(s.active || editingSession ? t.selected : (mode === "popup" ? t.raised : t.surface))
+                  .border_color(isHighlighted ? t.selectedBg : (mode === "popup" ? t.raised : t.surface))
                   .bg(dotColor),
               ),
           )
@@ -2713,8 +2752,8 @@ export default class StudioBar extends View {
                 .min_w(0)
                 .truncate()
                 .text_size(11.5)
-                .font_weight(s.active || isAlert ? 600 : 400)
-                .text_color(isAlert ? dotColor : t.text)
+                .font_weight(isHighlighted ? 700 : isAlert ? 600 : 400)
+                .text_color(isAlert ? dotColor : isHighlighted ? t.selectedText : t.text)
                 .child(s.title),
             )
             .when(showSessPen, (el2) => el2.child(
@@ -2741,12 +2780,12 @@ export default class StudioBar extends View {
                 .px(4)
                 .py(0.5)
                 .rounded(4)
-                .bg(t.raised)
+                .bg(isHighlighted ? t.surface : t.raised)
                 .border(1)
-                .border_color(t.border)
+                .border_color(isHighlighted ? t.selectedBorder : t.border)
                 .text_size(9)
                 .font_weight(500)
-                .text_color(t.muted)
+                .text_color(isHighlighted ? t.selectedText : t.muted)
                 .child(s.badge),
             ))
             .when(Boolean(s.elapsed), (el2) => el2.child(

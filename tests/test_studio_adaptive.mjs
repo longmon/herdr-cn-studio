@@ -761,6 +761,63 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     expect(flipped.sessions.find((s) => s.key === "t-2")?.title).toBe("A置顶名");
   });
 
+  test("选中会话高亮 Token、竖条与失焦兜底回归测试", () => {
+    const barSrc = readText("mods/studio-bar/main.js");
+    expect(barSrc).toContain('selectedBg: "#DBEAFE"');
+    expect(barSrc).toContain('selectedBorder: "#93C5FD"');
+    expect(barSrc).toContain('selectedText: "#1D4ED8"');
+    expect(barSrc).toContain('selectedBg: "#1E3A5F"');
+    expect(barSrc).toContain('selectedBorder: "#38BDF880"');
+    expect(barSrc).toContain('selectedText: "#7DD3FC"');
+    expect(barSrc).toContain("s-bar-");
+
+    const spaceList = [
+      {
+        id: "sp-a",
+        index: 1,
+        name: "主空间",
+        folder: "/repo/a",
+        active: true,
+        tabs: [
+          { id: "tb-a1", index: 1, name: "后台", named: true, active: false },
+          { id: "tb-a2", index: 2, name: "当前", named: true, active: true },
+        ],
+      },
+      {
+        id: "sp-b",
+        index: 2,
+        name: "副空间",
+        folder: "/repo/b",
+        active: false,
+        tabs: [
+          { id: "tb-b1", index: 1, name: "副线", named: true, active: true },
+        ],
+      },
+    ];
+    const paneList = [
+      { pane: "pa1", tab: "tb-a1", terminal: "ta1", focused: false, program: { key: "shell", name: "zsh", shell: true } },
+      { pane: "pa2-lead", tab: "tb-a2", terminal: "ta2-1", focused: false, program: { key: "claude", name: "Claude Code", agent: true } },
+      { pane: "pa2-sub", tab: "tb-a2", terminal: "ta2-2", focused: false, program: { key: "kimi", name: "Kimi", agent: true } },
+      { pane: "pb1", tab: "tb-b1", terminal: "tb1", focused: false, program: { key: "codex", name: "Codex", agent: true } },
+    ];
+    const termList = [
+      { address: "ta1", state: "live", cwd: "/repo/a" },
+      { address: "ta2-1", state: "live", cwd: "/repo/a" },
+      { address: "ta2-2", state: "live", cwd: "/repo/a" },
+      { address: "tb1", state: "live", cwd: "/repo/b" },
+    ];
+
+    // 1. focusedTerminal 为 null 且所有 pane.focused === false：兜底高亮活跃 Space & Tab 的主会话 ta2-1
+    const fallbackGroups = buildSpaceSessionTree(spaceList, [], termList, paneList, [], {}, { focusedTerminal: null });
+    const fallbackActiveKeys = fallbackGroups.flatMap((g) => g.sessions).filter((s) => s.active).map((s) => s.key);
+    expect(fallbackActiveKeys).toEqual(["ta2-1"]);
+
+    // 2. focusedTerminal 指向具体终端 ta2-2：精准只有 ta2-2 高亮
+    const focusedGroups = buildSpaceSessionTree(spaceList, [], termList, paneList, [], {}, { focusedTerminal: "ta2-2" });
+    const focusedActiveKeys = focusedGroups.flatMap((g) => g.sessions).filter((s) => s.active).map((s) => s.key);
+    expect(focusedActiveKeys).toEqual(["ta2-2"]);
+  });
+
   test("studio-office/main.js 移除 strip 与 scan.sh 轮询并对接共享总线", () => {
     const src = readText("mods/studio-office/main.js");
     expect(src).toContain('import S_WIDE from "./scene-wide.js"');
