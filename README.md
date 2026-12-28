@@ -1,100 +1,75 @@
-# herdr-cn-studio · 现代研发室
+# Studio 3D (herdr-studio-3d)
 
-> Modern Chinese R&D Studio 3D Layout & Theme Suite for [Herdr](https://herdr.dev) — featuring 24 unique 3D blind-box colleagues with native 4-way walking & typing animations, a collapsible Space/Session sidebar, adaptive 0° orthographic studio views, and Light/Dark themes.
+> A modern 3D studio layout and theme suite for [Herdr](https://herdr.dev) — featuring 24 unique 3D blind-box colleagues with native 4-way walk/run & low-hand typing animations, spacious two-line Space/Session cards, an independent scene Day/Night toggle, 3-mode adaptive 0° orthographic views, and live 5-agent tracking.
 
-![Herdr Layout](https://img.shields.io/badge/Herdr_Layout-studio--cn-2563EB?style=flat-square)
+![Herdr Layout](https://img.shields.io/badge/Herdr_Layout-studio--3d-2563EB?style=flat-square)
 ![3D Cast](https://img.shields.io/badge/3D_Cast-24%C3%97_Unique-10B981?style=flat-square)
-![Themes](https://img.shields.io/badge/Themes-Light_%26_Dark-111827?style=flat-square)
+![Scene](https://img.shields.io/badge/Scene-Day%2FNight_Auto-38BDF8?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-64748B?style=flat-square)
 
-面向现代终端工作流的 [Herdr App](https://herdr.dev) 独立布局与主题套件，将两级空间导航、五路 AI Coding Agent 实时监控与 0° 正交全幅 3D 现代研发室融为一体。安装过程零侵入，**不修改或删除任何已有 `cozy-*` / `cn-*` 或内置布局**。
+![Studio 3D](preview.png)
 
-![现代研发室亮色预览](preview.png)
+## Highlights
 
----
+- **24 Unique 3D Blind-Box Colleagues** — 24 completely distinct stylized characters (`people-3d-v2`, 432 light + 432 dark `228×368 RGBA` sprites) paired with `24` `128×128` rounded Morandi avatars (`faces-3d-v2`). Built with native **4-way walk/run dual-frame animations** (`260ms` casual stroll for `Idle` / `Done`, `145ms` urgent run for `Working` / `Needs you` / `Approve`, strictly mutually exclusive opacity for zero ghosting) and **low-hand seated typing dual-frame animations** with rigid head registration.
+- **Spacious Two-Line Session Cards & Space Tree** — Collapsible left **Spaces & Sessions** sidebar (`236px` default, `Ctrl+Option+S`) featuring **52px two-line cards**, **34×34 3D avatars**, live status pills with native GPUI breathing pulse (`Working`, `Needs you`, `Approve`, `Done`, `Idle`), real **agent/model badges** (e.g., `Claude · Opus 4.6`, `Codex · GPT-5.3`, `Gemini · 2.5 Pro`, `Kimi · K2.5`), **stable tab/pane ordering** (never auto-jumps on status churn), and two-way sync with Herdr native `tab.rename` & `space.rename`.
+- **Independent Scene Day/Night Auto-Switch** — Switch the **3D studio scene** between sunlit **Day** (`06:00–19:00`), warm-lit **Night** (`19:00–06:00`), or **Auto** directly from the top bar — **without changing your terminal or sidebar theme**.
+- **3-Mode Adaptive 0° Orthographic Studio** — Seamlessly toggle between **Right Portrait Dock** (`380px`), **Bottom 4:1 Ultra-Wide Panorama** (`250px`), and **Floating PiP** (`Ctrl+Option+D`) with zero black bars. All colleagues stay visible with ambient lounge/corridor strolling, interactive click-to-focus memo cards, wheel zoom & pan, and a customizable brand wall (showcasing [Momentide](https://momentide.app)).
+- **5-Agent Live Integration** — Built-in `scan.sh` tracks **Claude Code**, **Codex CLI**, **Gemini CLI**, **Kimi CLI**, and **Herdr** native agents automatically, alongside account usage readouts in the top bar.
 
-## 核心亮点
+## Previews
 
-1. **24 位独一无二的 3D 盲盒中国研发同事**
-   - 24 名成员拥有完全独立的脸型神态、肤色、发型、潮酷配饰与穿搭版型（告别千篇一律的换色娃娃与胸前挂绳大工牌），配套 `24` 张 `128×128` 莫兰迪圆角 3D 头像（`faces-3d-v2/`）及亮/暗双套 `228×368 RGBA` 精灵帧（`432×2` 张）。
-   - 内置 **原生四向走路 / 小跑双帧动画**：`空闲中 / 已完成` 状态舒缓漫步（`260ms/步`），`开发中 / 等你回 / 待确认` 状态紧急小跑（`145ms/步`），A/B 双帧采用严格互斥不透明度切换，杜绝重影与闪烁。
-   - 内置 **原生坐姿超低手位打字双帧动画**：基于头部像素级刚性配准，工位端坐敲击时头部稳固不抖，仅手指轻微交替动作。
-
-2. **左侧两级 `Space → 会话` 树与自定义命名**
-   - 左侧常驻可折叠空间树（默认 `236px`，支持拖拽 `180~360px` 与 `Ctrl+Option+S` 一键显隐），按 Space 分组清晰展示全部终端与 Agent 会话。
-   - 支持就地自定义 **空间名** 与 **会话别名**（持久化存储并实时同步到顶栏 `studio-bar`、窗格头 `studio-pane` 与研发室气泡），并内建 Agent 账号与用量展示。
-
-3. **三态自适应 0° 全幅现代研发室**
-   - 同一套 `studio-office` 模组支持 **右侧停靠竖版**（`380px`）、**底部 4:1 超宽全景长廊**（`250px`）与 **悬浮小窗（PiP）** 无缝切换（`Ctrl+Option+D` / `Ctrl+Option+O`），0° 正交满幅延展无黑边。
-   - 研发室始终全员常显；已标阅的完成会话与空闲同事会在走廊与茶水间休闲漫步，不再凭空消失。
-
-4. **五路 AI Coding Agent 实时联动**
-   - 内置 `scan.sh` 自动识别并聚合 **Claude Code**、**Codex CLI**、**Gemini CLI**、**Kimi CLI** 与 **Herdr** 会话状态，统一映射为 `等你回` / `待确认` / `开发中` / `已完成` / `空闲中` 五态标识。
-   - 支持点击工位或人物直达对应终端、滚轮缩放漫游、智能避让对话气泡与会话详情卡片。
-
-5. **亮 / 暗双色现代主题**
-   - 亮色 `studio-cn-light`：暖白画布 `#F7F8FA`、白橡木与微水泥浅色空间、克莱因蓝 `#2563EB` 强调色。
-   - 暗色 `studio-cn-dark`：深曜石画布 `#11141C` 与 `#181D29 / #1F2636` 蓝灰建筑面、冰青 `#38BDF8` 强调色与柔和暖光对比；全部 3D 角色与房间底图均配备独立亮/暗双套美术资产。
-
----
-
-## 多形态与深浅主题预览
-
-| 暗色主题（`studio-cn-dark`） | 底部 4:1 超宽全景长廊（`office-bottom`） |
+| Dark Theme & Night Studio (`studio-3d-dark`) | Bottom 4:1 Ultra-Wide Panorama (`office-bottom`) |
 | :---: | :---: |
-| ![现代研发室暗色主题预览](assets/preview-dark.png) | ![现代研发室底部超宽长廊预览](assets/preview-bottom.png) |
+| ![Dark theme and night studio preview](assets/preview-dark.png) | ![Bottom ultra-wide panorama preview](assets/preview-bottom.png) |
 
----
+## Install
 
-## 快速安装
+Non-invasive by design: installs only `studio-3d` layouts, themes, and `studio-*` mods — **never modifies or removes your existing layouts**.
 
-> 零侵入安装：仅写入 `layouts/studio-cn.{json,png}`、`themes/studio-cn-{light,dark}.json` 与 `mods/studio-{bar,office,pane}/`，不会触碰已有 `cozy-*` / `cn-*` 或内置布局。
+### Option 1 · Official Herdr Agent Install (Recommended)
 
-### 方式一：Herdr 官方方式 — 让你的 Coding Agent 一句话安装（推荐）
-
-在 Herdr 中直接向你的 Coding Agent（Claude Code / Codex / Gemini / Kimi 等）发送：
+Send this message to any coding agent running inside Herdr (Claude Code, Codex, Gemini, Kimi, etc.):
 
 ```text
-Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/longmon/herdr-cn-studio
+Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/longmon/herdr-studio-3d
 ```
 
-Agent 会读取 `~/.config/herdr-app/AGENTS.md` 与本仓库的 [RECIPE.md](./RECIPE.md)，自动完成文件复制、可执行权限设置、`keys.json` 安全合并（保留原有快捷键）与 `herdr-app check` 校验，不影响已有布局。完成后按 `Ctrl+Shift+L` 即可切换为 **「现代研发室」**（`studio-cn`）。
+The agent reads `~/.config/herdr-app/AGENTS.md` and this repository's [RECIPE.md](./RECIPE.md), copies the files, sets executable permissions, safely merges the `"layout:studio-3d"` key bindings, and verifies all 3 mods with `herdr-app check`. Press `Ctrl+Shift+L` and pick **Studio 3D** (`studio-3d`).
 
-> 注：被 `herdr.dev` Gallery 收录后，也可直接使用 `herdr.dev/layouts/longmon/herdr-cn-studio`。
+> Once listed in the Herdr Gallery, you can also reference `herdr.dev/layouts/longmon/herdr-studio-3d`.
 
-### 方式二：官方标准手动安装（Add it）
-
-与 [lcalmsky/herdr-cozy-office](https://github.com/lcalmsky/herdr-cozy-office) 保持一致的透明原生步骤：
+### Option 2 · Manual Install (Add it)
 
 ```sh
-git clone https://github.com/longmon/herdr-cn-studio.git
-cd herdr-cn-studio
+git clone https://github.com/longmon/herdr-studio-3d.git
+cd herdr-studio-3d
 
 TARGET="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 mkdir -p "$TARGET/layouts" "$TARGET/themes" "$TARGET/mods"
 
-# 1. 复制布局、主题与 3 个 Mod
-cp layouts/studio-cn.json layouts/studio-cn.png "$TARGET/layouts/"
-cp themes/studio-cn-light.json themes/studio-cn-dark.json "$TARGET/themes/"
+# 1. Copy layout, themes, and all 3 mods
+cp layouts/studio-3d.json layouts/studio-3d.png "$TARGET/layouts/"
+cp themes/studio-3d-light.json themes/studio-3d-dark.json "$TARGET/themes/"
 rm -rf "$TARGET/mods/studio-bar" "$TARGET/mods/studio-office" "$TARGET/mods/studio-pane"
 cp -R mods/studio-bar mods/studio-office mods/studio-pane "$TARGET/mods/"
 
-# 2. 为内置扫描与用量脚本添加可执行权限
+# 2. Mark bundled scanner & usage helpers executable
 chmod +x \
   "$TARGET/mods/studio-office/scan.sh" \
   "$TARGET/mods/studio-bar/cca" \
   "$TARGET/mods/studio-bar/usage-tap.sh"
 
-# 3. 校验全部 3 个 Mod
+# 3. Validate all 3 mods
 for mod in studio-bar studio-office studio-pane; do
   herdr-app check "$TARGET/mods/$mod"
 done
 ```
 
-将本仓库 [keys.json](./keys.json) 中的 `"layout:studio-cn"` 分组**合并**进 `$TARGET/keys.json`（不要覆盖已有分组）：
+Merge the `"layout:studio-3d"` section from [keys.json](./keys.json) into `$TARGET/keys.json` (do not overwrite your existing sections):
 
 ```json
-"layout:studio-cn": {
+"layout:studio-3d": {
   "ctrl-alt-s": "studio-bar.spaces_toggle",
   "ctrl-alt-p": "studio-bar.toggle",
   "ctrl-alt-d": "studio-bar.dock_next",
@@ -108,125 +83,143 @@ done
 }
 ```
 
-启用布局：按 `Ctrl+Shift+L` 在布局选择器中切换为 **「现代研发室」**（`studio-cn`），或在终端执行：
+Switch to the layout via `Ctrl+Shift+L` → **Studio 3D**, or run:
 
 ```sh
-herdr-app do layout.switch --name studio-cn
+herdr-app do layout.switch --name studio-3d
 ```
 
-### 方式三：可选辅助脚本（便捷安装 / 更新 / 卸载）
-
-如果你希望由脚本自动完成备份与合并，也可使用仓库附带的辅助脚本：
+### Option 3 · Optional Helper Script
 
 ```sh
-# 克隆后本地安装并安全合并快捷键（自动备份原 keys.json 为 keys.json.bak）
+# Remote install + safe key merge (backs up existing keys.json to keys.json.bak)
+curl -fsSL https://raw.githubusercontent.com/longmon/herdr-studio-3d/main/install.sh | sh -s -- --merge-keys
+
+# Pin a specific release tag (e.g., v2.0.0)
+curl -fsSL https://raw.githubusercontent.com/longmon/herdr-studio-3d/main/install.sh | sh -s -- --ref v2.0.0 --merge-keys
+
+# Install without touching keys.json
+curl -fsSL https://raw.githubusercontent.com/longmon/herdr-studio-3d/main/install.sh | sh
+
+# Local install / dry-run preview
+./install.sh --dry-run --merge-keys
 ./install.sh --merge-keys
-
-# 或远程一键安装 / 指定版本（例如 v1.0.0）
-curl -fsSL https://raw.githubusercontent.com/longmon/herdr-cn-studio/main/install.sh | sh -s -- --merge-keys
-curl -fsSL https://raw.githubusercontent.com/longmon/herdr-cn-studio/main/install.sh | sh -s -- --ref v1.0.0 --merge-keys
-
-# 纯安装（不改动 keys.json）
-curl -fsSL https://raw.githubusercontent.com/longmon/herdr-cn-studio/main/install.sh | sh
 ```
 
-- **平滑更新**：重新执行安装命令或重新让 Agent 按 [RECIPE.md](./RECIPE.md) 同步即可，自定义别名与已有布局配置不受影响。
-- **安全卸载**：仅移除 `studio-cn` 专属文件与 `"layout:studio-cn"` 快捷键段，不影响其它布局。
-  ```sh
-  ./uninstall.sh
-  # 或远程卸载：
-  curl -fsSL https://raw.githubusercontent.com/longmon/herdr-cn-studio/main/install.sh | sh -s -- --uninstall
-  ```
+To **update**, re-run the install command. To **uninstall** only `studio-3d` files and key bindings:
 
----
+```sh
+./uninstall.sh
+# or remotely:
+curl -fsSL https://raw.githubusercontent.com/longmon/herdr-studio-3d/main/install.sh | sh -s -- --uninstall
+```
 
-## 快捷键一览
+## Keyboard Shortcuts
 
-对应 `keys.json` 中的 `layout:studio-cn` 配置段：
+Bindings in `keys.json` under `"layout:studio-3d"`:
 
-| 快捷键 | 内部命令 | 说明 |
+| Shortcut | Command | Action |
 | --- | --- | --- |
-| `Ctrl+Option+S` | `studio-bar.spaces_toggle` | 显示 / 隐藏左侧两级空间树 |
-| `Ctrl+Option+P` | `studio-bar.toggle` | 显示 / 隐藏 3D 现代研发室 |
-| `Ctrl+Option+D` | `studio-bar.dock_next` | 循环切换研发室停靠位（右侧 / 底部 / 悬浮） |
-| `Ctrl+Option+O` | `studio-bar.orient_next` | 切换场景朝向 / 空间形态（`auto` / 竖版 / 超宽 / 横版） |
-| `Cmd+=` / `Cmd++` | `studio-bar.font_in` | 放大终端字号 |
-| `Cmd+-` | `studio-bar.font_out` | 缩小终端字号 |
-| `Cmd+0` | `studio-bar.font_reset` | 重置终端字号 |
-| `Cmd+[` | `studio-bar.prev` | 切换到上一个会话 |
-| `Cmd+]` | `studio-bar.next` | 切换到下一个会话 |
+| `Ctrl+Option+S` | `studio-bar.spaces_toggle` | Toggle left `Spaces & Sessions` sidebar |
+| `Ctrl+Option+P` | `studio-bar.toggle` | Show / hide the 3D studio |
+| `Ctrl+Option+D` | `studio-bar.dock_next` | Cycle studio dock: Right / Bottom / Floating PiP |
+| `Ctrl+Option+O` | `studio-bar.orient_next` | Cycle studio scene orientation (`auto` / portrait / wide / landscape) |
+| `Cmd+=` / `Cmd++` | `studio-bar.font_in` | Increase terminal font size |
+| `Cmd+-` | `studio-bar.font_out` | Decrease terminal font size |
+| `Cmd+0` | `studio-bar.font_reset` | Reset terminal font size |
+| `Cmd+[` | `studio-bar.prev` | Focus previous session |
+| `Cmd+]` | `studio-bar.next` | Focus next session |
 
----
+### Extra Commands & Tips
 
-## 目录结构
+- **Independent scene Day/Night**: click the scene toggle in the top bar, or trigger `studio-bar.theme_next`, `studio-bar.theme_auto`, `studio-bar.theme_light`, or `studio-bar.theme_dark` via `herdr-app do` / custom key bindings.
+- **Native rename sync**: renaming a tab or space with Herdr (`herdr-app do tab.rename --id <id> --name "<title>"` or `space.rename`) or the sidebar pencil icon updates the sidebar, pane header (`studio-pane`), and 3D office bubbles together.
+
+## Directory Structure
 
 ```text
-herdr-cn-studio/
+herdr-studio-3d/
 ├── layouts/
-│   ├── studio-cn.json                 # 三区自适应布局（顶栏 + 空间树 + 主区/研发室）
-│   └── studio-cn.png                  # 布局选择器预览图
+│   ├── studio-3d.json                 # 3-region adaptive layout definition
+│   └── studio-3d.png                  # Layout picker preview image
 ├── themes/
-│   ├── studio-cn-light.json           # 暖白现代亮色主题
-│   └── studio-cn-dark.json            # 深曜石现代暗色主题
-├── keys.json                          # layout:studio-cn 专属快捷键段
+│   ├── studio-3d-light.json           # Clean warm-white light theme
+│   └── studio-3d-dark.json            # Deep obsidian dark theme
+├── keys.json                          # "layout:studio-3d" key bindings snippet
 ├── mods/
-│   ├── studio-bar/                    # 顶栏指挥条 & 左侧两级空间树（含 cca、usage-tap.sh、faces-3d-v2/）
-│   ├── studio-office/                 # 三态自适应 0° 研发室（含 scan.sh、office-view.js、place.js、art/）
-│   │   ├── art/{light,dark}/          # 亮/暗双套 0° 房间底图、家具道具与 people-3d-v2/（各 432 帧）
-│   │   ├── fonts/                     # 内置 Nunito 字体及 OFL.txt
-│   │   └── icons/                     # 界面 SVG 图标
-│   └── studio-pane/                   # 28px 极简窗格头（同步自定义会话别名）
+│   ├── studio-bar/                    # Top bar & 236px Spaces/Sessions rail (52px cards, faces-3d-v2/, cca, usage-tap.sh)
+│   ├── studio-office/                 # Adaptive 0° 3D studio (scan.sh, office-view.js, place.js, scene-*.js, art/)
+│   │   ├── art/brand/                 # Customizable brand wall logo (momentide-logo.png)
+│   │   ├── art/{light,dark}/          # Day/Night 0° room SVGs, furniture & people-3d-v2/ (432 sprites each)
+│   │   ├── fonts/                     # Bundled Nunito font + OFL.txt
+│   │   └── icons/                     # UI SVG icons
+│   └── studio-pane/                   # 28px minimal pane header (synced with tab.rename aliases)
 ├── tools/
-│   ├── bake/                          # cast_v2.json、Codex 出图脚本、切图与配准管线、房间烘焙器
-│   ├── build-preview.mjs              # 预览拼图辅助脚本
-│   └── verify-svg.mjs                 # GPUI 纯矢量 SVG 合规校验器
+│   ├── bake/                          # cast_v2.json, Codex sheet generators, slicers & room SVG bakers
+│   ├── build-preview.mjs              # Preview board builder
+│   └── verify-svg.mjs                 # GPUI-safe SVG validator
 ├── tests/
-│   ├── test_studio_adaptive.mjs       # 布局、双帧动画、镜像与场景自适应测试
-│   ├── test_scan_kimi.py              # Kimi CLI 状态扫描回归测试
-│   ├── test_slice_character_sheet.py  # 3×2 基础角色表切图与抠图测试
-│   ├── test_slice_work_frames.py      # 2×2 工作双帧刚性配准测试
-│   └── test_slice_walk_frames.py      # 3×2 四向行走切图与镜像对齐测试
-├── RECIPE.md                          # Herdr 官方 Gallery / Agent 自动安装配方
-├── install.sh                         # 零侵入安装、远程安装与 mod 校验脚本
-├── uninstall.sh                       # 仅移除 studio-cn 专属文件的安全卸载脚本
-├── CHANGELOG.md                       # 版本发布记录
-└── LICENSE                            # 许可声明
+│   ├── test_studio_adaptive.mjs       # Layout, animation mutex, mirroring & day/night tests
+│   ├── test_scan_kimi.py              # Kimi CLI scanner tests
+│   ├── test_slice_character_sheet.py  # 3×2 base sheet slicer tests
+│   ├── test_slice_work_frames.py      # 2×2 typing frame registration tests
+│   └── test_slice_walk_frames.py      # 3×2 4-way walk slicer & mirror tests
+├── assets/
+│   ├── preview-dark.png               # Dark theme & night studio screenshot
+│   └── preview-bottom.png             # Bottom 4:1 ultra-wide panorama screenshot
+├── preview.png                        # Hero light-mode screenshot
+├── RECIPE.md                          # Official Herdr Gallery / AI agent install blueprint
+├── install.sh                         # Optional local/remote installer & uninstaller
+├── uninstall.sh                       # Optional safe uninstaller
+├── CHANGELOG.md                       # Release history
+└── LICENSE                            # License boundaries (MIT / OFL-1.1 / Apache-2.0)
 ```
 
----
-
-## 开发者校验命令
+## Development & Checks
 
 ```sh
-# 空间自适应、双帧动画互斥与渲染逻辑测试
+# Layout, dual-frame mutex, mirroring & scene adaptive tests
 bun test ./tests/test_studio_adaptive.mjs
 
-# Kimi CLI 扫描器与三套切图管线单元测试
+# Scanner & sprite-slicer unit tests
 python3 -m unittest tests/test_scan_kimi.py
 python3 -m unittest tests/test_slice_character_sheet.py
 python3 -m unittest tests/test_slice_work_frames.py
 python3 -m unittest tests/test_slice_walk_frames.py
 
-# GPUI 纯矢量 SVG 资产校验
+# Validate GPUI-compatible pure vector SVGs
 bun tools/verify-svg.mjs --scope=all --include-base
 
-# 安装脚本语法与干跑自检
-sh -n install.sh
+# Shell syntax & dry-run check
+sh -n install.sh uninstall.sh
 sh install.sh --dry-run --merge-keys
 
-# 使用 Herdr App 校验全部 3 个 Mod
+# Verify all 3 mods in Herdr App
 herdr-app check ~/.config/herdr-app/mods/studio-bar
 herdr-app check ~/.config/herdr-app/mods/studio-office
 herdr-app check ~/.config/herdr-app/mods/studio-pane
 ```
 
+## Credits & License
+
+- Built for [Herdr](https://herdr.dev).
+- Inspired by [lcalmsky/herdr-cozy-office](https://github.com/lcalmsky/herdr-cozy-office).
+- Default brand wall showcases [Momentide](https://momentide.app).
+- **License**:
+  - Layout, themes, scripts, and original code: **MIT License** (see [LICENSE](./LICENSE)).
+  - `mods/studio-office/fonts/` (Nunito): **SIL Open Font License 1.1** (`mods/studio-office/fonts/OFL.txt`).
+  - `mods/studio-pane/` portions derived from Herdr's shipped pane/tabs mod: **Apache License 2.0**.
+
 ---
 
-## 致谢与许可证
+## 中文简介
 
-- 感谢 [Herdr](https://herdr.dev) 提供极速可扩展的现代终端与布局运行框架。
-- 感谢上游项目 [lcalmsky/herdr-cozy-office](https://github.com/lcalmsky/herdr-cozy-office) 对本布局空间架构与交互范式的启发。
-- **许可边界**：
-  - 本仓库布局、主题、脚本及原创实现采用 **MIT License**（详见 [LICENSE](./LICENSE)）。
-  - `mods/studio-office/fonts/` 中的 Nunito 字体采用 **SIL Open Font License 1.1**（见 `mods/studio-office/fonts/OFL.txt`）。
-  - 基于 Herdr 内置模组衍生修改的部分保留 **Apache License 2.0**。
+**Studio 3D（`herdr-studio-3d`）** 是面向 [Herdr](https://herdr.dev) 的现代 3D 研发室布局与主题套件（布局名 `studio-3d`）。内置 **24 位完全独立的 3D 盲盒同事**（`people-3d-v2` 亮/暗各 432 张精灵帧 + `faces-3d-v2` 24 张莫兰迪圆角头像）、**原生四向走跑双帧动画**（慢走 `260ms` / 小跑 `145ms`，严格互斥零重影）与 **低手位端坐打字动画**；左侧提供 `52px` 双行宽敞会话卡片、`34×34` 3D 头像、真实 Agent/模型徽标、固定不乱跳的 Tab 顺序及 `tab.rename`/`space.rename` 三端双向同步；支持 **独立于终端主题的 3D 场景昼夜自动切换**（`06:00–19:00` 白天 / `19:00–06:00` 夜晚）与右侧 / 底部 4:1 超宽全景 / 悬浮小窗三态自适应。
+
+在 Herdr 里直接发给你的 Coding Agent 即可零侵入安装：
+
+```text
+Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/longmon/herdr-studio-3d
+```
+
+安装完成后按 `Ctrl+Shift+L` 切换为 **Studio 3D** 即可体验。

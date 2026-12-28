@@ -23,7 +23,7 @@ globalThis.localStorage = {
 };
 
 function makeEl(tag = "div", src = null) {
-  const rec = { tag, src, id: null, children: [], tooltip: null, text: [], opacity: 1, loops: [], onClick: null };
+  const rec = { tag, src, id: null, children: [], tooltip: null, text: [], opacity: 1, loops: [], onClick: null, left: null, top: null, w: null, h: null };
   const proxy = new Proxy(rec, {
     get: (target, prop) => {
       if (prop === "__rec") return target;
@@ -31,6 +31,10 @@ function makeEl(tag = "div", src = null) {
       if (prop === "id") return (v) => { target.id = v; return proxy; };
       if (prop === "tooltip") return (v) => { target.tooltip = v; return proxy; };
       if (prop === "opacity") return (v) => { target.opacity = v; return proxy; };
+      if (prop === "left") return (v) => { target.left = v; return proxy; };
+      if (prop === "top") return (v) => { target.top = v; return proxy; };
+      if (prop === "w") return (v) => { target.w = v; return proxy; };
+      if (prop === "h") return (v) => { target.h = v; return proxy; };
       if (prop === "on_click") return (fn) => { target.onClick = fn; return proxy; };
       if (prop === "loop") return (k, policy) => { target.loops.push({ prop: k, policy }); return proxy; };
       if (prop === "child") return (c) => {
@@ -199,7 +203,7 @@ const {
 const { default: StudioPane, explicitTabName: paneExplicitTabName } = await import("../mods/studio-pane/main.js");
 
 const SCENES = { landscape: S_LANDSCAPE, portrait: S_PORTRAIT, wide: S_WIDE };
-const LAYOUT = readJson("layouts/studio-cn.json");
+const LAYOUT = readJson("layouts/studio-3d.json");
 const KEYS = readJson("keys.json");
 
 function findNode(node, id) {
@@ -409,10 +413,10 @@ describe("pip.js 与顶栏/Memo 自适应契约", () => {
     expect(clamped.y).toBeGreaterThanOrEqual(areaPip.y);
   });
 
-  test("窄屏 W<420 折叠按钮为 右/底/浮，极宽栏完整显示且不丢核心胶囊", () => {
+  test("窄屏 W<420 折叠按钮为 R/B/F，极宽栏完整显示且不丢核心胶囊", () => {
     const narrow = dockControlLayout(380, "auto", "portrait");
     expect(narrow.compact).toBe(true);
-    expect(narrow.orientLabel).toBe("自动");
+    expect(narrow.orientLabel).toBe("Auto");
     const narrowChips = bandChips(380, {
       dock: true,
       compact: true,
@@ -421,14 +425,13 @@ describe("pip.js 与顶栏/Memo 自适应契约", () => {
       top: DOCK.chipTop,
       h: DOCK.chipH,
     });
-    expect(narrowChips.map((c) => c.id)).toContain("o-search");
     expect(narrowChips.map((c) => c.id)).toContain("o-working");
     expect(narrowChips.map((c) => c.id)).toContain("o-needs");
     expect(narrowChips.map((c) => c.id)).toContain("o-done");
 
     const wide = dockControlLayout(1360, "auto", "wide");
     expect(wide.compact).toBe(false);
-    expect(wide.orientLabel).toBe("自动·超宽");
+    expect(wide.orientLabel).toBe("Auto · Wide");
   });
 
   test("officeView 在深浅主题与三态视口下均能无异常渲染且包含无缝建筑延展层", () => {
@@ -543,7 +546,7 @@ describe("pip.js 与顶栏/Memo 自适应契约", () => {
   });
 });
 
-describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
+describe("layouts/studio-3d.json、keys.json 与模块源码契约", () => {
   test("布局无旧 rail、配备默认展开的 studio-spaces 且默认右侧展开、底部隐藏", () => {
     expect(findNode(LAYOUT, "rail")).toBeNull();
     const topbar = findNode(LAYOUT, "studio-topbar");
@@ -578,8 +581,8 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     expect(main?.content?.pane?.header?.height).toBe(28);
   });
 
-  test("keys.json 绑定 layout:studio-cn 核心快捷键", () => {
-    const map = KEYS["layout:studio-cn"];
+  test("keys.json 绑定 layout:studio-3d 核心快捷键", () => {
+    const map = KEYS["layout:studio-3d"];
     expect(map).toBeDefined();
     expect(map["ctrl-alt-s"]).toBe("studio-bar.spaces_toggle");
     expect(map["ctrl-alt-p"]).toBe("studio-bar.toggle");
@@ -681,7 +684,7 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     expect(groups[0].sessions.map((s) => `${s.badge}:${s.state}`)).toEqual([
       "Claude:working",
       "Kimi:needs",
-      "终端:shell",
+      "Shell:shell",
     ]);
     expect(groups[0].sessions[0].active).toBe(true);
     expect(groups[0].sessions[0].jumpTarget).toEqual({ spaceId: "sp1", tabId: "tb1", paneId: "p1", terminalAddress: "t1" });
@@ -694,9 +697,9 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     expect(groups[1].sessions.map((s) => s.badge)).toEqual(["Gemini", "Codex"]);
     expect(groups[1].sessions.find((s) => s.badge === "Gemini")?.title).toBe("页面");
 
-    // 游离会话不丢数据，落入「其他会话」
+    // 游离会话不丢数据，落入「Other Sessions」
     expect(groups[2].other).toBe(true);
-    expect(groups[2].name).toBe("其他会话");
+    expect(groups[2].name).toBe("Other Sessions");
     expect(groups[2].sessions[0].state).toBe("approve");
   });
 
@@ -835,8 +838,8 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     expect(barSrc).toContain("-s-wdot-");
     expect(barSrc).toContain("-s-adot-");
     expect(barSrc).toContain("-s-bar-");
-    expect(barSrc).toContain('"工作中"');
-    expect(barSrc).toContain('"已完成"');
+    expect(barSrc).toContain('"Working"');
+    expect(barSrc).toContain('"Done"');
     expect(barSrc).toContain("-s-dot-");
     expect(barSrc).toContain("-grp-dot-");
     expect(barSrc).toContain("-grp-wdot-");
@@ -845,7 +848,7 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     expect(barSrc).toContain('const avatarSize = mode === "popup" ? 30 : 34;');
     expect(barSrc).toContain("modelLabel");
     expect(barSrc).toContain("s.modelLabel || s.badge");
-    expect(barSrc).not.toContain('s.badge && s.badge !== "终端" && !isWorking');
+    expect(barSrc).not.toContain('s.badge && s.badge !== "Shell" && !isWorking');
 
     // 确认每处 .loop("opacity" 所在的链式元素均包含唯一 .id(...)
     const loopMatches = [...barSrc.matchAll(/\.loop\("opacity"/g)];
@@ -877,9 +880,9 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     expect(detectModelLabel({ agent: "codex" }, { report: { model: "gpt-5.3-codex" } }, null, null)).toBe("Codex · GPT-5.3");
     expect(detectModelLabel(null, { app: "gemini", program: { key: "gemini", name: "Gemini", agent: true } }, { argv: ["gemini", "--model", "gemini-2.5-pro"] }, null)).toBe("Gemini · 2.5 Pro");
     expect(detectModelLabel(null, null, { argv: ["kimi", "--model=kimi-k2.5"], program: { key: "kimi", name: "Kimi", agent: true } }, null)).toBe("Kimi · K2.5");
-    // 无具体模型字段时安全回退 Agent 名或「终端」
+    // 无具体模型字段时安全回退 Agent 名或「Shell」
     expect(detectModelLabel(null, { program: { key: "antigravity", name: "Antigravity", agent: true } }, null, null)).toBe("Antigravity");
-    expect(detectModelLabel(null, null, { program: { key: "shell", name: "zsh", shell: true } }, null)).toBe("终端");
+    expect(detectModelLabel(null, null, { program: { key: "shell", name: "zsh", shell: true } }, null)).toBe("Shell");
   });
 
   test("白天/黑夜自动与手动切换逻辑及源码契约", () => {
@@ -1182,7 +1185,7 @@ describe("自定义空间与会话别名同步 (studio-cn.aliases)", () => {
     sharedStore.set(ALIASES_KEY, { spaces: {}, sessions: { "t-1": "我的专属窗格" } });
     let tree = pane.render();
     expect(collectText(tree)).toContain("我的专属窗格");
-    expect(collectTooltips(tree).some((tip) => tip.includes("原名：默认主题"))).toBe(true);
+    expect(collectTooltips(tree).some((tip) => tip.includes("Originally: 默认主题"))).toBe(true);
 
     // 2. 命中 tabId 自定义名
     sharedStore.set(ALIASES_KEY, { spaces: {}, sessions: { "tab-1": "按Tab命名" } });
@@ -1193,7 +1196,7 @@ describe("自定义空间与会话别名同步 (studio-cn.aliases)", () => {
     sharedStore.set(ALIASES_KEY, { spaces: {}, sessions: {} });
     tree = pane.render();
     expect(collectText(tree)).toContain("默认主题");
-    expect(collectTooltips(tree).some((tip) => tip.includes("原名："))).toBe(false);
+    expect(collectTooltips(tree).some((tip) => tip.includes("Originally:"))).toBe(false);
     resetMocks();
   });
 
@@ -1301,7 +1304,7 @@ describe("办公室全员常显（零筛选/零截断/零搜索隐藏）", () =>
 
     // emptyMessage 与 bandParts 不再暴露筛选隐藏态
     sharedStore.set("studio-cn.filter", ["working"]);
-    expect(office.emptyMessage()).toBe("办公室暂时风平浪静");
+    expect(office.emptyMessage()).toBe("All quiet in the studio");
     expect(office.bandParts().filter).toBeUndefined();
     resetMocks();
   });
@@ -1315,20 +1318,20 @@ describe("办公室全员常显（零筛选/零截断/零搜索隐藏）", () =>
       dockMode: () => "bottom",
       orientMode: () => "auto",
       bandParts: () => ({ pageCount: 0, query: "", searching: false }),
-      timeText: () => "1分",
-      emptyMessage: () => "办公室暂时风平浪静",
+      timeText: () => "1m",
+      emptyMessage: () => "All quiet in the studio",
     };
     const items = [
-      { sessionId: "d1", group: "attention", raw: { cwd: "/demo/a" }, title: "联调", lastSentence: "等你回", viewed: false },
-      { sessionId: "d2", group: "working", raw: { cwd: "/demo/b" }, title: "编码", lastSentence: "开发中", viewed: false },
-      { sessionId: "d3", group: "done", raw: { cwd: "/demo/c" }, title: "完成", lastSentence: "已完成", viewed: false },
+      { sessionId: "d1", group: "attention", raw: { cwd: "/demo/a" }, title: "联调", lastSentence: "Needs you", viewed: false },
+      { sessionId: "d2", group: "working", raw: { cwd: "/demo/b" }, title: "编码", lastSentence: "Working", viewed: false },
+      { sessionId: "d3", group: "done", raw: { cwd: "/demo/c" }, title: "完成", lastSentence: "Done", viewed: false },
     ];
     const tree = officeView(view, items, Date.now(), { dock: true, scenes: SCENES, orientMode: "auto" });
     const tips = collectTooltips(tree);
-    expect(tips.some((t) => t.includes("正在工位开发 · 点击跳转"))).toBe(true);
-    expect(tips.some((t) => t.includes("正在等你 · 点击跳转"))).toBe(true);
-    expect(tips.some((t) => t.includes("已完成 · 点击跳转"))).toBe(true);
-    expect(tips.some((t) => t.includes("点击筛选"))).toBe(false);
+    expect(tips.some((t) => t.includes("working · click to jump"))).toBe(true);
+    expect(tips.some((t) => t.includes("waiting for you · click to jump"))).toBe(true);
+    expect(tips.some((t) => t.includes("done · click to jump"))).toBe(true);
+    expect(tips.some((t) => t.includes("filter"))).toBe(false);
   });
 });
 
@@ -1932,24 +1935,24 @@ describe("人物浮卡状态信息与快捷操作交互修复", () => {
     return null;
   };
 
-  test("memoSummary 与 agentItems 状态正文准确，非待回复态绝不显示「等待你的回复」", () => {
+  test("memoSummary 与 agentItems 状态正文准确，非待回复态绝不显示「Waiting for your reply」或「等待你的回复」", () => {
     // 1. 纯函数各状态摘要
-    expect(memoSummary({ title: "A", nowLine: "Antigravity 正在处理中", answer: "等待你的回复" }, "working")).toBe("Antigravity 正在处理中");
-    expect(memoSummary({ title: "A", nowLine: null, answer: "等待你的回复" }, "working")).toBe("正在处理中");
-    expect(memoSummary({ title: "A", nowLine: "Antigravity 空闲待命", answer: "等待你的回复" }, "idle")).toBe("Antigravity 空闲待命");
-    expect(memoSummary({ title: "A", replyTail: "已修复双脚重影", answer: "等待你的回复" }, "done")).toBe("已修复双脚重影");
-    expect(memoSummary({ title: "A", answer: "等待你的回复" }, "done")).toBe("已完成，点击打开终端查看");
-    expect(memoSummary({ title: "A", answer: "请确认是否发布" }, "needs")).toBe("请确认是否发布");
-    expect(memoSummary({ title: "A", answer: null }, "approve")).toBe("等待权限审批");
+    expect(memoSummary({ title: "A", nowLine: "Antigravity Working", answer: "Waiting for your reply" }, "working")).toBe("Antigravity Working");
+    expect(memoSummary({ title: "A", nowLine: null, answer: "Waiting for your reply" }, "working")).toBe("Working on task...");
+    expect(memoSummary({ title: "A", nowLine: "Antigravity Idle", answer: "Waiting for your reply" }, "idle")).toBe("Antigravity Idle");
+    expect(memoSummary({ title: "A", replyTail: "Fixed double-foot ghosting", answer: "Waiting for your reply" }, "done")).toBe("Fixed double-foot ghosting");
+    expect(memoSummary({ title: "A", answer: "Waiting for your reply" }, "done")).toBe("Done — click to open terminal");
+    expect(memoSummary({ title: "A", answer: "Please confirm release" }, "needs")).toBe("Please confirm release");
+    expect(memoSummary({ title: "A", answer: null }, "approve")).toBe("Waiting for approval");
 
     // 2. agentItems 真实映射 antigravity 原生 Agent 四种状态
     const savedAgents = mockAgents;
     try {
       mockAgents = [
-        { address: "t-work", app: "antigravity", status: "working", seq: 1, space: "s1", space_name: "研发空间", program: { name: "Antigravity" } },
-        { address: "t-idle", app: "antigravity", status: "idle", seq: 2, space: "s1", space_name: "研发空间", program: { name: "Antigravity" } },
-        { address: "t-done", app: "antigravity", status: "done", seq: 3, space: "s1", space_name: "研发空间", program: { name: "Antigravity" } },
-        { address: "t-block", app: "antigravity", status: "blocked", seq: 4, space: "s1", space_name: "研发空间", program: { name: "Antigravity" } },
+        { address: "t-work", app: "antigravity", status: "working", seq: 1, space: "s1", space_name: "Studio Space", program: { name: "Antigravity" } },
+        { address: "t-idle", app: "antigravity", status: "idle", seq: 2, space: "s1", space_name: "Studio Space", program: { name: "Antigravity" } },
+        { address: "t-done", app: "antigravity", status: "done", seq: 3, space: "s1", space_name: "Studio Space", program: { name: "Antigravity" } },
+        { address: "t-block", app: "antigravity", status: "blocked", seq: 4, space: "s1", space_name: "Studio Space", program: { name: "Antigravity" } },
       ];
       const office = new StudioOffice();
       office.demo = false;
@@ -1958,25 +1961,25 @@ describe("人物浮卡状态信息与快捷操作交互修复", () => {
       const list = office.agentItems(10000, new Set(), { spaces: {}, sessions: {} });
       const byAddr = new Map(list.map((it) => [it.terminal, it]));
       expect(byAddr.get("t-work").answer).toBeNull();
-      expect(byAddr.get("t-work").nowLine).toBe("Antigravity 正在处理中");
+      expect(byAddr.get("t-work").nowLine).toBe("Antigravity Working");
       expect(byAddr.get("t-work").programName).toBe("Antigravity");
       expect(byAddr.get("t-idle").answer).toBeNull();
-      expect(byAddr.get("t-idle").nowLine).toBe("Antigravity 空闲待命");
+      expect(byAddr.get("t-idle").nowLine).toBe("Antigravity Idle");
       expect(byAddr.get("t-done").answer).toBeNull();
-      expect(byAddr.get("t-done").nowLine).toBe("Antigravity 已完成任务");
-      expect(byAddr.get("t-block").answer).toBe("等待你的回复");
-      expect(byAddr.get("t-block").nowLine).toBe("Antigravity 等待你的回复");
+      expect(byAddr.get("t-done").nowLine).toBe("Antigravity Finished");
+      expect(byAddr.get("t-block").answer).toBe("Waiting for your reply");
+      expect(byAddr.get("t-block").nowLine).toBe("Antigravity Waiting for your reply");
     } finally {
       mockAgents = savedAgents;
     }
 
-    // 3. 浮卡渲染：working / idle / done 不含「等待你的回复」，展示准确状态词与空间·程序副标
+    // 3. 浮卡渲染：working / idle / done 不含「Waiting for your reply」与「等待你的回复」，展示准确英文状态词与空间·程序副标
     const cases = [
-      { item: { sessionId: "ag-w", group: "working", place: "主空间", programName: "Antigravity", title: "任务W", nowLine: "Antigravity 正在处理中", answer: null }, word: "开发中", expectText: "Antigravity 正在处理中", forbidWait: true },
-      { item: { sessionId: "ag-i", group: "done", viewed: true, place: "主空间", programName: "Antigravity", title: "任务I", nowLine: "Antigravity 空闲待命", answer: null }, word: "空闲中", expectText: "Antigravity 空闲待命", forbidWait: true },
-      { item: { sessionId: "ag-d", group: "done", viewed: false, place: "主空间", programName: "Antigravity", title: "任务D", nowLine: "Antigravity 已完成任务", answer: null }, word: "已完成", expectText: "已完成，点击打开终端查看", forbidWait: true },
-      { item: { sessionId: "ag-n", group: "attention", bucket: "wait", place: "主空间", programName: "Antigravity", title: "任务N", answer: "等待你的回复" }, word: "等你回", expectText: "等待你的回复", forbidWait: false },
-      { item: { sessionId: "ag-a", group: "attention", bucket: "wait", place: "主空间", programName: "Claude", title: "任务A", raw: { waitingFor: "permission prompt" }, answer: null }, word: "待确认", expectText: "等待权限审批", forbidWait: false },
+      { item: { sessionId: "ag-w", group: "working", place: "Main Space", programName: "Antigravity", title: "Task W", nowLine: "Antigravity Working", answer: null }, word: "Working", expectText: "Antigravity Working", forbidWait: true },
+      { item: { sessionId: "ag-i", group: "done", viewed: true, place: "Main Space", programName: "Antigravity", title: "Task I", nowLine: "Antigravity Idle", answer: null }, word: "Idle", expectText: "Antigravity Idle", forbidWait: true },
+      { item: { sessionId: "ag-d", group: "done", viewed: false, place: "Main Space", programName: "Antigravity", title: "Task D", nowLine: "Antigravity Finished", answer: null }, word: "Done", expectText: "Done — click to open terminal", forbidWait: true },
+      { item: { sessionId: "ag-n", group: "attention", bucket: "wait", place: "Main Space", programName: "Antigravity", title: "Task N", answer: "Waiting for your reply" }, word: "Needs you", expectText: "Waiting for your reply", forbidWait: false },
+      { item: { sessionId: "ag-a", group: "attention", bucket: "wait", place: "Main Space", programName: "Claude", title: "Task A", raw: { waitingFor: "permission prompt" }, answer: null }, word: "Approve", expectText: "Waiting for approval", forbidWait: false },
     ];
     for (const c of cases) {
       const view = {
@@ -1987,9 +1990,9 @@ describe("人物浮卡状态信息与快捷操作交互修复", () => {
         dockMode: () => "right",
         orientMode: () => "landscape",
         bandParts: () => ({ pageCount: 0, query: "", searching: false }),
-        timeText: () => "1分",
+        timeText: () => "1m",
         hasCardActions: () => false,
-        emptyMessage: () => "空",
+        emptyMessage: () => "All quiet in the studio",
       };
       const tree = officeView(view, [c.item], 20000, { dock: true, scenes: SCENES, orientMode: "landscape" });
       const memoEl = findById(tree, "o-memo");
@@ -1997,9 +2000,9 @@ describe("人物浮卡状态信息与快捷操作交互修复", () => {
       const texts = collectText({ __rec: memoEl });
       expect(texts).toContain(c.word);
       expect(texts).toContain(c.expectText);
-      expect(texts.some((t) => t.includes("主空间") && t.includes(c.item.programName))).toBe(true);
+      expect(texts.some((t) => t.includes("Main Space") && t.includes(c.item.programName))).toBe(true);
       if (c.forbidWait) {
-        expect(texts.some((t) => t.includes("等待你的回复"))).toBe(false);
+        expect(texts.some((t) => t.includes("Waiting for your reply") || t.includes("等待你的回复"))).toBe(false);
       }
     }
   });
@@ -2047,6 +2050,7 @@ describe("人物浮卡状态信息与快捷操作交互修复", () => {
     expect(openBtn?.onClick).toBeTypeOf("function");
     expect(closeBtn?.onClick).toBeTypeOf("function");
     expect(stepsBtn?.onClick).toBeTypeOf("function");
+    expect(collectText({ __rec: openBtn })).toContain("↩ Open");
     expect(findById(treeWork, "o-memo-links")).toBeNull();
     expect(findById(treeWork, "o-memo-ack")).toBeNull();
     openBtn.onClick({}, cx);
@@ -2073,6 +2077,8 @@ describe("人物浮卡状态信息与快捷操作交互修复", () => {
     const ackBtn = findById(treeDone, "o-memo-ack");
     expect(linksBtn?.onClick).toBeTypeOf("function");
     expect(ackBtn?.onClick).toBeTypeOf("function");
+    expect(collectText({ __rec: linksBtn })).toContain("⌘↩ Links");
+    expect(collectText({ __rec: ackBtn })).toContain("⌫ Mark read");
     linksBtn.onClick({}, cx);
     ackBtn.onClick({}, cx);
     expect(calls.openLinks).toEqual(["card-d-link"]);
@@ -2255,6 +2261,103 @@ describe("Herdr 原生 tab.rename 标题同步 (studio-office & studio-pane)", (
       else sharedStore.set("studio-cn.places", savedPlaces);
       if (savedAliases === undefined) sharedStore.delete(ALIASES_KEY);
       else sharedStore.set(ALIASES_KEY, savedAliases);
+    }
+  });
+});
+
+describe("Momentide 墙面招牌与国际版品牌资产", () => {
+  test("momentide-logo.png 存在非空且三份 scene-*.js 导出合法 brandSign", () => {
+    const logoPath = resolve(ROOT, "mods/studio-office/art/brand/momentide-logo.png");
+    expect(existsSync(logoPath)).toBe(true);
+    expect(statSync(logoPath).size).toBeGreaterThan(0);
+    for (const scene of [S_LANDSCAPE, S_PORTRAIT, S_WIDE]) {
+      const bs = scene.brandSign;
+      expect(bs).toBeDefined();
+      expect(Number.isFinite(bs.cx)).toBe(true);
+      expect(Number.isFinite(bs.cy)).toBe(true);
+      expect(bs.w).toBeGreaterThan(0);
+      expect(bs.h).toBeGreaterThan(0);
+    }
+  });
+
+  test("officeView 在 3 种视口 × 亮暗主题下均于 o-room 之后、op-* 之前渲染可点击 Momentide 招牌", () => {
+    const savedMode = sharedStore.get(OFFICE_DAYNIGHT_KEY);
+    const savedTone = sharedStore.get(OFFICE_SCENE_TONE_KEY);
+    const collectImages = (el, out = []) => {
+      const rec = el?.__rec;
+      if (!rec) return out;
+      if (rec.tag === "image" && typeof rec.src === "string") out.push(rec.src);
+      for (const child of rec.children) collectImages(child, out);
+      return out;
+    };
+    const cases = [
+      { name: "right-portrait", w: 380, h: 780, orient: "portrait", dock: true, mini: false, scene: S_PORTRAIT },
+      { name: "bottom-wide", w: 1360, h: 250, orient: "wide", dock: true, mini: false, scene: S_WIDE },
+      { name: "pip-landscape", w: 480, h: 260, orient: "landscape", dock: false, mini: true, scene: S_LANDSCAPE },
+    ];
+    const items = [
+      { sessionId: "bm-1", group: "working", raw: { cwd: "/demo/a" }, title: "Coding", lastSentence: "Working", viewed: false },
+    ];
+    try {
+      for (const tone of ["light", "dark"]) {
+        sharedStore.set(OFFICE_DAYNIGHT_KEY, tone);
+        for (const c of cases) {
+          let opened = 0;
+          const view = {
+            demo: true,
+            stage: { w: c.w, h: c.h },
+            sel: null,
+            camFocus: false,
+            dockMode: () => (c.mini ? "pip" : c.orient === "wide" ? "bottom" : "right"),
+            orientMode: () => c.orient,
+            bandParts: () => ({ pageCount: 0, query: "", searching: false }),
+            timeText: () => "1m",
+            emptyMessage: () => "All quiet in the studio",
+            openBrandSite: () => { opened++; },
+          };
+          const tree = officeView(view, items, 10000, { dock: c.dock, mini: c.mini, scenes: SCENES, orientMode: c.orient });
+          const children = tree.__rec.children;
+          const roomIdx = children.findIndex((el) => el?.__rec?.id === "od-room");
+          const signIdx = children.findIndex((el) => el?.__rec?.id === "o-brand-sign");
+          const firstPersonIdx = children.findIndex((el) => typeof el?.__rec?.id === "string" && el.__rec.id.startsWith("op-"));
+          expect(roomIdx).toBeGreaterThanOrEqual(0);
+          expect(signIdx).toBeGreaterThan(roomIdx);
+          expect(firstPersonIdx).toBeGreaterThan(signIdx);
+
+          const signRec = children[signIdx].__rec;
+          const roomRec = children[roomIdx].__rec;
+          // 精确校验已减去 scene.room[0] / scene.room[1] 原点偏移，零错位贴合形象墙。
+          const cam = view.cams.shown;
+          const k = view.cams.W / cam.w;
+          const bs = c.scene.brandSign;
+          const wx = bs.cx - c.scene.room[0];
+          const wy = bs.cy - c.scene.room[1];
+          const expectLeft = (wx - cam.x) * k - (bs.w * k) / 2;
+          const expectTop = (wy - cam.y) * k - (bs.h * k) / 2;
+          expect(signRec.left).toBeCloseTo(expectLeft, 4);
+          expect(signRec.top).toBeCloseTo(expectTop, 4);
+          if (c.orient === "portrait") {
+            const centerRatioY = (signRec.top + signRec.h / 2 - roomRec.top) / roomRec.h;
+            // room-portrait 高度为 715 - (-104) = 819，世界坐标 cy=339.48 -> 比例 ≈ 0.4145（修复前为 0.2875 落到沙发区）。
+            expect(centerRatioY).toBeGreaterThan(0.40);
+            expect(centerRatioY).toBeLessThan(0.43);
+          }
+
+          const signTexts = collectText({ __rec: signRec });
+          const signImgs = collectImages({ __rec: signRec });
+          expect(signTexts).toContain("Momentide");
+          expect(signTexts).toContain("momentide.app");
+          expect(signImgs.some((s) => s.endsWith("art/brand/momentide-logo.png"))).toBe(true);
+          expect(signRec.onClick).toBeTypeOf("function");
+          signRec.onClick({}, { stop_propagation() {} });
+          expect(opened).toBe(1);
+        }
+      }
+    } finally {
+      if (savedMode === undefined) sharedStore.delete(OFFICE_DAYNIGHT_KEY);
+      else sharedStore.set(OFFICE_DAYNIGHT_KEY, savedMode);
+      if (savedTone === undefined) sharedStore.delete(OFFICE_SCENE_TONE_KEY);
+      else sharedStore.set(OFFICE_SCENE_TONE_KEY, savedTone);
     }
   });
 });

@@ -1,16 +1,16 @@
 {
   "id": "root",
   "type": "column",
-  "title": "现代研发室",
-  "preview": "layouts/studio-cn.png",
+  "title": "Studio 3D",
+  "preview": "layouts/studio-3d.png",
   "titlebar": "none",
   "traffic_lights": [
     14,
     14
   ],
   "theme": {
-    "light": "studio-cn-light",
-    "dark": "studio-cn-dark"
+    "light": "studio-3d-light",
+    "dark": "studio-3d-dark"
   },
   "terminal_padding": [
     14,

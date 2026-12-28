@@ -54,7 +54,7 @@ export const DAY_START_HOUR = 6;
 export const NIGHT_START_HOUR = 19;
 
 const DAYNIGHT_MODE_SET = new Set(DAYNIGHT_MODES);
-const DAYNIGHT_LABELS = { auto: "自动", light: "白天", dark: "黑夜" };
+const DAYNIGHT_LABELS = { auto: "Auto", light: "Day", dark: "Night" };
 const DAYNIGHT_CHECK_MS = 60_000;
 
 const DOCK_MODES = new Set(["right", "bottom", "pip", "hidden"]);
@@ -64,17 +64,17 @@ const ORIENT_MODES = new Set(["auto", "portrait", "wide", "landscape"]);
 const ORIENT_CYCLE = ["auto", "portrait", "wide", "landscape"];
 
 const DOCK_OPTIONS = [
-  { id: "right", label: "右侧", tip: "停靠在右侧（Ctrl+Option+D 切换停靠）" },
-  { id: "bottom", label: "底部", tip: "停靠在底部（Ctrl+Option+D 切换停靠）" },
-  { id: "pip", label: "浮窗", tip: "切换为悬浮小窗（Ctrl+Option+D 切换停靠）" },
-  { id: "hidden", label: "隐", tip: "隐藏办公室（Ctrl+Option+P 显隐）" },
+  { id: "right", label: "Right", tip: "Dock on the right (Ctrl+Option+D to cycle)" },
+  { id: "bottom", label: "Bottom", tip: "Dock at the bottom (Ctrl+Option+D to cycle)" },
+  { id: "pip", label: "Float", tip: "Switch to floating window (Ctrl+Option+D to cycle)" },
+  { id: "hidden", label: "Hide", tip: "Hide office (Ctrl+Option+P to toggle)" },
 ];
 
 const ORIENT_LABELS = {
-  auto: "自动",
-  portrait: "竖版",
-  wide: "超宽",
-  landscape: "横版",
+  auto: "Auto",
+  portrait: "Portrait",
+  wide: "Wide",
+  landscape: "Landscape",
 };
 
 const POLL_MS = 3000;
@@ -95,7 +95,7 @@ const SPACES_POPUP_W = 280;
 const SPACES_POPUP_H = 440;
 const ACCOUNT_NAME_RE = /^[A-Za-z0-9_-]+$/;
 const RESERVED_NAMES = new Set(["ls", "add", "share", "use", "current", "launch", "shell-init", "help"]);
-const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONO = "Geist Mono";
 const CLEAR = "#00000000";
 
@@ -402,12 +402,12 @@ export function faceIndex(key, count = 24) {
 }
 
 const SESSION_STATE_WORD = {
-  needs: "等你回",
-  approve: "待确认",
-  working: "开发中",
-  done: "已完成",
-  idle: "空闲",
-  shell: "终端",
+  needs: "Needs you",
+  approve: "Approve",
+  working: "Working",
+  done: "Done",
+  idle: "Idle",
+  shell: "Shell",
 };
 
 function normPath(p) {
@@ -444,9 +444,9 @@ function detectBadge(raw, agent, term, pane) {
   if (hints.some((h) => h.includes("gemini"))) return "Gemini";
   if (hints.some((h) => h.includes("claude"))) return "Claude";
   if (agent?.program?.agent || pane?.program?.agent || term?.program?.agent) {
-    return agent?.program?.name || pane?.program?.name || term?.program?.name || "智能体";
+    return agent?.program?.name || pane?.program?.name || term?.program?.name || "Agent";
   }
-  return "终端";
+  return "Shell";
 }
 
 function extractModelFromArgv(argv) {
@@ -509,7 +509,7 @@ export function detectModelLabel(raw, agent, term, pane) {
   ].find((v) => typeof v === "string" && v.trim());
   const shortModel = formatShortModel(rawModel);
   if (shortModel) {
-    if (badge !== "终端" && !shortModel.toLowerCase().includes(badge.toLowerCase())) {
+    if (badge !== "Shell" && !shortModel.toLowerCase().includes(badge.toLowerCase())) {
       return `${badge} · ${shortModel}`;
     }
     return shortModel;
@@ -520,11 +520,11 @@ export function detectModelLabel(raw, agent, term, pane) {
 function formatElapsed(ms) {
   if (!Number.isFinite(ms) || ms < 0) return "";
   const min = Math.floor(ms / 60000);
-  if (min < 1) return "刚刚";
-  if (min < 60) return `${min}分`;
+  if (min < 1) return "just now";
+  if (min < 60) return `${min}m`;
   const hr = Math.floor(min / 60);
-  if (hr < 24) return `${hr}时`;
-  return `${Math.floor(hr / 24)}天`;
+  if (hr < 24) return `${hr}h`;
+  return `${Math.floor(hr / 24)}d`;
 }
 
 function matchSpaceByCwd(cwd, spaceList) {
@@ -584,7 +584,7 @@ export function buildSpaceSessionTree(
   const groupById = new Map(groups.map((g) => [g.id, g]));
   const otherGroup = {
     id: "__other__",
-    name: "其他会话",
+    name: "Other Sessions",
     active: false,
     other: true,
     space: null,
@@ -715,9 +715,9 @@ export function buildSpaceSessionTree(
         || raw.agentName
         || raw.name
         || term?.program?.name
-        || "会话",
+        || "Session",
       40,
-    ) || "会话";
+    ) || "Session";
     const customTitle = resolveSessionAlias(aliasKeys, aliases);
     const title = customTitle || rawTitle;
     const since = raw.statusUpdatedAt ?? raw.lastMeaningfulAt ?? raw.startedAt ?? agent?.since ?? null;
@@ -732,7 +732,7 @@ export function buildSpaceSessionTree(
       face,
       avatar: `mods/studio-bar/faces-3d-v2/${face}.png`,
       state,
-      stateWord: SESSION_STATE_WORD[state] ?? "会话",
+      stateWord: SESSION_STATE_WORD[state] ?? "Session",
       title,
       rawTitle,
       custom: Boolean(customTitle),
@@ -777,9 +777,9 @@ export function buildSpaceSessionTree(
         || pane?.name
         || agent.pane_name
         || agent.program?.name
-        || "智能体",
+        || "Agent",
       40,
-    ) || "智能体";
+    ) || "Agent";
     const customTitle = resolveSessionAlias(aliasKeys, aliases);
     const title = customTitle || rawTitle;
     const since = agent.since ?? null;
@@ -793,7 +793,7 @@ export function buildSpaceSessionTree(
       face,
       avatar: `mods/studio-bar/faces-3d-v2/${face}.png`,
       state,
-      stateWord: SESSION_STATE_WORD[state] ?? "智能体",
+      stateWord: SESSION_STATE_WORD[state] ?? "Agent",
       title,
       rawTitle,
       custom: Boolean(customTitle),
@@ -832,9 +832,9 @@ export function buildSpaceSessionTree(
             || liveTitle
             || pane.program?.name
             || term?.program?.name
-            || "终端",
+            || "Shell",
           40,
-        ) || "终端";
+        ) || "Shell";
         const customTitle = resolveSessionAlias(aliasKeys, aliases);
         const title = customTitle || rawTitle;
         const isActive = Boolean(
@@ -846,7 +846,7 @@ export function buildSpaceSessionTree(
           face,
           avatar: `mods/studio-bar/faces-3d-v2/${face}.png`,
           state: "shell",
-          stateWord: "终端",
+          stateWord: "Shell",
           title,
           rawTitle,
           custom: Boolean(customTitle),
@@ -867,7 +867,7 @@ export function buildSpaceSessionTree(
         const key = tab.id;
         const aliasKeys = uniqueKeys([key]);
         const face = faceIndex(key);
-        const rawTitle = cleanSnippet(tabDisplayName(tab, pList, space) || "终端", 40) || "终端";
+        const rawTitle = cleanSnippet(tabDisplayName(tab, pList, space) || "Shell", 40) || "Shell";
         const customTitle = resolveSessionAlias(aliasKeys, aliases);
         const title = customTitle || rawTitle;
         pushSession(space.id, {
@@ -876,12 +876,12 @@ export function buildSpaceSessionTree(
           face,
           avatar: `mods/studio-bar/faces-3d-v2/${face}.png`,
           state: "shell",
-          stateWord: "终端",
+          stateWord: "Shell",
           title,
           rawTitle,
           custom: Boolean(customTitle),
-          badge: "终端",
-          modelLabel: "终端",
+          badge: "Shell",
+          modelLabel: "Shell",
           elapsed: "",
           updatedAt: 0,
           active: Boolean(space.active && tab.active && !focusedTerm),
@@ -1277,7 +1277,7 @@ export function parsePorcelain(text) {
   return out;
 }
 
-const accountLabel = (a) => a?.label || (a?.name === "default" ? "系统默认" : (a?.name || "账号"));
+const accountLabel = (a) => a?.label || (a?.name === "default" ? "Default" : (a?.name || "Account"));
 const isUltra = (a) => /ultra/i.test(String(a?.plan ?? ""));
 
 function quotaColor(remaining, t) {
@@ -1289,7 +1289,7 @@ function quotaColor(remaining, t) {
 
 function spaceDisplayName(space) {
   const raw = String(space?.name ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
-  if (!raw || raw === "~") return raw || `空间 ${space?.index ?? ""}`.trim();
+  if (!raw || raw === "~") return raw || `Space ${space?.index ?? ""}`.trim();
   return raw;
 }
 
@@ -1301,8 +1301,8 @@ function tabDisplayName(tab, paneList, space) {
   const telling = live && !/^[~/]/.test(live) && !live.includes("@") && live !== lead?.program?.name;
   if (tab.named && !/^tb\d+$/.test(tab.name)) return tab.name;
   if (telling) return live;
-  if (tab.named) return lead?.program?.name || `标签 ${tab.index ?? ""}`.trim();
-  return spaceDisplayName(space) || `标签 ${tab.index ?? ""}`.trim();
+  if (tab.named) return lead?.program?.name || `Tab ${tab.index ?? ""}`.trim();
+  return spaceDisplayName(space) || `Tab ${tab.index ?? ""}`.trim();
 }
 
 function pipDefaultPlace(viewport, size, z) {
@@ -1566,7 +1566,7 @@ export default class StudioBar extends View {
     this.releaseRenameInput();
     const input = InputState.new({
       value: spec.currentName ?? "",
-      placeholder: spec.placeholder ?? "输入名称，留空恢复默认",
+      placeholder: spec.placeholder ?? "Enter name (empty to reset)",
     });
     const entry = { ...spec, input, closed: false };
     input.on("submit", (_e, later) => {
@@ -1955,17 +1955,17 @@ export default class StudioBar extends View {
       try {
         const res = await exec("sh", [scanPath()]);
         if (res.code !== 0) {
-          throw new Error(errorText(res, `扫描脚本退出码 ${res.code}`));
+          throw new Error(errorText(res, `Scan script exited with code ${res.code}`));
         }
         const parsed = parseScan(res.stdout ?? "");
         if (!parsed.meta) {
-          throw new Error("扫描结果缺少元数据");
+          throw new Error("Scan output is missing metadata");
         }
         sessions = parsed.sessions;
         meta = parsed.meta;
         if (meta.error) err = String(meta.error).replace(/\.$/, "");
       } catch (e) {
-        err = String(e?.message ?? e ?? "扫描失败").replace(/\.$/, "");
+        err = String(e?.message ?? e ?? "Scan failed").replace(/\.$/, "");
       }
 
       this.scanning = false;
@@ -1975,7 +1975,7 @@ export default class StudioBar extends View {
 
       const curNotice = shared(NOTICE_KEY);
       if (err) {
-        setShared(NOTICE_KEY, { text: err, tone: "err", action: "重试", source: "studio-bar" });
+        setShared(NOTICE_KEY, { text: err, tone: "err", action: "Retry", source: "studio-bar" });
       } else if (curNotice && typeof curNotice === "object" && curNotice.source === "studio-bar") {
         setShared(NOTICE_KEY, null);
       }
@@ -2009,14 +2009,14 @@ export default class StudioBar extends View {
       try {
         const res = await exec("sh", [ccaPath(), "--porcelain"]);
         if (res.code === 127) {
-          err = "未找到账号工具 cca";
+          err = "Account helper cca not found";
         } else if (res.code !== 0) {
-          err = errorText(res, "读取账号额度失败");
+          err = errorText(res, "Failed to load account quotas");
         } else {
           parsed = parsePorcelain(res.stdout ?? "");
         }
       } catch {
-        err = "无法读取账号信息";
+        err = "Unable to read account info";
       }
 
       this.readingAccounts = false;
@@ -2049,11 +2049,11 @@ export default class StudioBar extends View {
       } catch {}
       this.switching = null;
       if (!res || res.code !== 0) {
-        this.actionMsg = { text: errorText(res, "切换账号失败"), err: true };
+        this.actionMsg = { text: errorText(res, "Failed to switch account"), err: true };
       } else {
         this.accountState.globalDefault = name;
         this.accountState.current = name;
-        this.actionMsg = { text: `新会话默认使用「${name === "default" ? "系统默认" : name}」`, err: false };
+        this.actionMsg = { text: `New sessions now default to "${name === "default" ? "Default" : name}"`, err: false };
         setShared(ACCOUNT_UPDATED_KEY, Date.now());
         this.pollAccounts(later, true);
       }
@@ -2073,10 +2073,10 @@ export default class StudioBar extends View {
       } catch {}
       this.switching = null;
       if (!res || res.code !== 0) {
-        this.actionMsg = { text: errorText(res, "切换 Codex 账号失败"), err: true };
+        this.actionMsg = { text: errorText(res, "Failed to switch Codex account"), err: true };
       } else {
         this.accountState.codex.active = name;
-        this.actionMsg = { text: `Codex 默认切换为「${name === "default" ? "系统默认" : name}」`, err: false };
+        this.actionMsg = { text: `Codex default set to "${name === "default" ? "Default" : name}"`, err: false };
         setShared(ACCOUNT_UPDATED_KEY, Date.now());
         this.pollAccounts(later, true);
       }
@@ -2100,7 +2100,7 @@ export default class StudioBar extends View {
       return;
     }
     if (!this.addInput) {
-      this.addInput = InputState.new({ placeholder: "输入账号名（字母/数字/-/_）" });
+      this.addInput = InputState.new({ placeholder: "Account name (letters, digits, -, _)" });
       this.addInput.on("submit", (_e, later) => this.submitAddAccount(later));
     }
     this.addingOpen = true;
@@ -2116,12 +2116,12 @@ export default class StudioBar extends View {
     if (this.addingBusy || !this.addInput) return;
     const name = String(this.addInput.value() ?? "").trim();
     if (!ACCOUNT_NAME_RE.test(name)) {
-      this.actionMsg = { text: "仅支持字母、数字、- 或 _", err: true };
+      this.actionMsg = { text: "Only letters, digits, - or _ are allowed", err: true };
       cx.notify();
       return;
     }
     if (name === "default" || RESERVED_NAMES.has(name) || name.startsWith("-")) {
-      this.actionMsg = { text: `「${name}」为保留名称，请换一个`, err: true };
+      this.actionMsg = { text: `"${name}" is reserved; please choose another`, err: true };
       cx.notify();
       return;
     }
@@ -2135,7 +2135,7 @@ export default class StudioBar extends View {
       } catch {}
       this.addingBusy = false;
       if (!res || res.code !== 0) {
-        this.actionMsg = { text: errorText(res, "创建账号目录失败"), err: true };
+        this.actionMsg = { text: errorText(res, "Failed to create account directory"), err: true };
         later.notify();
         return;
       }
@@ -2241,7 +2241,7 @@ export default class StudioBar extends View {
         .cursor_pointer()
         .role("tab")
         .aria_selected(active)
-        .tooltip(tab.zoomed ? `${name}（已放大）` : name)
+        .tooltip(tab.zoomed ? `${name} (zoomed)` : name)
         .when(active, (el) => el.bg(t.surface).border(1).border_color(t.border).shadow_xs())
         .when(!active, (el) => el.border(1).border_color(CLEAR).hover((h) => h.bg(t.hover)))
         .on_mouse_down("left", stopDrag)
@@ -2313,7 +2313,7 @@ export default class StudioBar extends View {
             .hover((h) => h.bg(t.hoverSoft))
             .on_mouse_down("left", stopDrag)
             .on_click((_e, cx) => this.requestRescan(cx))
-            .child(div().whitespace_nowrap().text_size(10).font_weight(600).text_color(t.text).child("重试")),
+            .child(div().whitespace_nowrap().text_size(10).font_weight(600).text_color(t.text).child("Retry")),
         )
       : null;
 
@@ -2341,13 +2341,13 @@ export default class StudioBar extends View {
             .border_color(t.border)
             .opacity(0.88)
             .hover((h) => h.opacity(1).bg(t.hoverSoft))
-            .tooltip("点击唤醒现代研发室")
+            .tooltip("Click to show Studio 3D")
             .on_mouse_down("left", stopDrag)
             .on_click((_e, cx) => {
               if (readDockMode() === "hidden") this.setDockMode(readDockLast(), cx);
             })
             .child(div().size(6).flex_none().rounded_full().bg(t.idle))
-            .child(div().whitespace_nowrap().text_size(11).font_weight(500).text_color(t.muted).child("现代研发室 · 待命中")),
+            .child(div().whitespace_nowrap().text_size(11).font_weight(500).text_color(t.muted).child("Studio 3D · Ready")),
         ));
     }
 
@@ -2364,7 +2364,7 @@ export default class StudioBar extends View {
       .border(1)
       .border_color(t.border)
       .hover((h) => h.bg(t.hoverSoft))
-      .tooltip(count > 0 ? `当前 ${count} 个${label}会话（点击依次跳转）` : `当前暂无${label}会话（点击唤醒办公室）`)
+      .tooltip(count > 0 ? `${count} ${label} session${count === 1 ? "" : "s"} (click to cycle)` : `No ${label.toLowerCase()} sessions (click to show office)`)
       .on_mouse_down("left", stopDrag)
       .on_click((_e, cx) => this.focusStatusGroup(groupId, cx))
       .child(
@@ -2387,9 +2387,9 @@ export default class StudioBar extends View {
       .gap(6)
       .when(Boolean(noticePill), (el) => el.child(noticePill))
       .when(!noticePill, (el) => el
-        .child(statusPill("sb-stat-working", "working", "开发中", summary.working, t.working, summary.working > 0))
-        .child(statusPill("sb-stat-needs", "attention", "等你回", summary.needs, t.blocked, summary.needs > 0))
-        .child(statusPill("sb-stat-done", "done", "已完成", summary.done, t.done, false)));
+        .child(statusPill("sb-stat-working", "working", "Working", summary.working, t.working, summary.working > 0))
+        .child(statusPill("sb-stat-needs", "attention", "Needs you", summary.needs, t.blocked, summary.needs > 0))
+        .child(statusPill("sb-stat-done", "done", "Done", summary.done, t.done, false)));
   }
 
   renderRightControls(t) {
@@ -2452,7 +2452,7 @@ export default class StudioBar extends View {
       .border_color(t.border)
       .hover((h) => h.bg(t.hoverSoft))
       .role("button")
-      .tooltip(`切换办公室布局方向（Ctrl+Option+O）· 当前：${orientWord}`)
+      .tooltip(`Cycle office layout orientation (Ctrl+Option+O) · Now: ${orientWord}`)
       .on_mouse_down("left", stopDrag)
       .on_click((_e, cx) => this.cycleOrient(cx))
       .child(orientIcon(orientMode, t.accent))
@@ -2465,7 +2465,7 @@ export default class StudioBar extends View {
       ? rawSceneTone
       : resolveDayNightTone(dayNightMode);
     const dayNightWord = DAYNIGHT_LABELS[dayNightMode] ?? DAYNIGHT_LABELS.auto;
-    const toneWord = activeTone === "dark" ? "黑夜" : "白天";
+    const toneWord = activeTone === "dark" ? "Night" : "Day";
     const themeBtn = h_flex()
       .id("sb-theme-btn")
       .h(26)
@@ -2480,8 +2480,8 @@ export default class StudioBar extends View {
       .border_color(t.border)
       .hover((h) => h.bg(t.hoverSoft))
       .role("button")
-      .accessibility_label(`切换研发室场景明暗：当前${dayNightWord}`)
-      .tooltip(`研发室场景：${dayNightWord}（06:00–19:00 白天 / 19:00–06:00 黑夜）· 当前：${toneWord}（仅切换 3D 办公室，不改终端主题）· 点击切换`)
+      .accessibility_label(`3D office scene lighting: ${dayNightWord}`)
+      .tooltip(`3D Office Scene: ${dayNightWord} (06:00–19:00 Day / 19:00–06:00 Night) · Now: ${toneWord} (scene only, keeps terminal theme) · Click to switch`)
       .on_mouse_down("left", stopDrag)
       .on_click((_e, cx) => this.cycleDayNight(cx))
       .child(dayNightIcon(dayNightMode, activeTone, t.muted, t.surface, t.accent))
@@ -2546,8 +2546,8 @@ export default class StudioBar extends View {
       .rounded(7)
       .cursor_pointer()
       .role("button")
-      .accessibility_label("打开设置")
-      .tooltip("打开 Herdr 设置")
+      .accessibility_label("Open settings")
+      .tooltip("Open Herdr settings")
       .hover((h) => h.bg(t.hover))
       .on_mouse_down("left", stopDrag)
       .on_click(() => run("app.settings"))
@@ -2571,11 +2571,11 @@ export default class StudioBar extends View {
     const acct = list.find((a) => a.name === targetName) ?? list[0] ?? null;
     if (!acct) {
       return {
-        label: "账",
-        text: "账号",
+        label: "A",
+        text: "Account",
         pct: null,
         mono: false,
-        tip: s.error ? `账号状态：${s.error}` : "点击查看与切换账号额度",
+        tip: s.error ? `Account status: ${s.error}` : "View and switch account quotas",
       };
     }
     const label = accountLabel(acct);
@@ -2585,27 +2585,27 @@ export default class StudioBar extends View {
     if (!ultra && five != null) {
       return {
         label,
-        text: `5时 ${five}%`,
+        text: `5h ${five}%`,
         pct: five,
         mono: true,
-        tip: `${label} · 5时剩余 ${five}%${seven != null ? ` · 7天剩余 ${seven}%` : ""}（点击切换账号）`,
+        tip: `${label} · 5h left ${five}%${seven != null ? ` · 7d left ${seven}%` : ""} (click to switch account)`,
       };
     }
     if (seven != null) {
       return {
         label,
-        text: `7天 ${seven}%`,
+        text: `7d ${seven}%`,
         pct: seven,
         mono: true,
-        tip: `${label} · 7天剩余 ${seven}%（点击切换账号）`,
+        tip: `${label} · 7d left ${seven}% (click to switch account)`,
       };
     }
     return {
       label,
-      text: label.length > 5 ? `${label.slice(0, 4)}…` : label,
+      text: label.length > 7 ? `${label.slice(0, 6)}…` : label,
       pct: null,
       mono: false,
-      tip: `${label} · 暂无额度记录（点击切换账号）`,
+      tip: `${label} · No quota data yet (click to switch account)`,
     };
   }
 
@@ -2633,8 +2633,8 @@ export default class StudioBar extends View {
       .cursor_pointer()
       .role("button")
       .aria_selected(railOpen)
-      .accessibility_label(railOpen ? "收起空间侧栏" : "展开空间侧栏")
-      .tooltip(railOpen ? "收起空间侧栏（Ctrl+Option+S）" : "展开空间侧栏（Ctrl+Option+S）")
+      .accessibility_label(railOpen ? "Collapse spaces sidebar" : "Expand spaces sidebar")
+      .tooltip(railOpen ? "Collapse spaces sidebar (Ctrl+Option+S)" : "Expand spaces sidebar (Ctrl+Option+S)")
       .when(railOpen, (el) => el.bg(t.selected).border(1).border_color(t.accent))
       .when(!railOpen, (el) => el.border(1).border_color(CLEAR).hover((h) => h.bg(t.hover)))
       .on_mouse_down("left", stopDrag)
@@ -2731,7 +2731,7 @@ export default class StudioBar extends View {
           .rounded(4)
           .cursor_pointer()
           .bg(t.accent)
-          .tooltip("保存（Enter）· 留空恢复默认")
+          .tooltip("Save (Enter) · empty to reset")
           .on_mouse_down("left", (_e, later) => {
             later.stop_propagation();
             this.commitRename(later);
@@ -2750,7 +2750,7 @@ export default class StudioBar extends View {
           .bg(t.raised)
           .border(1)
           .border_color(t.border)
-          .tooltip("取消（Esc）")
+          .tooltip("Cancel (Esc)")
           .on_mouse_down("left", (_e, later) => {
             later.stop_propagation();
             this.cancelRename(later);
@@ -2791,7 +2791,7 @@ export default class StudioBar extends View {
       const editingGroup = this.renaming?.kind === "space" && this.renaming.id === group.id;
       const showGroupPen = !group.other && !editingGroup && (group.active || this.hoverKey === groupHoverId);
       const groupTip = group.custom && group.rawName && group.rawName !== group.name
-        ? `${group.name}（原名：${group.rawName}）`
+        ? `${group.name} (originally: ${group.rawName})`
         : group.name;
 
       const header = h_flex()
@@ -2861,13 +2861,13 @@ export default class StudioBar extends View {
               .child(group.name),
           )
           .when(showGroupPen, (el2) => el2.child(
-            renamePenBtn(`${prefix}-ren-sp-${group.id}`, "重命名空间", (later) => {
+            renamePenBtn(`${prefix}-ren-sp-${group.id}`, "Rename space", (later) => {
               this.startRename({
                 kind: "space",
                 id: group.id,
                 currentName: group.name,
                 rawName: group.rawName,
-                placeholder: "输入空间名，留空恢复默认",
+                placeholder: "Space name (empty to reset)",
               }, later);
             }),
           ))
@@ -2909,13 +2909,13 @@ export default class StudioBar extends View {
         const isAlert = s.state === "needs" || s.state === "approve";
         const isWorking = s.state === "working";
         const isDone = s.state === "done";
-        const modelText = s.modelLabel || s.badge || "终端";
+        const modelText = s.modelLabel || s.badge || "Shell";
         const sessHoverId = `session:${group.id}:${s.key}`;
         const editingSession = this.renaming?.kind === "session" && this.renaming.id === `${group.id}:${s.key}`;
         const isHighlighted = Boolean(s.active || editingSession);
         const showSessPen = !editingSession && (s.active || this.hoverKey === sessHoverId);
         const titleWithRaw = s.custom && s.rawTitle && s.rawTitle !== s.title
-          ? `${s.title}（原名：${s.rawTitle}）`
+          ? `${s.title} (originally: ${s.rawTitle})`
           : s.title;
         const tip = [group.name, titleWithRaw, modelText, s.stateWord, s.elapsed].filter(Boolean).join(" · ");
 
@@ -2946,7 +2946,7 @@ export default class StudioBar extends View {
                 .text_size(9)
                 .font_weight(600)
                 .text_color(t.working)
-                .child("工作中"),
+                .child("Working"),
             )
           : isAlert
             ? h_flex()
@@ -2994,7 +2994,7 @@ export default class StudioBar extends View {
                     .text_size(9)
                     .font_weight(600)
                     .text_color(t.done)
-                    .child("已完成"),
+                    .child("Done"),
                 )
               : h_flex()
                 .flex_none()
@@ -3106,7 +3106,7 @@ export default class StudioBar extends View {
                         .child(s.title),
                     )
                     .when(showSessPen, (el2) => el2.child(
-                      renamePenBtn(`${prefix}-ren-s-${group.id}-${s.key}`, "重命名会话", (later) => {
+                      renamePenBtn(`${prefix}-ren-s-${group.id}-${s.key}`, "Rename session", (later) => {
                         const targetTabId = s.jumpTarget?.tabId ?? null;
                         const tabTermCount = targetTabId
                           ? allPanes.filter((p) => p.tab === targetTabId && p.terminal).length
@@ -3119,7 +3119,7 @@ export default class StudioBar extends View {
                           tabId: syncTabId,
                           currentName: s.title,
                           rawName: s.rawTitle,
-                          placeholder: "输入会话名，留空恢复默认",
+                          placeholder: "Session name (empty to reset)",
                         }, later);
                       }),
                     ))
@@ -3180,7 +3180,7 @@ export default class StudioBar extends View {
             .items_center()
             .text_size(10)
             .text_color(t.dim)
-            .child("暂无会话"),
+            .child("No sessions yet"),
         ));
     });
   }
@@ -3245,7 +3245,7 @@ export default class StudioBar extends View {
             h_flex()
               .items_center()
               .gap(6)
-              .child(div().text_size(13).font_weight(700).text_color(t.text).child("空间与会话"))
+              .child(div().text_size(13).font_weight(700).text_color(t.text).child("Spaces & Sessions"))
               .child(
                 div()
                   .px(5)
@@ -3273,7 +3273,7 @@ export default class StudioBar extends View {
               .border(1)
               .border_color(t.border)
               .hover((h) => h.bg(t.hoverSoft))
-              .tooltip("新建空间或标签（右键直接新建空间）")
+              .tooltip("New space or tab (right-click for new space)")
               .on_click(() => {
                 closeSelf();
                 this.openNewMenu();
@@ -3284,7 +3284,7 @@ export default class StudioBar extends View {
                 closeSelf();
               })
               .child(plusIcon(t.muted))
-              .child(div().text_size(10).font_weight(600).text_color(t.text).child("新建")),
+              .child(div().text_size(10).font_weight(600).text_color(t.text).child("New")),
           ),
       )
       .child(
@@ -3303,7 +3303,7 @@ export default class StudioBar extends View {
               .justify_center()
               .text_size(11)
               .text_color(t.muted)
-              .child("暂无空间，点击右上角新建"),
+              .child("No spaces yet — click New to start"),
           )),
       )
       .child(
@@ -3316,8 +3316,8 @@ export default class StudioBar extends View {
           .bg(t.surface)
           .border_t(1)
           .border_color(t.border)
-          .child(div().text_size(10).text_color(t.dim).child("点击直达会话 · 右键空间菜单"))
-          .child(div().text_size(10).text_color(t.dim).child("按 Esc 关闭")),
+          .child(div().text_size(10).text_color(t.dim).child("Click to focus · Right-click space menu"))
+          .child(div().text_size(10).text_color(t.dim).child("Press Esc to close")),
       );
   }
 
@@ -3363,7 +3363,7 @@ export default class StudioBar extends View {
             h_flex()
               .items_center()
               .gap(5)
-              .child(div().text_size(12).font_weight(700).text_color(t.text).child("空间与会话"))
+              .child(div().text_size(12).font_weight(700).text_color(t.text).child("Spaces & Sessions"))
               .child(
                 div()
                   .px(5)
@@ -3391,8 +3391,8 @@ export default class StudioBar extends View {
                   .rounded(6)
                   .cursor_pointer()
                   .role("button")
-                  .accessibility_label("新建空间")
-                  .tooltip("新建空间或标签（右键直接新建空间）")
+                  .accessibility_label("New space")
+                  .tooltip("New space or tab (right-click for new space)")
                   .hover((h) => h.bg(t.hoverSoft))
                   .on_click(() => this.openNewMenu())
                   .on_mouse_down("right", (_e, cx) => {
@@ -3411,8 +3411,8 @@ export default class StudioBar extends View {
                   .rounded(6)
                   .cursor_pointer()
                   .role("button")
-                  .accessibility_label("收起空间侧栏")
-                  .tooltip("收起空间侧栏（Ctrl+Option+S）")
+                  .accessibility_label("Collapse spaces sidebar")
+                  .tooltip("Collapse spaces sidebar (Ctrl+Option+S)")
                   .hover((h) => h.bg(t.hoverSoft))
                   .on_click(() => {
                     saveSpacesRail(false);
@@ -3438,7 +3438,7 @@ export default class StudioBar extends View {
               .justify_center()
               .text_size(11)
               .text_color(t.muted)
-              .child("暂无空间"),
+              .child("No spaces yet"),
           )),
       );
   }
@@ -3448,7 +3448,7 @@ export default class StudioBar extends View {
   renderMeterRow(t, label, winObj) {
     const remaining = windowRemainingPct(winObj);
     const barColor = quotaColor(remaining, t);
-    const pctText = remaining == null ? "–" : `剩 ${remaining}%`;
+    const pctText = remaining == null ? "–" : `${remaining}% left`;
     const reset = winObj?.reset && winObj.reset * 1000 > Date.now() ? resetLabel(winObj.reset) : "";
 
     return h_flex()
@@ -3456,7 +3456,7 @@ export default class StudioBar extends View {
       .h(16)
       .items_center()
       .gap(6)
-      .child(div().w(26).flex_none().text_size(10).font_weight(600).text_color(t.muted).child(label))
+      .child(div().w(30).flex_none().text_size(10).font_weight(600).text_color(t.muted).child(label))
       .child(
         div()
           .flex_1()
@@ -3469,16 +3469,16 @@ export default class StudioBar extends View {
             div().h_full().w(`${remaining}%`).rounded_full().bg(barColor),
           )),
       )
-      .child(div().w(44).flex_none().flex().justify_end().text_size(10).font_family(MONO).text_color(remaining != null && remaining <= 10 ? t.blocked : t.text).child(pctText))
+      .child(div().w(52).flex_none().flex().justify_end().text_size(10).font_family(MONO).text_color(remaining != null && remaining <= 10 ? t.blocked : t.text).child(pctText))
       .when(Boolean(reset), (el) => el.child(div().w(30).flex_none().flex().justify_end().text_size(9).font_family(MONO).text_color(t.dim).child(reset)));
   }
 
   renderAccountCard(t, acct, kind, isActive, onClick) {
     const label = accountLabel(acct);
-    const email = acct.email || "未登录";
+    const email = acct.email || "Not signed in";
     const windows = isUltra(acct)
-      ? [["7天", acct.usage?.seven], ["额外", acct.usage?.fable]]
-      : [["5时", acct.usage?.five], ["7天", acct.usage?.seven]];
+      ? [["7d", acct.usage?.seven], ["Extra", acct.usage?.fable]]
+      : [["5h", acct.usage?.five], ["7d", acct.usage?.seven]];
     const busy = this.switching === `${kind}:${acct.name}`;
 
     return v_flex()
@@ -3524,7 +3524,7 @@ export default class StudioBar extends View {
               .text_size(10)
               .font_weight(600)
               .text_color(isActive ? t.accent : t.dim)
-              .child(busy ? "切换中" : isActive ? "默认" : "切换"),
+              .child(busy ? "Switching" : isActive ? "Default" : "Switch"),
           ),
       )
       .child(v_flex().w_full().gap(2).children(windows.map(([lbl, w]) => this.renderMeterRow(t, lbl, w))));
@@ -3561,7 +3561,7 @@ export default class StudioBar extends View {
           .bg(t.surface)
           .border_b(1)
           .border_color(t.border)
-          .child(div().text_size(13).font_weight(700).text_color(t.text).child("账号与额度"))
+          .child(div().text_size(13).font_weight(700).text_color(t.text).child("Accounts & Quotas"))
           .child(
             h_flex()
               .id("sb-pop-refresh")
@@ -3576,10 +3576,10 @@ export default class StudioBar extends View {
               .border(1)
               .border_color(t.border)
               .hover((h) => h.bg(t.hoverSoft))
-              .tooltip("刷新额度数据")
+              .tooltip("Refresh quota data")
               .on_click((_e, later) => this.pollAccounts(later, true))
               .child(refreshIcon(t.muted))
-              .child(div().text_size(10).font_weight(600).text_color(t.muted).child(this.readingAccounts ? "刷新中" : "刷新")),
+              .child(div().text_size(10).font_weight(600).text_color(t.muted).child(this.readingAccounts ? "Refreshing" : "Refresh")),
           ),
       )
       .child(
@@ -3598,10 +3598,10 @@ export default class StudioBar extends View {
               .border(1)
               .border_color(t.dark ? "#5C2738" : "#FECACA")
               .child(div().text_size(11).font_weight(600).text_color(t.blocked).child(s.error))
-              .child(div().text_size(10).text_color(t.muted).child("可在终端运行 cca ls 检查本机账号配置。")),
+              .child(div().text_size(10).text_color(t.muted).child("Run cca ls in a terminal to inspect local accounts.")),
           ))
           .when(claudeList.length > 0, (el) => el
-            .child(div().text_size(10).font_weight(600).text_color(t.dim).child("Claude 账号（点击切换默认）"))
+            .child(div().text_size(10).font_weight(600).text_color(t.dim).child("Claude accounts (click to set default)"))
             .children(claudeList.map((a) => this.renderAccountCard(
               t,
               a,
@@ -3611,10 +3611,10 @@ export default class StudioBar extends View {
             ))))
           .when(!claudeList.length && !s.error, (el) => el.child(
             div().py(14).flex().items_center().justify_center().text_size(11).text_color(t.muted)
-              .child(this.readingAccounts ? "正在读取账号额度…" : "暂无可用账号记录"),
+              .child(this.readingAccounts ? "Loading account quotas…" : "No accounts available"),
           ))
           .when(showCodex, (el) => el
-            .child(div().pt(2).text_size(10).font_weight(600).text_color(t.dim).child("Codex 账号"))
+            .child(div().pt(2).text_size(10).font_weight(600).text_color(t.dim).child("Codex accounts"))
             .children(codexList.map((c) => this.renderAccountCard(
               t,
               c,
@@ -3623,7 +3623,7 @@ export default class StudioBar extends View {
               (_e, later) => this.selectCodexAccount(c.name, later),
             ))))
           .when(models.length > 0, (el) => el
-            .child(div().pt(2).text_size(10).font_weight(600).text_color(t.dim).child("自定义命令（点击新窗格启动）"))
+            .child(div().pt(2).text_size(10).font_weight(600).text_color(t.dim).child("Custom commands (click to open pane)"))
             .children(models.map((m) => h_flex()
               .id(`sb-pop-model-${m.name}`)
               .w_full()
@@ -3641,7 +3641,7 @@ export default class StudioBar extends View {
               .on_click(() => this.startModelInPane(m))
               .child(accountAvatar(accountLabel(m), t.raised, t.text, 18))
               .child(div().flex_1().min_w(0).truncate().text_size(11).font_weight(600).text_color(t.text).child(accountLabel(m)))
-              .child(div().flex_none().text_size(10).text_color(t.accent).child("启动"))))),
+              .child(div().flex_none().text_size(10).text_color(t.accent).child("Launch"))))),
       )
       .child(
         v_flex()
@@ -3686,7 +3686,7 @@ export default class StudioBar extends View {
                   .cursor_pointer()
                   .bg(t.accent)
                   .on_click((_e, later) => this.submitAddAccount(later))
-                  .child(div().text_size(11).font_weight(600).text_color(t.accentText).child(this.addingBusy ? "…" : "创建")),
+                  .child(div().text_size(11).font_weight(600).text_color(t.accentText).child(this.addingBusy ? "…" : "Create")),
               ),
           ))
           .child(
@@ -3709,9 +3709,9 @@ export default class StudioBar extends View {
                   .border_color(t.border)
                   .hover((h) => h.bg(t.hoverSoft))
                   .on_click((_e, later) => this.toggleAddAccount(later))
-                  .child(div().text_size(11).font_weight(600).text_color(t.text).child(this.addingOpen ? "收起添加" : "+ 添加账号")),
+                  .child(div().text_size(11).font_weight(600).text_color(t.text).child(this.addingOpen ? "Close" : "+ Add account")),
               )
-              .child(div().text_size(10).text_color(t.dim).child("新会话生效 · 按 Esc 关闭")),
+              .child(div().text_size(10).text_color(t.dim).child("New sessions · Esc to close")),
           ),
       );
   }

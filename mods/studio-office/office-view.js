@@ -61,7 +61,7 @@ const STATE_PALETTE = {
   light: { needs: "#EF4444", approve: "#F59E0B", working: "#2563EB", done: "#10B981", idle: "#94A3B8" },
   dark: { needs: "#FB7185", approve: "#FBBF24", working: "#38BDF8", done: "#34D399", idle: "#64748B" },
 };
-const STATE_WORD = { needs: "等你回", approve: "待确认", working: "开发中", done: "已完成", idle: "空闲中" };
+const STATE_WORD = { needs: "Needs you", approve: "Approve", working: "Working", done: "Done", idle: "Idle" };
 const stateHex = (tone, state) => (STATE_PALETTE[tone] ?? STATE_PALETTE.light)[state] ?? STATE_PALETTE.light.idle;
 
 // Speech bubbles. As on the chiikawa beach, everyone in the office says one line: the last thing
@@ -315,7 +315,7 @@ export function spaceOf(item, agentList) {
     const customSpace = String(shared("studio-cn.aliases")?.spaces?.[agent.space] ?? "").trim();
     return { key: `space:${agent.space}`, label: customSpace || agent.space_name };
   }
-  const name = item.spot?.repo || String(item.raw?.cwd ?? "").replace(/\/+$/, "").split("/").pop() || "其他";
+  const name = item.spot?.repo || String(item.raw?.cwd ?? "").replace(/\/+$/, "").split("/").pop() || "Other";
   return { key: `dir:${name}`, label: name };
 }
 
@@ -348,38 +348,38 @@ export const TABS_RESERVE = 12 + 360 + 4 + 8;
 const FULL = { band: BAND, chipTop: CHIP_TOP, chipH: CHIP_H, reserve: TABS_RESERVE, right: BAND_RIGHT };
 export const DOCK = { band: 36, chipTop: 6, chipH: 24, reserve: 0, right: 6 };
 export const MINI = { band: 32, chipTop: 4, chipH: 24, reserve: 6, right: 6 };
-// Left to right as drawn; `drop` is the order chips leave a narrow band in (待回复与已完成最后隐藏).
+// Left to right as drawn; `drop` is the order chips leave a narrow band in (Needs you and Done drop last).
 const BAND_CHIPS = [
-  { id: "o-overview", w: 74, cw: 54, drop: 3 },
-  { id: "o-read", w: 76, cw: 54, drop: 1 },
-  { id: "o-search", w: 76, cw: 28, drop: 2 },
-  { id: "o-working", w: 80, cw: 66, drop: 4 },
-  { id: "o-needs", w: 82, cw: 66, drop: 6 },
-  { id: "o-done", w: 76, cw: 64, drop: 5 },
+  { id: "o-overview", w: 84, cw: 54, drop: 3 },
+  { id: "o-read", w: 78, cw: 56, drop: 1 },
+  { id: "o-search", w: 72, cw: 28, drop: 2 },
+  { id: "o-working", w: 88, cw: 72, drop: 4 },
+  { id: "o-needs", w: 96, cw: 76, drop: 6 },
+  { id: "o-done", w: 78, cw: 62, drop: 5 },
 ];
 const DOCK_OPTIONS = [
-  { id: "right", short: "右", label: "右侧", tip: "停靠窗口右侧" },
-  { id: "bottom", short: "底", label: "底部", tip: "停靠窗口底部" },
-  { id: "pip", short: "浮", label: "浮窗", tip: "切换为悬浮小窗" },
+  { id: "right", short: "R", label: "Right", tip: "Dock on the right" },
+  { id: "bottom", short: "B", label: "Bottom", tip: "Dock on the bottom" },
+  { id: "pip", short: "F", label: "Float", tip: "Switch to floating window" },
 ];
-const ORIENT_WORD = { auto: "自动", portrait: "竖版", wide: "超宽", landscape: "横版" };
-const ACTUAL_ORIENT_WORD = { portrait: "竖版", wide: "超宽", landscape: "横版" };
-// 悬浮窗中输入搜索词时，搜索胶囊保持最后隐藏以保留当前输入内容可见。
+const ORIENT_WORD = { auto: "Auto", portrait: "Portrait", wide: "Wide", landscape: "Landscape" };
+const ACTUAL_ORIENT_WORD = { portrait: "Portrait", wide: "Wide", landscape: "Landscape" };
+// Keep the search chip visible longer while a query is typed inside the PiP.
 const SEARCH_QUERY_DROP = 7;
 
-/** 停靠与四态方向切换胶囊的几何尺寸，供 band() 与单测共用。 */
+/** Layout metrics for dock and orientation controls, shared by band() and unit tests. */
 export function dockControlLayout(W, orientMode = "auto", actualOrient = "landscape") {
   const compact = W < 420;
-  const actualWord = ACTUAL_ORIENT_WORD[actualOrient] ?? "横版";
-  const segW = compact ? 22 : 36;
+  const actualWord = ACTUAL_ORIENT_WORD[actualOrient] ?? "Landscape";
+  const segW = compact ? 22 : 44;
   const segGap = 2;
   const segPad = 2;
   const dockW = segPad * 2 + segW * DOCK_OPTIONS.length + segGap * (DOCK_OPTIONS.length - 1);
   const gap = compact ? 4 : 6;
   const orientLabel = orientMode === "auto"
-    ? (compact ? "自动" : `自动·${actualWord}`)
-    : (ORIENT_WORD[orientMode] ?? "自动");
-  const orientW = compact ? 36 : orientMode === "auto" ? 72 : 44;
+    ? (compact ? "Auto" : `Auto · ${actualWord}`)
+    : (ORIENT_WORD[orientMode] ?? "Auto");
+  const orientW = compact ? 40 : orientMode === "auto" ? 96 : 64;
   return {
     compact,
     segW,
@@ -470,7 +470,7 @@ function dockControlBar(view, t, M, W, orientMode, actualOrient) {
   const orientBtn = div().id("o-orient-btn").w(cfg.orientW).h(M.chipH).flex().items_center().justify_center()
     .rounded(M.chipH / 2).bg(t.chip).border(1).border_color(t.line).cursor_pointer()
     .hover((s) => s.border_color(t.chipMuted))
-    .tooltip(`当前方向：${modeWord}（实际渲染：${cfg.actualWord}，点击切换 自动/竖版/超宽/横版）`)
+    .tooltip(`Orientation: ${modeWord} (Active: ${cfg.actualWord} · click to cycle Auto / Portrait / Wide / Landscape)`)
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => view.cycleOrient?.(cx))
     .child(div().whitespace_nowrap().text_size(11).font_family(FONT).font_semibold().text_color(t.chipText)
@@ -493,25 +493,25 @@ function band(view, t, tone, M, W, counts, focus, opts = {}) {
   const ctrl = showControls ? dockControlBar(view, t, M, W, orientMode, actualOrient) : null;
   const compact = ctrl ? ctrl.compact : false;
   const spec = {
-    "o-overview": () => ["← 总览", { tip: "返回办公室全景 (Esc)", click: (cx) => { view.camFocus = false; cx.notify(); } }],
-    "o-read": () => [`${pages} 待读`, { tip: `${pages} 个待读页面：打开最早的一个 (Tab)`, click: (cx) => view.openPages?.(cx) }],
-    "o-search": () => [parts.query || (compact ? "⌕" : "⌕ 定位"), { muted: !parts.query, ring: parts.searching, tip: "定位成员：获得焦点后直接输入定位（不会隐藏其他人） · 按 ? 查看快捷键", click: (cx) => view.focusSearch?.(cx) }],
+    "o-overview": () => ["← Overview", { tip: "Back to room overview (Esc)", click: (cx) => { view.camFocus = false; cx.notify(); } }],
+    "o-read": () => [`${pages} To read`, { tip: `${pages} unread pages: open the oldest one (Tab)`, click: (cx) => view.openPages?.(cx) }],
+    "o-search": () => [parts.query || (compact ? "⌕" : "⌕ Find"), { muted: !parts.query, ring: parts.searching, tip: "Find member: type after focusing (never hides others) · Press ? for shortcuts", click: (cx) => view.focusSearch?.(cx) }],
     "o-working": () => [`${STATE_WORD.working} ${counts.working}`, {
       dot: stateHex(tone, "working"),
       on: false,
-      tip: `${counts.working} 人正在工位开发 · 点击跳转`,
+      tip: `${counts.working} working · click to jump`,
       click: (cx) => view.officeJump?.("working", cx),
     }],
     "o-needs": () => [`${STATE_WORD.needs} ${needs}`, {
       dot: stateHex(tone, "needs"),
       on: false,
-      tip: `${needs} 人正在等你 · 点击跳转（空格切换）`,
+      tip: `${needs} waiting for you · click to jump (Space)`,
       click: (cx) => view.officeJump?.("reply", cx),
     }],
     "o-done": () => [`${STATE_WORD.done} ${counts.done}`, {
       dot: stateHex(tone, "done"),
       on: false,
-      tip: `${counts.done} 人已完成 · 点击跳转（⇧空格切换）`,
+      tip: `${counts.done} done · click to jump (⇧Space)`,
       click: (cx) => view.officeJump?.("done", cx),
     }],
   };
@@ -528,6 +528,45 @@ function band(view, t, tone, M, W, counts, focus, opts = {}) {
     h: M.chipH,
   }).map((c) => bandChip(t, tone, c, ...spec[c.id]()));
   return ctrl ? [ctrl.node, ...chips] : chips;
+}
+
+const BRAND_LOGO = "mods/studio-office/art/brand/momentide-logo.png";
+const DEFAULT_BRAND_SIGN = {
+  "room-portrait": { cx: 240, cy: 235.48, w: 196, h: 46 },
+  "room-wide": { cx: 1454, cy: -58, w: 188, h: 46 },
+  room: { cx: 598, cy: -58, w: 184, h: 46 },
+};
+
+/** Momentide 公司墙面招牌：置于房间底图之后、所有家具与人物之前，缩放平移与墙体丝滑同步。 */
+export function brandSignNode(S, sx, sy, k, t, tone, view, glide = MOVE) {
+  const bs = S?.brandSign ?? DEFAULT_BRAND_SIGN[S?.roomSprite] ?? DEFAULT_BRAND_SIGN.room;
+  const wx = bs.cx - (S?.room?.[0] ?? 0);
+  const wy = bs.cy - (S?.room?.[1] ?? 0);
+  const boxW = bs.w * k;
+  const boxH = bs.h * k;
+  const logoSz = Math.max(16, Math.min(34, Math.round(28 * k)));
+  const logoRadius = Math.max(4, Math.round(logoSz * 0.24));
+  const titleSz = Math.max(9.5, Math.min(16, 13 * k));
+  const subSz = Math.max(7.5, Math.min(11.5, 9 * k));
+  const gap = Math.max(4, Math.min(10, Math.round(7 * k)));
+  const titleColor = tone === "dark" ? "#F8FAFC" : "#0F172A";
+  const subColor = tone === "dark" ? "#FDBA74" : "#EA580C";
+  return div().id("o-brand-sign").absolute()
+    .left(sx(wx) - boxW / 2).top(sy(wy) - boxH / 2).w(boxW).h(boxH)
+    .transition("left", glide).transition("top", glide).transition("width", glide).transition("height", glide)
+    .flex().items_center().justify_center().gap(gap)
+    .cursor_pointer().tooltip("Momentide · https://momentide.app")
+    .on_mouse_down("left", (_e, cx) => cx?.stop_propagation?.())
+    .on_click((_e, cx) => { cx?.stop_propagation?.(); view?.openBrandSite?.(cx); })
+    .child(div().size(logoSz).flex_none().rounded(logoRadius).overflow_hidden().shadow_sm()
+      .child(image(BRAND_LOGO).size_full()))
+    .child(div().flex().flex_col().justify_center().min_w(0)
+      .child(div().whitespace_nowrap().font_family(FONT).font_bold()
+        .text_size(titleSz).line_height(`${Math.round(titleSz * 1.15)}px`).text_color(titleColor)
+        .child("Momentide"))
+      .child(div().whitespace_nowrap().font_family(FONT).font_semibold()
+        .text_size(subSz).line_height(`${Math.round(subSz * 1.15)}px`).text_color(subColor)
+        .child("momentide.app")));
 }
 
 /**
@@ -606,6 +645,7 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
   const walkPhase = view.walkPhase ? 1 : 0;
   const runPhase = view.runPhase ? 1 : 0;
   const scene = [], says = [];
+  let signInserted = false;
   L.drawables.forEach((d) => {
     if (isWorn(d)) return;
     const id = d.kind === "person"
@@ -623,6 +663,10 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
         content = content.loop("opacity", { from: 0.72, to: 1.0, period: 780 + (h % 3) * 170, easing: "ease-in-out" });
       }
       scene.push(place(div(), id, d.x, d.y, d.w, d.h).child(content));
+      if (d.kind === "room" && !signInserted) {
+        scene.push(brandSignNode(sceneData, sx, sy, k, t, tone, view, glide));
+        signInserted = true;
+      }
       return;
     }
     const s = byId.get(d.id);
@@ -758,6 +802,9 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
       .tooltip(personTip(s.item, input.spaces.find((sp) => sp.key === s.space)?.label, s.state));
     scene.push(el);
   });
+  if (!signInserted) {
+    scene.unshift(brandSignNode(sceneData, sx, sy, k, t, tone, view, glide));
+  }
   view.nextWalkEnd = nextWalkEnd;
   view.hasActiveWorkAnim = hasActiveWorkAnim;
   view.hasActiveWalkAnim = hasActiveWalkAnim;
@@ -794,13 +841,13 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
   // In the PiP only the band moves the window, so its move cursor and tip live there (the scene
   // root keeps the default arrow over the room); a press on it is not stopped, so Herdr drags.
   const chrome = mini
-    ? [div().id("o-pip-bar").absolute().left(0).top(0).right(0).h(M.band).cursor_move().tooltip("拖拽移动小窗")]
+    ? [div().id("o-pip-bar").absolute().left(0).top(0).right(0).h(M.band).cursor_move().tooltip("Drag to move floating window")]
     : [];
   chrome.push(...band(view, t, tone, M, W, counts, focus, { mini, dock, orientMode }));
   if (L.hidden > 0) {
     chrome.push(div().id("o-hidden").absolute().left(10).bottom(8).h(22).px(9).flex().items_center().rounded(11).bg(t.chip)
       .border(1).border_color(t.line).text_size(11).font_family(FONT).font_semibold().text_color(t.chipMuted)
-      .child(`大厅另有 +${L.hidden} 人`));
+      .child(`+${L.hidden} more in lobby`));
   }
   if (view.err) {
     chrome.push(div().id("o-scan-err").absolute().left(10).bottom(L.hidden > 0 ? 34 : 8).h(24).px(9).flex().items_center().gap(6)
@@ -811,7 +858,7 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
         .bg(t.hover).hover((s) => s.bg(t.line))
         .text_size(10).font_family(FONT).font_semibold().text_color(t.chipText)
         .on_click((_e, cx) => { view.requestScan?.(); cx.notify(); })
-        .child("重试")));
+        .child("Retry")));
   }
   if (focus) {
     const spaceLabel = input.spaces.find((sp) => sp.key === selected.space)?.label ?? null;
@@ -820,7 +867,7 @@ export function officeView(view, items, now, { mini = false, dock = false, scene
   if (!input.sessions.length) {
     chrome.push(div().id("o-empty").absolute().left(0).right(0).bottom(14).flex().justify_center()
       .child(div().px(12).h(26).flex().items_center().rounded(13).bg(t.chip).border(1).border_color(t.line)
-        .text_size(12).font_family(FONT).font_semibold().text_color(t.chipMuted).child(view.emptyMessage?.() ?? "办公室暂时风平浪静")));
+        .text_size(12).font_family(FONT).font_semibold().text_color(t.chipMuted).child(view.emptyMessage?.() ?? "All quiet in the studio")));
   }
 
   const isOrtho = sceneData?.proj?.azimuth === 0;
@@ -959,15 +1006,15 @@ export function memoSummary(item, state) {
   const last = sayMessage(item.lastSentence);
   const topic = item.topic && item.topic !== item.title ? item.topic : "";
   if (state === "needs" || state === "approve") {
-    return item.answer || reply || last || (state === "approve" ? "等待权限审批" : "等待你的回复");
+    return item.answer || reply || last || (state === "approve" ? "Waiting for approval" : "Waiting for your reply");
   }
   if (state === "working") {
-    return item.nowLine || sayMessage(item.raw?.currentAction) || last || topic || "正在处理中";
+    return item.nowLine || sayMessage(item.raw?.currentAction) || last || topic || "Working on task...";
   }
   if (state === "done") {
-    return reply || last || topic || "已完成，点击打开终端查看";
+    return reply || last || topic || "Done — click to open terminal";
   }
-  return reply || last || item.nowLine || "当前空闲待命";
+  return reply || last || item.nowLine || "Idle & standing by";
 }
 
 /** 计算 Memo 备忘卡片屏幕位置：优先右/左侧；极扁底部压缩卡片高度防溢出；窄屏居中于人物上/下方避让顶栏。 */
@@ -1014,7 +1061,7 @@ function memo(view, t, tone, s, focus, sx, sy, W, H, now, bandTop = BAND, spaceL
   const dotColor = stateHex(tone, state);
   const message = memoSummary(item, state);
   const prog = item.programName ?? item.agent?.program?.name ?? item.raw?.agent ?? item.agent?.app ?? null;
-  const rawSpace = spaceLabel && spaceLabel !== "其他" ? spaceLabel : (item.place || item.spot?.label || spaceLabel);
+  const rawSpace = spaceLabel && spaceLabel !== "Other" ? spaceLabel : (item.place || item.spot?.label || spaceLabel);
   const metaLine = [rawSpace, prog].filter(Boolean).join(" · ");
   const hasSteps = Boolean(item.steps?.length > 0);
   const expanded = Boolean(hasSteps && view.expanded?.has(item.sessionId));
@@ -1038,7 +1085,7 @@ function memo(view, t, tone, s, focus, sx, sy, W, H, now, bandTop = BAND, spaceL
         .text_size(11).font_family(FONT).font_semibold().text_color(t.chipMuted)
         .on_mouse_down("left", stopLeft)
         .on_click((_e, cx) => { cx?.stop_propagation?.(); view.closeMemo?.(cx); })
-        .tooltip("关闭浮卡 (Esc)")
+        .tooltip("Close (Esc)")
         .child("✕")))
     .when(Boolean(metaLine), (el) => el.child(div().text_size(10).font_family(FONT).text_color(t.chipMuted)
       .truncate().child(metaLine)))
@@ -1058,26 +1105,26 @@ function memo(view, t, tone, s, focus, sx, sy, W, H, now, bandTop = BAND, spaceL
       .text_size(10).font_family(FONT).font_semibold().text_color(t.chipMuted)
       .on_mouse_down("left", stopLeft)
       .on_click((_e, cx) => { cx?.stop_propagation?.(); view.toggleSteps?.(item, cx); })
-      .child(expanded ? "收起步骤" : `${item.steps.length} 个步骤 · 点击展开`)))
+      .child(expanded ? "Collapse steps" : `${item.steps.length} steps · Expand`)))
     .child(div().flex().items_center().gap(6).pt(flatBottom ? 1 : 3).flex_none()
       .child(div().id("o-memo-open").px(7).py(3).rounded(6).cursor_pointer()
         .bg(t.accent).hover((st) => st.opacity(0.9))
         .text_size(10).font_family(FONT).font_semibold().text_color(accentText)
         .on_mouse_down("left", stopLeft)
         .on_click((_e, cx) => { cx?.stop_propagation?.(); view.goTo?.(item, cx); cx?.notify?.(); })
-        .child("↩ 打开"))
+        .child("↩ Open"))
       .when(showLinks, (el) => el.child(div().id("o-memo-links").px(7).py(3).rounded(6).cursor_pointer()
         .bg(t.hover).border(1).border_color(t.line).hover((st) => st.bg(t.line))
         .text_size(10).font_family(FONT).font_semibold().text_color(t.chipText)
         .on_mouse_down("left", stopLeft)
         .on_click((_e, cx) => { cx?.stop_propagation?.(); view.openLinks?.(`card-${item.sessionId}`, cx); })
-        .child("⌘↩ 链接")))
+        .child("⌘↩ Links")))
       .when(showAck, (el) => el.child(div().id("o-memo-ack").px(7).py(3).rounded(6).cursor_pointer()
         .bg(t.hover).border(1).border_color(t.line).hover((st) => st.bg(t.line))
         .text_size(10).font_family(FONT).font_semibold().text_color(t.chipText)
         .on_mouse_down("left", stopLeft)
         .on_click((_e, cx) => { cx?.stop_propagation?.(); view.acknowledge?.(item, cx); view.camFocus = false; cx?.notify?.(); })
-        .child("⌫ 已读"))));
+        .child("⌫ Mark read"))));
 }
 
 const FENCE = /^\s*(?:```|~~~)/;

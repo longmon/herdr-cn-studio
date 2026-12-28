@@ -114,13 +114,13 @@ function readPlace(terminal) {
 
 function statusMeta(t, status) {
   if (status === "blocked") {
-    return { kind: "needs", color: t.needs, label: "等你回", pulse: true, period: 1000, minOpacity: 0.28 };
+    return { kind: "needs", color: t.needs, label: "Needs you", pulse: true, period: 1000, minOpacity: 0.28 };
   }
   if (status === "working") {
-    return { kind: "working", color: t.working, label: "开发中", pulse: true, period: 1200, minOpacity: 0.35 };
+    return { kind: "working", color: t.working, label: "Working", pulse: true, period: 1200, minOpacity: 0.35 };
   }
   if (status === "done") {
-    return { kind: "done", color: t.done, label: "已完成", pulse: false };
+    return { kind: "done", color: t.done, label: "Done", pulse: false };
   }
   if (status === "idle") {
     return { kind: "idle", color: t.idle, label: "", pulse: false };
@@ -149,7 +149,7 @@ function vectorIcon(kind, color, size = 12) {
 const DEMO_PANE = {
   pane: "demo",
   terminal: null,
-  title: "云账单对账重构",
+  title: "Billing Index Refactor",
   name: null,
   cwd: null,
   branch: "feat/reconcile",
@@ -202,7 +202,7 @@ export default class StudioPane extends View {
     const topic = typeof place?.topic === "string" ? place.topic.trim() : "";
     if (topic) return topic;
     if ((p.program?.agent || p.program?.shell) && p.program?.name) return p.program.name;
-    return (typeof p.title === "string" && p.title.trim()) || p.program?.name || "终端";
+    return (typeof p.title === "string" && p.title.trim()) || p.program?.name || "Shell";
   }
 
   actionButton(t, id, kind, tip, active, danger, onClick) {
@@ -243,7 +243,7 @@ export default class StudioPane extends View {
     const defaultTitle = this.titleOf(p, place, tab);
     const title = sessionAlias ?? defaultTitle;
     const titleTip = sessionAlias
-      ? `${sessionAlias}\n原名：${defaultTitle}${p.cwd ? ` · ${p.cwd}` : ""}`
+      ? `${sessionAlias}\nOriginally: ${defaultTitle}${p.cwd ? ` · ${p.cwd}` : ""}`
       : null;
     const keyTag = typeof place?.key === "string" && place.key.trim() && place.key.trim() !== title
       ? place.key.trim()
@@ -311,7 +311,7 @@ export default class StudioPane extends View {
           t,
           `sp-zoom-${pane}`,
           p.zoomed ? "unzoom" : "zoom",
-          p.zoomed ? "还原窗格" : "放大窗格",
+          p.zoomed ? "Restore pane" : "Zoom pane",
           Boolean(p.zoomed),
           false,
           () => run("pane.zoom", { pane }),
@@ -320,7 +320,7 @@ export default class StudioPane extends View {
           t,
           `sp-close-${pane}`,
           "close",
-          "关闭窗格",
+          "Close pane",
           false,
           true,
           () => run("pane.close", { pane }),

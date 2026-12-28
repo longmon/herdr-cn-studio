@@ -1,6 +1,28 @@
 # Changelog
 
-本文件记录 `herdr-cn-studio`（「现代研发室」）的重要版本变更，遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
+Notable changes to **Studio 3D (`herdr-studio-3d`)**, following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [v2.0.0] - 2026-12-28
+
+International major release rebranded as **Studio 3D (`longmon/herdr-studio-3d`)**, ready for the global [Herdr Gallery](https://herdr.dev/layouts) and `awesome-herdr`.
+
+### Added
+
+- **Momentide Brand Wall**: Added a customizable company brand sign mounted on the 0° studio back wall (`mods/studio-office/art/brand/momentide-logo.png`, `brandSign` coordinates in `scene-data.js`, `scene-portrait.js`, and `scene-wide.js`), clickable to open `https://momentide.app`.
+- **Independent 3D Scene Day/Night Auto-Switch**: Toggle only the **3D studio scene** between sunlit **Day** (`06:00–19:00`), warm-lit **Night** (`19:00–06:00`), or **Auto** via the top bar (`studio-bar.theme_next`, `theme_auto`, `theme_light`, `theme_dark`) without altering your terminal or sidebar theme.
+- **Spacious Two-Line Session Cards**: Upgraded the left **Spaces & Sessions** rail (`236px`) with **52px two-line cards**, **34×34 rounded 3D avatars**, native GPUI breathing status pills (`Working`, `Needs you`, `Approve`, `Done`, `Idle`), and live agent/model badges (`Claude`, `Codex · GPT-*`, `Gemini`, `Kimi`).
+- **Two-Way Native Rename Sync**: Native Herdr `tab.rename` / `space.rename` and the sidebar rename button stay synced across `studio-bar`, `studio-pane`, and `studio-office` bubbles.
+- **English-First Documentation & 6-Section `RECIPE.md`**: Rewrote `README.md` (with a concise Chinese summary at the end) and upgraded `RECIPE.md` to the official 6-section English Herdr Gallery blueprint (`What you see`, `How it behaves`, `Built from`, `Watch out`, `Done when`).
+
+### Changed
+
+- **International Rebrand**: Renamed repository target, layout, themes, and key-binding scope from `herdr-cn-studio` / `studio-cn` to **`herdr-studio-3d`** / **`studio-3d`** (`layouts/studio-3d.{json,png}`, `themes/studio-3d-{light,dark}.json`, `keys.json` `"layout:studio-3d"`, `install.sh`, `uninstall.sh`, and mod titles `Studio 3D Bar` / `Studio 3D Office` / `Studio 3D Pane`).
+- **English UI Across Mods**: Localized top bar, sidebar, pane header, status pills (`Needs you`, `Approve`, `Working`, `Done`, `Idle`), tooltips, and interactive card controls to clean English for international Herdr users.
+
+### Fixed
+
+- **Stable Tab & Pane Ordering**: Tabs and panes no longer jump or reorder when agent status changes.
+- **Colleague Memo/Detail Card Interaction**: Fixed clicking on colleagues inside the 3D studio scene so anchored detail/memo cards and quick actions open reliably across docked and PiP views.
 
 ## [v1.0.1] - 2026-12-27
 

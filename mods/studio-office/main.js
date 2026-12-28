@@ -164,24 +164,24 @@ const GRIP_QUIET_MS = 1500;
 export const LOOK_COMMANDS = new Set(["zoom_in", "zoom_out", "zoom_reset", "pan_left", "pan_right", "pan_up", "pan_down"]);
 export const NOTICE_KEY = "studio-cn.notice";
 export const NOTICE_ACT_KEY = "studio-cn.notice-act";
-export const NO_PAGE_FLASH = "页面尚未就绪，请等待扫描完成后重试";
+export const NO_PAGE_FLASH = "Page is not ready yet — wait for the next scan and retry";
 // 现代五态色板（跟随浅色纯净白 / 深色曜石主题切换）。
 const TONE_PALETTE = {
   light: {
-    needs: { band: "#FEF2F2", ink: "#DC2626", dot: "#EF4444", label: "等你回" },
-    approve: { band: "#FFFBEB", ink: "#D97706", dot: "#F59E0B", label: "待确认" },
-    stall: { band: "#F8FAFC", ink: "#667085", dot: "#94A3B8", label: "已停滞" },
-    working: { band: "#EFF6FF", ink: "#2563EB", dot: "#2563EB", label: "开发中" },
-    done: { band: "#ECFDF5", ink: "#059669", dot: "#10B981", label: "已完成" },
-    idle: { band: "#F8FAFC", ink: "#64748B", dot: "#94A3B8", label: "空闲中" },
+    needs: { band: "#FEF2F2", ink: "#DC2626", dot: "#EF4444", label: "Needs you" },
+    approve: { band: "#FFFBEB", ink: "#D97706", dot: "#F59E0B", label: "Approve" },
+    stall: { band: "#F8FAFC", ink: "#667085", dot: "#94A3B8", label: "Stalled" },
+    working: { band: "#EFF6FF", ink: "#2563EB", dot: "#2563EB", label: "Working" },
+    done: { band: "#ECFDF5", ink: "#059669", dot: "#10B981", label: "Done" },
+    idle: { band: "#F8FAFC", ink: "#64748B", dot: "#94A3B8", label: "Idle" },
   },
   dark: {
-    needs: { band: "#2B161C", ink: "#FB7185", dot: "#FB7185", label: "等你回" },
-    approve: { band: "#292114", ink: "#FBBF24", dot: "#FBBF24", label: "待确认" },
-    stall: { band: "#1E2534", ink: "#94A3B8", dot: "#64748B", label: "已停滞" },
-    working: { band: "#152336", ink: "#38BDF8", dot: "#38BDF8", label: "开发中" },
-    done: { band: "#132922", ink: "#34D399", dot: "#34D399", label: "已完成" },
-    idle: { band: "#1B212E", ink: "#94A3B8", dot: "#64748B", label: "空闲中" },
+    needs: { band: "#2B161C", ink: "#FB7185", dot: "#FB7185", label: "Needs you" },
+    approve: { band: "#292114", ink: "#FBBF24", dot: "#FBBF24", label: "Approve" },
+    stall: { band: "#1E2534", ink: "#94A3B8", dot: "#64748B", label: "Stalled" },
+    working: { band: "#152336", ink: "#38BDF8", dot: "#38BDF8", label: "Working" },
+    done: { band: "#132922", ink: "#34D399", dot: "#34D399", label: "Done" },
+    idle: { band: "#1B212E", ink: "#94A3B8", dot: "#64748B", label: "Idle" },
   },
 };
 const TONE = new Proxy({}, { get: (_target, key) => TONE_PALETTE[appearance()][key] });
@@ -195,7 +195,7 @@ const GROUP_COLOR = {
   get working() { return TONE.working.dot; },
   get done() { return TONE.done.dot; },
 };
-const GROUP_TITLE = { attention: "等你回", working: "开发中", done: "已完成" };
+const GROUP_TITLE = { attention: "Needs you", working: "Working", done: "Done" };
 const FONT = "Geist";
 const BODY_FONT = "Geist";
 const FOCUS_WATCH_MS = 100;
@@ -590,20 +590,21 @@ export function linksMenuHeight(count, checklist = false, stop = false) {
 }
 
 // 仅在安装了中文版 deadhd 技能插件时触发；若后续接入原版韩文插件可按需替换。
-export const CHECKLIST_PROMPT = "请使用 deadhd 技能显示当前会话的检查清单。";
-export const CHECKLIST_QUEUED_PROMPT = "请使用 deadhd 技能显示当前会话的检查清单。此请求在前一任务运行时通过开启按钮排队触发；如果任务完成后已无待办事项，请勿开启并只用一句话说明。";
+export const BRAND_URL = "https://momentide.app";
+export const CHECKLIST_PROMPT = "Please use the deadhd skill to show the checklist for this session.";
+export const CHECKLIST_QUEUED_PROMPT = "Please use the deadhd skill to show the checklist for this session. This request was queued while the previous task was running; if nothing remains to do, do not open it and reply in one sentence.";
 
 // A card's links in the order its menu lists them: ticket, pull requests, Slack thread, pages. `hot` is
 // the menu's letter key for the first of each kind.
 export function linksOf(item) {
   const links = [];
-  if (item.jiraKey && JIRA_BROWSE) links.push({ kind: "jira", label: "需求工单", meta: item.jiraKey, url: `${JIRA_BROWSE}${item.jiraKey}`, hot: "j" });
-  (item.prLinks ?? []).forEach((pr, i) => links.push({ kind: "pr", label: "合并请求", meta: pr.tag, url: pr.url, hot: i === 0 ? "p" : null }));
+  if (item.jiraKey && JIRA_BROWSE) links.push({ kind: "jira", label: "Ticket", meta: item.jiraKey, url: `${JIRA_BROWSE}${item.jiraKey}`, hot: "j" });
+  (item.prLinks ?? []).forEach((pr, i) => links.push({ kind: "pr", label: "Pull request", meta: pr.tag, url: pr.url, hot: i === 0 ? "p" : null }));
   if (item.slack && SLACK_ARCHIVES) {
-    links.push({ kind: "slack", label: "讨论串", meta: item.lane ? `${item.lane} 频道` : null,
+    links.push({ kind: "slack", label: "Thread", meta: item.lane ? `#${item.lane}` : null,
       url: `${SLACK_ARCHIVES}${item.slack.channel}/p${item.slack.ts.replace(".", "")}`, hot: "s" });
   }
-  (item.pages ?? []).filter((page) => page.openable).forEach((page, i) => links.push({ kind: "page", label: page.label || "页面", meta: null, url: page.url, hot: i === 0 ? "g" : null }));
+  (item.pages ?? []).filter((page) => page.openable).forEach((page, i) => links.push({ kind: "page", label: page.label || "Page", meta: null, url: page.url, hot: i === 0 ? "g" : null }));
   return links.filter((link) => link.url);
 }
 
@@ -645,8 +646,8 @@ export function laneParts(group) {
 }
 
 export function emptyText(query, filtering) {
-  if (query) return "未找到匹配会话";
-  return filtering ? "当前筛选暂无内容" : "办公室暂时风平浪静";
+  if (query) return "No matching sessions";
+  return filtering ? "Nothing matches the current filter" : "All quiet in the studio";
 }
 
 export function filterGroups(groups, filter) {
@@ -717,22 +718,22 @@ function minutesOf(ms) {
 
 function shortDuration(ms) {
   const minutes = Math.max(1, Math.floor(ms / 60000));
-  if (minutes < 60) return `${minutes}分`;
-  return `${Math.floor(minutes / 60)}时`;
+  if (minutes < 60) return `${minutes}m`;
+  return `${Math.floor(minutes / 60)}h`;
 }
 
 function agoText(ms) {
   const seconds = Math.max(0, Math.floor(ms / 1000));
-  if (seconds < 60) return "刚刚";
+  if (seconds < 60) return "just now";
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} 分钟前`;
-  return `${Math.floor(minutes / 60)} 小时前`;
+  if (minutes < 60) return `${minutes}m ago`;
+  return `${Math.floor(minutes / 60)}h ago`;
 }
 
 function etaText(eta, now) {
   if (!Number.isFinite(eta)) return null;
   const minutes = Math.ceil((eta - now) / 60000);
-  return minutes > 0 ? `约剩 ${minutes} 分钟` : null;
+  return minutes > 0 ? `~${minutes}m left` : null;
 }
 
 function trailingComponent(path) {
@@ -864,9 +865,9 @@ function edgeFade(side, width) {
 function backgroundLabel(counts) {
   if (!counts) return null;
   const parts = [];
-  if (counts.shells > 0) parts.push(`${counts.shells} 终端`);
-  if (counts.agents > 0) parts.push(`${counts.agents} 智能体`);
-  if (counts.monitors > 0) parts.push(`${counts.monitors} 监控`);
+  if (counts.shells > 0) parts.push(`${counts.shells} ${counts.shells === 1 ? "shell" : "shells"}`);
+  if (counts.agents > 0) parts.push(`${counts.agents} ${counts.agents === 1 ? "agent" : "agents"}`);
+  if (counts.monitors > 0) parts.push(`${counts.monitors} ${counts.monitors === 1 ? "monitor" : "monitors"}`);
   return parts.length ? parts.join(" · ") : null;
 }
 
@@ -1307,12 +1308,12 @@ export default class StudioOffice extends View {
       const programName = clean(a.program?.name) ?? clean(a.app) ?? null;
       const prefix = programName ? `${programName} ` : "";
       const nowLine = a.status === "working"
-        ? `${prefix}正在处理中`
+        ? `${prefix}Working`
         : a.status === "blocked"
-          ? `${prefix}等待你的回复`
+          ? `${prefix}Waiting for your reply`
           : a.status === "done"
-            ? `${prefix}已完成任务`
-            : `${prefix}空闲待命`;
+            ? `${prefix}Finished`
+            : `${prefix}Idle`;
       items.push({
         sessionId,
         pid: null,
@@ -1350,7 +1351,7 @@ export default class StudioOffice extends View {
         eta: null,
         nowLabel: null,
         nowLine,
-        answer: group === "attention" ? "等待你的回复" : null,
+        answer: group === "attention" ? "Waiting for your reply" : null,
         prompt: null,
         replyTail: null,
         lastSentence: null,
@@ -1433,8 +1434,8 @@ export default class StudioOffice extends View {
         raw.agentName,
         raw.name,
         raw.lastPrompt ? clip(raw.lastPrompt, 60) : null,
-      ), 60) ?? "未命名会话";
-      const title = clip(sessionAlias ?? defaultTitle, 60) ?? "未命名会话";
+      ), 60) ?? "Untitled session";
+      const title = clip(sessionAlias ?? defaultTitle, 60) ?? "Untitled session";
 
       const spaceId = spoke?.space ?? raw.spaceId ?? raw.space ?? null;
       const spaceAlias = aliasForSpace(spaceId, aliases);
@@ -1489,12 +1490,12 @@ export default class StudioOffice extends View {
       let answer;
       if (bucket === "stall") {
         const quiet = Math.max(1, minutesOf(now - (raw.lastMeaningfulAt ?? since ?? now)));
-        answer = `已 ${quiet} 分钟无新动态，请检查是否卡住`;
+        answer = `No activity for ${quiet}m — check if stalled`;
       } else if (hasChecklist && (counts?.blocked ?? 0) > 0 && deadhd.blockedAsk) {
         answer = deadhd.blockedAsk;
       } else if (group === "attention") {
         answer = clean(raw.lastAnswer)
-          ?? (raw.waitingFor === "permission prompt" ? "等待权限审批" : "等待你的回复");
+          ?? (raw.waitingFor === "permission prompt" ? "Waiting for approval" : "Waiting for your reply");
       } else {
         answer = clean(raw.lastAnswer) ?? null;
       }
@@ -1812,7 +1813,7 @@ export default class StudioOffice extends View {
     this.seen = [...this.seen, item.ackKey];
     this.saveSeen();
     const key = item.ackKey;
-    if (cx) this.flash(cx, "已标记为已读", { label: "撤销", run: () => {
+    if (cx) this.flash(cx, "Marked as read", { label: "Undo", run: () => {
       this.seen = this.seen.filter((candidate) => candidate !== key);
       this.saveSeen();
     } }, UNDO_MS);
@@ -1855,10 +1856,10 @@ export default class StudioOffice extends View {
     }
     if (!target) {
       const msg = kind === "working"
-        ? "当前没有开发中的会话"
+        ? "No working sessions"
         : kind === "reply"
-          ? "当前没有等待回复的会话"
-          : "当前没有已完成的会话";
+          ? "No sessions waiting for reply"
+          : "No finished sessions";
       this.flash(cx, msg);
       return;
     }
@@ -1925,15 +1926,15 @@ export default class StudioOffice extends View {
         try {
           const result = await exec("/Applications/Orca.app/Contents/Resources/bin/orca",
             ["terminal", "switch", "--terminal", where.handle, "--json"]);
-          if (result.code !== 0) this.flash(later, "未在 Herdr、tmux 或 Orca 中检测到该会话，请先打开对应终端");
+          if (result.code !== 0) this.flash(later, "Session not found in Herdr, tmux, or Orca — open its terminal first");
           else await exec("open", ["-a", "Orca"]);
         } catch {
-          this.flash(later, "未在 Herdr、tmux 或 Orca 中检测到该会话，请先打开对应终端");
+          this.flash(later, "Session not found in Herdr, tmux, or Orca — open its terminal first");
         }
       });
       return;
     }
-    this.flash(cx, "未在 Herdr、tmux 或 Orca 中检测到该会话，请先打开对应终端");
+    this.flash(cx, "Session not found in Herdr, tmux, or Orca — open its terminal first");
   }
 
   pageGroup(item) {
@@ -1953,16 +1954,16 @@ export default class StudioOffice extends View {
 
   openPage(page, cx) {
     if (!page) {
-      this.flash(cx, "暂无可打开的页面，请等待扫描完成后重试");
+      this.flash(cx, "No openable pages yet — wait for the next scan and retry");
       return;
     }
     if (!page.openable) {
-      this.flash(cx, "无法打开此页面，请检查文件是否仍存在");
+      this.flash(cx, "Could not open this page — check if the file still exists");
       return;
     }
     cx.spawn(async (later) => {
       if (!(await openPageFiles(page))) {
-        this.flash(later, "无法打开此页面，请检查文件是否仍存在");
+        this.flash(later, "Could not open this page — check if the file still exists");
         return;
       }
       this.dropPage(page);
@@ -1974,7 +1975,7 @@ export default class StudioOffice extends View {
   openOldestPage(cx) {
     const pages = this.meta?.pages ?? [];
     if (!pages.length) {
-      this.flash(cx, "暂无可打开的页面，请等待扫描完成后重试");
+      this.flash(cx, "No openable pages yet — wait for the next scan and retry");
       return;
     }
     this.openPage(pages[0], cx);
@@ -2063,7 +2064,7 @@ export default class StudioOffice extends View {
       } else if (shift) {
         const page = selected && selected.group !== "done" ? this.progressTarget(selected) : this.pageGroup(selected);
         if (page) this.openPage(page, cx);
-        else this.flash(cx, "此卡片暂无关联页面");
+        else this.flash(cx, "No linked page for this card");
       } else this.goTo(selected, cx);
     } else if (key === "space" && plain && !searching) {
       this.jump(shift ? "done" : "reply", data, cx);
@@ -2122,7 +2123,7 @@ export default class StudioOffice extends View {
       return;
     }
     const value = this.err
-      ? { tone: "err", text: this.err, action: "重试" }
+      ? { tone: "err", text: this.err, action: "Retry" }
       : this.notice
         ? { tone: "note", text: this.notice, action: this.noticeAction?.label ?? null }
         : null;
@@ -2143,7 +2144,7 @@ export default class StudioOffice extends View {
   timeText(item, now) {
     if (item.group === "done") return item.sortDate != null ? agoText(now - item.sortDate) : "";
     if (item.group === "working") return item.eta ?? (item.since != null ? shortDuration(now - item.since) : "");
-    if (item.bucket === "stall") return `静默 ${shortDuration(now - (item.raw.lastMeaningfulAt ?? item.since ?? now))}`;
+    if (item.bucket === "stall") return `Stalled ${shortDuration(now - (item.raw.lastMeaningfulAt ?? item.since ?? now))}`;
     return item.since != null ? shortDuration(now - item.since) : "";
   }
 
@@ -2166,15 +2167,15 @@ export default class StudioOffice extends View {
   trayChips(item) {
     const background = item.group !== "attention" ? backgroundLabel(item.background) : null;
     const loosePR = this.bandTag(item) && !item.spot?.slack ? null : item.prTag;
-    return [item.backgrounded ? "后台" : null, background, loosePR, ...item.extraPRs.slice(0, 1).map((pr) => `+${item.extraPRs.length} ${pr}`)].filter(Boolean);
+    return [item.backgrounded ? "bg" : null, background, loosePR, ...item.extraPRs.slice(0, 1).map((pr) => `+${item.extraPRs.length} ${pr}`)].filter(Boolean);
   }
 
   bandTag(item) {
-    const head = item.spot?.key ?? (item.spot?.slack ? "讨论串" : null);
+    const head = item.spot?.key ?? (item.spot?.slack ? "Thread" : null);
     if (!head) return null;
     const sub = item.spot.slack
-      ? (item.lane ? `${item.lane} 频道` : null)
-      : [item.round ? `第 ${item.round} 轮` : null, item.prTag].filter(Boolean).join(" · ") || null;
+      ? (item.lane ? `#${item.lane}` : null)
+      : [item.round ? `Round ${item.round}` : null, item.prTag].filter(Boolean).join(" · ") || null;
     return { head, sub };
   }
 
@@ -2248,7 +2249,7 @@ export default class StudioOffice extends View {
     return v_flex().id(`steps-${item.sessionId}`).w(g.STEPS_W).flex_none().h_full().py(g.STEPS_PAD).pr(g.STEPS_PAD).pl(g.STEPS_PAD).gap(g.STEPS_GAP)
       .border_l(1).border_color(INK.rule).overflow_y_scroll()
       .child(h_flex().h(g.STEPS_HEAD_H).flex_none().gap(g.STEPS_HEAD_GAP).items_center()
-        .child(div().flex_1().min_w(0).text_size(g.TEXT.stepsHead).font_family(FONT).font_weight(800).text_color(INK.t3).child("步骤"))
+        .child(div().flex_1().min_w(0).text_size(g.TEXT.stepsHead).font_family(FONT).font_weight(800).text_color(INK.t3).child("Steps"))
         .when(Boolean(counter), (element) => element.child(
           div().flex_none().text_size(g.TEXT.stepsCount).font_family(FONT).text_color(INK.t3).child(counter))))
       .children(rows);
@@ -2260,7 +2261,7 @@ export default class StudioOffice extends View {
       const waiting = item.raw.status === "shell";
       if (waiting && item.nowLabel) return { text: `▶ ${item.nowLabel}`, waiting: false, spinner: false };
       if (!waiting && !item.nowLine) return null;
-      return { text: waiting ? "等待后台任务" : item.nowLine, waiting, spinner: !waiting };
+      return { text: waiting ? "Waiting on background task" : item.nowLine, waiting, spinner: !waiting };
     }
     if (item.group === "attention") return { text: item.answer, waiting: false, spinner: false };
     return item.replyTail ? { text: item.replyTail, waiting: false, spinner: false } : null;
@@ -2352,7 +2353,7 @@ export default class StudioOffice extends View {
       .border(1).border_color(INK.line).bg(INK.chrome).cursor_pointer()
       .hover((style) => style.bg(INK.rule))
       .child(div().text_size(g.TEXT.moreCount).font_family(FONT).font_weight(800).text_color(INK.t2).child(`+${count}`))
-      .child(div().text_size(g.TEXT.moreLabel).font_family(FONT).font_bold().text_color(INK.t2).child("项已完成"));
+      .child(div().text_size(g.TEXT.moreLabel).font_family(FONT).font_bold().text_color(INK.t2).child("done"));
   }
 
   stripView(data) {
@@ -2457,7 +2458,7 @@ export default class StudioOffice extends View {
     const showChecklist = Boolean(item.terminal) && item.raw?.t === "s" && !item.hasChecklist;
     const stopId = item.backgrounded ? item.raw.jobId ?? item.where.attachId ?? null : null;
     openOverlay({ mod: "studio-office", kind: "popup", ...(at ? { at } : {}), width: LINKS_W, height: linksMenuHeight(links.length, showChecklist, Boolean(stopId)),
-      props: { role: "links", head: item.jiraKey ?? (item.spot?.slack ? "讨论串" : item.spot?.label ?? "会话"),
+      props: { role: "links", head: item.jiraKey ?? (item.spot?.slack ? "Thread" : item.spot?.label ?? "Session"),
         topic: item.topic ?? item.title ?? null, links, showChecklist, stopId, terminal: item.terminal ?? null,
         working: item.raw?.status === "busy" } });
   }
@@ -2488,7 +2489,7 @@ export default class StudioOffice extends View {
       .on_click((_event, cx) => this.enableChecklist(cx))
       .child(svg("mods/workspace-chrome/file-text.svg").size(14).flex_none().text_color(INK.t2))
       .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(FONT).font_semibold().text_color(INK.t1)
-        .child("显示检查清单"))
+        .child("Show checklist"))
       .when(Boolean(this.error), (el) => el.child(div().flex_none().max_w(110).truncate().text_size(11)
         .font_family(FONT).font_semibold().text_color(TONE.needs.ink).child(this.error)))
       .child(keycap("C"));
@@ -2499,7 +2500,7 @@ export default class StudioOffice extends View {
       .on_click((_event, cx) => this.stopSession(cx))
       .child(svg("mods/studio-office/icons/stop.svg").size(14).flex_none().text_color(TONE.needs.ink))
       .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(FONT).font_semibold().text_color(INK.t1)
-        .child("停止后台会话"))
+        .child("Stop background session"))
       .when(Boolean(this.stopError), (el) => el.child(div().flex_none().max_w(110).truncate().text_size(11)
         .font_family(FONT).font_semibold().text_color(TONE.needs.ink).child(this.stopError)))
       .child(keycap("X"));
@@ -2514,12 +2515,12 @@ export default class StudioOffice extends View {
       .when(showChecklist, (el) => el.child(checklistRow))
       .when(showChecklist && links.length > 0, (el) => el.child(div().h(1).mx(6).my(4).flex_none().bg(INK.rule)))
       .when(links.length === 0, (el) => el.child(h_flex().h(30).px(8).items_center()
-        .child(div().text_size(12).font_family(FONT).font_semibold().text_color(INK.t3).child("暂无关联链接"))))
+        .child(div().text_size(12).font_family(FONT).font_semibold().text_color(INK.t3).child("No links"))))
       .children(links.map((link, index) => row(`link-${index}`, icons[link.kind], link.label, link.meta, link.hot,
         index + offset === this.active, (cx) => open(link, cx))))
       .when(links.length > 0, (el) => el
         .child(div().h(1).mx(6).my(4).flex_none().bg(INK.rule))
-        .child(row("link-copy", "mods/studio-office/icons/copy.svg", "复制全部链接", null, null, false, copy)));
+        .child(row("link-copy", "mods/studio-office/icons/copy.svg", "Copy all links", null, null, false, copy)));
   }
 
   // The links popup's keys: a row's letter runs it, ↑↓ move, ↩ runs the highlighted row, Esc closes.
@@ -2552,7 +2553,7 @@ export default class StudioOffice extends View {
       try { result = await exec("sh", ["-lc", 'hc send "$1" "$2"', "x", terminal, prompt]); } catch {}
       if (!result || result.code !== 0) {
         this.error = (((result?.stderr || result?.stdout) ?? "").trim().replace(/\.$/, ""))
-          || "无法连接终端，请在 Herdr 中聚焦后重试";
+          || "Cannot reach terminal — focus it in Herdr and retry";
         cx.notify();
         return;
       }
@@ -2571,12 +2572,21 @@ export default class StudioOffice extends View {
       try { result = await exec("sh", ["-lc", 'claude stop "$1"', "x", stopId]); } catch {}
       if (!result || result.code !== 0) {
         this.stopError = (((result?.stderr || result?.stdout) ?? "").trim().replace(/\.$/, ""))
-          || "停止失败，请在终端执行 claude stop";
+          || "Failed to stop — run claude stop in the terminal";
         cx.notify();
         return;
       }
       closeOverlay(overlay);
     });
+  }
+
+  openBrandSite(cx) {
+    if (cx?.open_url) {
+      cx.open_url(BRAND_URL);
+      return;
+    }
+    const opener = appWindow()?.platform === "macos" ? "open" : "xdg-open";
+    exec(opener, [BRAND_URL]);
   }
 
   // http(s) goes to the system's URL handler; a local page file (vouched openable by the scanner) to `open`.
@@ -2613,17 +2623,17 @@ export default class StudioOffice extends View {
       .child(div().text_size(g.TEXT.legend).font_family(FONT).font_semibold().text_color(INK.t3).child(label));
     return h_flex().absolute().left(0).right(0).bottom(0).h(g.LEGEND_H).px(g.LEGEND_PAD).gap(g.LEGEND_GAP).items_center()
       .bg(INK.surface).border_t(1).border_color(INK.rule).rounded_bl(12).rounded_br(12).overflow_hidden()
-      .child(item("←→", "选择"))
-      .child(item("↩", "前往"))
-      .child(item("↑↓", "步骤"))
-      .child(item("⌫", "已读"))
-      .child(item("⌘Z", "撤销"))
-      .child(item("空格", "待回复"))
-      .child(item("⇧空格", "已完成"))
-      .child(item("Tab", "待读"))
-      .child(item("⌘↩", "链接"))
-      .child(item("Esc", "返回"))
-      .child(item("?", "快捷键"));
+      .child(item("←→", "Select"))
+      .child(item("↩", "Open"))
+      .child(item("↑↓", "Steps"))
+      .child(item("⌫", "Read"))
+      .child(item("⌘Z", "Undo"))
+      .child(item("Space", "Needs"))
+      .child(item("⇧Space", "Done"))
+      .child(item("Tab", "Unread"))
+      .child(item("⌘↩", "Links"))
+      .child(item("Esc", "Back"))
+      .child(item("?", "Keys"));
   }
 
   // ---- the PiP window ----
@@ -3008,7 +3018,7 @@ export default class StudioOffice extends View {
       .child(at(div().absolute().w(10).h(2).rounded(1).bg(INK.t3), 0))
       .child(at(div().absolute().w(2).h(top ? 7 : 10).rounded(1).bg(INK.t3), 0));
     const grip = at(div().id(`o-pip-grip-${corner}`).absolute().w(PIP_GRIP).h(top ? PIP_GRIP_TOP : PIP_GRIP), 0)
-      .tooltip("拖拽边角缩放（键盘可用 − / =）")
+      .tooltip("Drag corner to resize (or press − / =)")
       .on_mouse_down("left", (event, cx) => {
         cx.stop_propagation();
         this.pipGripDown(corner, event, cx);
@@ -3098,7 +3108,7 @@ export default class StudioOffice extends View {
     return div().id("o-pip-keys").absolute().left(PIP_GRIP + 2).right(PIP_GRIP + 2).bottom(6).h(20).flex().justify_center()
       .child(div().max_w_full().h(20).px(8).flex().items_center().rounded(10).bg(INK.surface).border(1).border_color(INK.line)
         .child(div().min_w(0).truncate().text_size(11).font_family(FONT).font_bold().text_color(INK.t2)
-          .child("⌃⌥D 停靠 · ⌃⌥O 方向 · ⌥←→↑↓ 吸附 · −/= 缩放 · ? 快捷键")));
+          .child("⌃⌥D Dock · ⌃⌥O Orient · ⌥←→↑↓ Snap · −/= Zoom · ? Keys")));
   }
 
   // ---- the office band's chips and the PiP strip ----

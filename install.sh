@@ -1,9 +1,9 @@
 #!/bin/sh
-# install.sh — 独立安装或卸载 herdr-cn-studio（「现代研发室」）到 ~/.config/herdr-app，不触碰已有 cozy-* / cn-* 或内置布局。
-# 支持本地克隆运行与 curl | sh 远程一键安装/卸载。
+# install.sh — Install or uninstall herdr-studio-3d ("Studio 3D") into ~/.config/herdr-app
+# without touching existing layouts or built-ins. Supports local clones and curl | sh.
 set -eu
 
-REPO="${HERDR_STUDIO_REPO:-longmon/herdr-cn-studio}"
+REPO="${HERDR_STUDIO_REPO:-longmon/herdr-studio-3d}"
 REF="${HERDR_STUDIO_REF:-main}"
 TARGET="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 DRY_RUN=0
@@ -16,21 +16,21 @@ usage() {
   cat <<'EOF'
 Usage:
   ./install.sh [options]
-  curl -fsSL https://raw.githubusercontent.com/longmon/herdr-cn-studio/main/install.sh | sh
-  curl -fsSL https://raw.githubusercontent.com/longmon/herdr-cn-studio/main/install.sh | sh -s -- [options]
+  curl -fsSL https://raw.githubusercontent.com/longmon/herdr-studio-3d/main/install.sh | sh
+  curl -fsSL https://raw.githubusercontent.com/longmon/herdr-studio-3d/main/install.sh | sh -s -- [options]
 
 Options:
-  --dry-run        仅预览将要执行的下载/安装/卸载/快捷键合并与校验动作，不实际写入或联网
-  --merge-keys     安全合并 keys.json 中的 "layout:studio-cn" 段至目标 keys.json（自动生成 .bak 备份）
-  --ref <ref>      指定远程安装分支或标签（默认：${HERDR_STUDIO_REF:-main}；支持如 v1.0.0）
-  --target <dir>   指定 Herdr App 配置目录（默认：${HERDR_APP_HOME:-$HOME/.config/herdr-app}）
-  --uninstall      仅卸载 studio-cn 专属布局/主题/模块并安全移除 keys.json 中的 "layout:studio-cn"
-  -h, --help       显示本帮助信息
+  --dry-run        Preview download, install, uninstall, key merge, and check steps without writing or fetching
+  --merge-keys     Safely merge "layout:studio-3d" from keys.json into target keys.json (creates a .bak backup)
+  --ref <ref>      Remote branch or tag to install (default: ${HERDR_STUDIO_REF:-main}, e.g. v1.0.0)
+  --target <dir>   Target Herdr App config directory (default: ${HERDR_APP_HOME:-$HOME/.config/herdr-app})
+  --uninstall      Remove only studio-3d layout, themes, mods, and its "layout:studio-3d" key bindings
+  -h, --help       Show this help message
 
 Environment:
-  HERDR_APP_HOME     覆盖默认目标配置目录
-  HERDR_STUDIO_REPO  覆盖默认远程 GitHub 仓库（默认：longmon/herdr-cn-studio）
-  HERDR_STUDIO_REF   覆盖默认远程分支或标签（默认：main）
+  HERDR_APP_HOME     Override default target config directory
+  HERDR_STUDIO_REPO  Override default GitHub repository (default: longmon/herdr-studio-3d)
+  HERDR_STUDIO_REF   Override default remote branch or tag (default: main)
 EOF
 }
 
@@ -102,12 +102,12 @@ trap 'cleanup; exit 130' INT TERM
 
 is_repo_root() {
   [ -n "$1" ] \
-    && [ -f "$1/layouts/studio-cn.json" ] \
-    && [ -f "$1/themes/studio-cn-light.json" ] \
+    && [ -f "$1/layouts/studio-3d.json" ] \
+    && [ -f "$1/themes/studio-3d-light.json" ] \
     && [ -f "$1/mods/studio-office/mod.json" ]
 }
 
-# 精确判定本地模式：管道执行（curl | sh）时 $0 为 shell 名称，绝不误判当前工作目录为源码目录。
+# Detect local clone accurately: under curl | sh, $0 is the shell name and must never match cwd.
 SCRIPT_DIR=""
 IS_LOCAL=0
 case "$0" in
@@ -138,11 +138,11 @@ remove_keys_section() {
     return 0
   fi
   if [ "$DRY_RUN" -eq 1 ]; then
-    echo "[dry-run] remove \"layout:studio-cn\" from $_keys_file if present (backup to $_keys_file.bak)"
+    echo "[dry-run] remove \"layout:studio-3d\" from $_keys_file if present (backup to $_keys_file.bak)"
     return 0
   fi
   if ! command -v python3 >/dev/null 2>&1; then
-    echo "Warning: python3 not found; please remove \"layout:studio-cn\" from $_keys_file manually." >&2
+    echo "Warning: python3 not found; please remove \"layout:studio-3d\" from $_keys_file manually." >&2
     return 0
   fi
   python3 - "$_keys_file" <<'PY'
@@ -155,26 +155,26 @@ dst_path = Path(sys.argv[1])
 dst = json.loads(dst_path.read_text(encoding="utf-8"))
 if not isinstance(dst, dict):
     raise SystemExit(f"Error: expected JSON object in {dst_path}")
-if "layout:studio-cn" not in dst:
-    print(f'No "layout:studio-cn" entry found in {dst_path}; left untouched.')
+if "layout:studio-3d" not in dst:
+    print(f'No "layout:studio-3d" entry found in {dst_path}; left untouched.')
     raise SystemExit(0)
 
 backup_path = dst_path.with_name(dst_path.name + ".bak")
 shutil.copy2(dst_path, backup_path)
-del dst["layout:studio-cn"]
+del dst["layout:studio-3d"]
 dst_path.write_text(json.dumps(dst, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print(f'Backed up existing keys to {backup_path}')
-print(f'Removed "layout:studio-cn" from {dst_path}')
+print(f'Removed "layout:studio-3d" from {dst_path}')
 PY
 }
 
 do_uninstall() {
-  echo "正在从 $TARGET 卸载 herdr-cn-studio（「现代研发室」）..."
+  echo "Uninstalling herdr-studio-3d (\"Studio 3D\") from $TARGET ..."
   for f in \
-    "$TARGET/layouts/studio-cn.json" \
-    "$TARGET/layouts/studio-cn.png" \
-    "$TARGET/themes/studio-cn-light.json" \
-    "$TARGET/themes/studio-cn-dark.json"; do
+    "$TARGET/layouts/studio-3d.json" \
+    "$TARGET/layouts/studio-3d.png" \
+    "$TARGET/themes/studio-3d-light.json" \
+    "$TARGET/themes/studio-3d-dark.json"; do
     run_cmd rm -f "$f"
   done
   for mod in $MODS; do
@@ -184,7 +184,7 @@ do_uninstall() {
   if [ "$DRY_RUN" -eq 1 ]; then
     echo "[dry-run] Completed uninstall preview for $TARGET"
   else
-    echo "卸载完成！已仅清理 studio-cn 专属文件，其他布局与快捷键未受影响。"
+    echo "Uninstalled studio-3d files only; all other layouts, themes, and key bindings were left untouched."
   fi
 }
 
@@ -230,11 +230,11 @@ else
         exit 1
       fi
     done
-    TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/herdr-cn-studio.XXXXXX")"
+    TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/herdr-studio-3d.XXXXXX")"
     ARCHIVE="$TMP_DIR/source.tar.gz"
-    echo "正在从 GitHub 下载 ${REPO}@${REF} ..."
+    echo "Downloading ${REPO}@${REF} from GitHub ..."
     if ! curl -fsSL "$PRIMARY_URL" -o "$ARCHIVE"; then
-      echo "首选地址下载失败，尝试回退地址: $FALLBACK_URL"
+      echo "Primary download failed, trying fallback URL: $FALLBACK_URL"
       curl -fsSL "$FALLBACK_URL" -o "$ARCHIVE"
     fi
     tar -xzf "$ARCHIVE" -C "$TMP_DIR"
@@ -246,18 +246,18 @@ else
       fi
     done
     if [ -z "$REPO_DIR" ]; then
-      echo "Error: downloaded archive does not contain a valid herdr-cn-studio repository layout" >&2
+      echo "Error: downloaded archive does not contain a valid herdr-studio-3d repository layout" >&2
       exit 1
     fi
   fi
 fi
 
-# 仅操作 studio-cn 专属文件，绝不触碰用户已有的 cozy-* / cn-* 或内置布局
+# Only touch studio-3d files; never modify existing user layouts, cozy-*, cn-*, or built-ins.
 run_cmd mkdir -p "$TARGET/layouts" "$TARGET/themes" "$TARGET/mods"
-run_cmd cp "$REPO_DIR/layouts/studio-cn.json" "$TARGET/layouts/studio-cn.json"
-run_cmd cp "$REPO_DIR/layouts/studio-cn.png" "$TARGET/layouts/studio-cn.png"
-run_cmd cp "$REPO_DIR/themes/studio-cn-light.json" "$TARGET/themes/studio-cn-light.json"
-run_cmd cp "$REPO_DIR/themes/studio-cn-dark.json" "$TARGET/themes/studio-cn-dark.json"
+run_cmd cp "$REPO_DIR/layouts/studio-3d.json" "$TARGET/layouts/studio-3d.json"
+run_cmd cp "$REPO_DIR/layouts/studio-3d.png" "$TARGET/layouts/studio-3d.png"
+run_cmd cp "$REPO_DIR/themes/studio-3d-light.json" "$TARGET/themes/studio-3d-light.json"
+run_cmd cp "$REPO_DIR/themes/studio-3d-dark.json" "$TARGET/themes/studio-3d-dark.json"
 
 for mod in $MODS; do
   run_cmd rm -rf "$TARGET/mods/$mod"
@@ -271,7 +271,7 @@ run_cmd chmod +x \
 
 if [ "$MERGE_KEYS" -eq 1 ]; then
   if [ "$DRY_RUN" -eq 1 ]; then
-    echo "[dry-run] merge keys.json \"layout:studio-cn\" into $TARGET/keys.json (backup to $TARGET/keys.json.bak if exists)"
+    echo "[dry-run] merge keys.json \"layout:studio-3d\" into $TARGET/keys.json (backup to $TARGET/keys.json.bak if exists)"
   else
     python3 - "$REPO_DIR/keys.json" "$TARGET/keys.json" <<'PY'
 import json
@@ -282,8 +282,8 @@ from pathlib import Path
 src_path = Path(sys.argv[1])
 dst_path = Path(sys.argv[2])
 src = json.loads(src_path.read_text(encoding="utf-8"))
-if "layout:studio-cn" not in src:
-    raise SystemExit('Error: "layout:studio-cn" section missing in source keys.json')
+if "layout:studio-3d" not in src:
+    raise SystemExit('Error: "layout:studio-3d" section missing in source keys.json')
 
 if dst_path.exists():
     backup_path = dst_path.with_name(dst_path.name + ".bak")
@@ -295,10 +295,10 @@ if dst_path.exists():
 else:
     dst = {}
 
-dst["layout:studio-cn"] = src["layout:studio-cn"]
+dst["layout:studio-3d"] = src["layout:studio-3d"]
 dst_path.parent.mkdir(parents=True, exist_ok=True)
 dst_path.write_text(json.dumps(dst, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-print(f'Merged "layout:studio-cn" into {dst_path}')
+print(f'Merged "layout:studio-3d" into {dst_path}')
 PY
   fi
 fi
@@ -322,12 +322,12 @@ fi
 
 if [ "$DRY_RUN" -eq 0 ]; then
   echo ""
-  echo "安装完成！请在 Herdr 中切换布局为「现代研发室」(studio-cn)。"
+  echo 'Done! Switch layout to "Studio 3D" (studio-3d) via Ctrl+Shift+L in Herdr App.'
   if [ "$MERGE_KEYS" -eq 0 ]; then
     if [ "$IS_LOCAL" -eq 1 ]; then
-      echo "提示：如需启用专属快捷键，请执行 ./install.sh --merge-keys，或手动合并 $REPO_DIR/keys.json 中的 \"layout:studio-cn\" 段至 $TARGET/keys.json。"
+      echo "Tip: run ./install.sh --merge-keys to enable Studio 3D shortcuts, or merge \"layout:studio-3d\" from $REPO_DIR/keys.json into $TARGET/keys.json."
     else
-      echo "提示：如需启用专属快捷键，请执行："
+      echo "Tip: to enable Studio 3D shortcuts, run:"
       echo "  curl -fsSL https://raw.githubusercontent.com/${REPO}/${REF}/install.sh | sh -s -- --ref ${REF} --merge-keys"
     fi
   fi

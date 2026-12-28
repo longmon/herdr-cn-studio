@@ -607,58 +607,36 @@ function renderOrthoRoom(spec, theme) {
     parts.push(`<rect x="${f(px + 3.5)}" y="${f(py + 3.5)}" width="${pw - 7}" height="${ph - 7}" rx="4.5" fill="none" stroke="${p.rim}" stroke-width="1" stroke-opacity="0.85"/>`);
   });
 
-  // 绘制高级现代科技双棱镜交错立体公司 LOGO 形象标（纯矢量几何路径，零 <text>）
-// 以 (cx, cy) 为整组 LOGO（徽标 + 抽象几何品牌横幅）的视觉中心
-function drawCompanyLogo(parts, ctx, D, cx, cy, scale = 1) {
-  const s = scale;
-  // 暗色模式：柔和克制的青白色洗墙背光光晕
-  if (D) {
-    const gHalo = ctx.rad(cx, cy, 52 * s, [
-      ["0", "#38BDF8", 0.26],
-      ["0.48", "#7DD3FC", 0.11],
-      ["1", "#38BDF8", 0],
+  // 公司形象墙背光与底座牌（清空旧假棱镜，保留纯净木格栅墙板，为真实 Momentide Logo + momentide.app 留位）
+  // 暗色模式：柔和暖橙白/暖珊瑚洗墙背光（#FDBA74 / #FB923C，与 Momentide 暖橙粘土吉祥物绝配）
+  function drawBrandGlow(cx, cy, rx, ry) {
+    if (!D) return;
+    const gHalo = ctx.rad(cx, cy, Math.max(rx, ry) * 1.15, [
+      ["0", "#FDBA74", 0.30],
+      ["0.42", "#FB923C", 0.14],
+      ["0.76", "#FB923C", 0.04],
+      ["1", "#FB923C", 0],
     ]);
-    parts.push(`<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(60 * s)}" ry="${f(20 * s)}" fill="${gHalo}"/>`);
+    parts.push(`<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(rx)}" ry="${f(ry)}" fill="${gHalo}"/>`);
   }
-  const ox = f(cx - 46 * s);
-  const oy = f(cy - 13 * s);
-  const gMetal = ctx.lin(0, 0, 26, 26, D ? [["0", "#F8FAFC"], ["1", "#94A3B8"]] : [["0", "#0F172A"], ["1", "#334155"]]);
-  const gAccent = ctx.lin(2, 0, 26, 26, D ? [["0", "#7DD3FC"], ["1", "#38BDF8"]] : [["0", "#2563EB"], ["1", "#60A5FA"]]);
-  const gEdge = ctx.lin(0, 0, 26, 0, D ? [["0", "#FFFFFF"], ["1", "#BAE6FD"]] : [["0", "#60A5FA"], ["1", "#93C5FD"]]);
-  const gBar = ctx.lin(34, 6, 92, 14, D ? [["0", "#F1F5F9"], ["1", "#CBD5E1"]] : [["0", "#1E293B"], ["1", "#334155"]]);
-  const shCol = D ? "#020617" : "#0F172A";
-  const shOp = D ? "0.42" : "0.22";
 
-  // 立体折棱几何图形（相对局部坐标 0..92 × 0..26）
-  const shapes = (fillMain, fillAcc, fillHi, fillBar, isShadow = false) => {
-    const out = [];
-    // 外六棱镜左翼（CNC 倒角折带）
-    out.push(`<polygon points="13,1 3,6.8 3,19.2 13,25 13,19.8 7.5,16.6 7.5,9.4 13,6.2" fill="${fillMain}"/>`);
-    // 外六棱镜右翼（科技钴蓝/冰青发光主棱面）
-    out.push(`<polygon points="13,1 23,6.8 23,19.2 13,25 13,19.8 18.5,16.6 18.5,9.4 13,6.2" fill="${fillAcc}"/>`);
-    // 中心交错双斜切光带（形成强识别度的双棱镜立体立方隐喻）
-    out.push(`<polygon points="13,7.2 18.2,10.2 13,13.2 7.8,10.2" fill="${fillHi}"${isShadow ? "" : ` opacity="${D ? "0.95" : "0.90"}"`}/>`);
-    out.push(`<polygon points="13,13.6 17.6,11.0 17.6,16.2 13,18.8" fill="${fillMain}"${isShadow ? "" : ' opacity="0.92"'}/>`);
-    out.push(`<polygon points="13,13.6 8.4,11.0 8.4,16.2 13,18.8" fill="${fillAcc}"${isShadow ? "" : ' opacity="0.92"'}/>`);
-    if (!isShadow) {
-      // 核心锐利钻石高光点
-      out.push(`<polygon points="13,8.6 15.2,10.2 13,11.8 10.8,10.2" fill="#FFFFFF" opacity="${D ? "0.92" : "0.85"}"/>`);
-    }
-    // 右侧抽象品牌标识横幅（纯几何圆角块，零 <text>）
-    out.push(`<rect x="33" y="6.8" width="22" height="5.2" rx="1.6" fill="${fillBar}"/>`);
-    out.push(`<rect x="58" y="6.8" width="24" height="5.2" rx="1.6" fill="${fillBar}"${isShadow ? "" : ' opacity="0.92"'}/>`);
-    out.push(`<rect x="85" y="6.8" width="5.6" height="5.2" rx="1.5" fill="${fillAcc}"/>`);
-    // 下排极简品牌副标短线
-    out.push(`<rect x="33" y="15.8" width="14" height="2.4" rx="1.1" fill="${fillBar}"${isShadow ? "" : ` opacity="${D ? "0.52" : "0.42"}"`}/>`);
-    out.push(`<rect x="50" y="15.8" width="20" height="2.4" rx="1.1" fill="${fillBar}"${isShadow ? "" : ` opacity="${D ? "0.46" : "0.36"}"`}/>`);
-    out.push(`<rect x="73" y="15.8" width="11" height="2.4" rx="1.1" fill="${fillAcc}"${isShadow ? "" : ` opacity="${D ? "0.68" : "0.58"}"`}/>`);
-    return out.join("");
-  };
+  // wide / landscape 精致哑光底座牌背板（精确对齐 brandSign: { cx, cy, w, h }）
+  function drawBrandPlaque(cx, cy, w = 188, h = 46) {
+    const x = cx - w / 2;
+    const y = cy - h / 2;
+    drawBrandGlow(cx, cy, w * 0.64, h * 0.92);
+    // 投墙柔和阴影
+    parts.push(`<rect x="${f(x + 1.2)}" y="${f(y + 2.4)}" width="${f(w)}" height="${f(h)}" rx="6.5" fill="${D ? "#06080E" : "#4A5260"}" opacity="${D ? "0.48" : "0.14"}"/>`);
+    // 哑光外框与实木/象牙背板
+    const gPlaque = ctx.lin(
+      x, y, x, y + h,
+      D ? [["0", "#2A211E"], ["0.55", "#211A18"], ["1", "#191413"]] : [["0", "#FDFBF7"], ["0.55", "#F8F4EC"], ["1", "#F0E9DD"]],
+    );
+    parts.push(`<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" rx="6" fill="${gPlaque}" stroke="${D ? "#644C3F" : "#CCB496"}" stroke-width="1.15"/>`);
+    // 内倒角高光线（提升木饰面与灯箱精致感）
+    parts.push(`<rect x="${f(x + 1.5)}" y="${f(y + 1.5)}" width="${f(w - 3)}" height="${f(h - 3)}" rx="4.8" fill="none" stroke="${D ? "#FDBA74" : "#FFFFFF"}" stroke-opacity="${D ? "0.22" : "0.78"}" stroke-width="0.75"/>`);
+  }
 
-  // 先绘右下方微偏投墙柔和阴影，再绘立体金属主体
-  parts.push(`<g transform="translate(${f(Number(ox) + 1.4 * s)} ${f(Number(oy) + 2.0 * s)}) scale(${s})" opacity="${shOp}">${shapes(shCol, shCol, shCol, shCol, true)}</g>`);
-  parts.push(`<g transform="translate(${ox} ${oy}) scale(${s})">${shapes(gMetal, gAccent, gEdge, gBar, false)}</g>`);
-}
   // 竖版中段：完整浅橡木竖格栅公司 LOGO 形象墙（位于 help-desk 上方，零遮挡上方豆袋/茶几！）
   if (Z.logoWall) {
     const lw = Z.logoWall;
@@ -672,8 +650,8 @@ function drawCompanyLogo(parts, ctx, D, cx, cy, scale = 1) {
       parts.push(`<rect x="${f(sx + 2.8)}" y="${f(y)}" width="0.8" height="${h}" fill="${D ? "#292630" : "#C7AB86"}"/>`);
     }
     parts.push(`<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="1.5" fill="${D ? "#4C4752" : "#EFE0C5"}" opacity="0.72"/>`);
-    // 居正中挂立体双棱镜公司 LOGO
-    drawCompanyLogo(parts, ctx, D, x + w / 2, y + h / 2 - 1, 1.04);
+    // 夜晚柔和暖橙白洗墙背光（亮色保持清爽白橡木竖格栅墙板）
+    drawBrandGlow(x + w / 2, y + h / 2, w * 0.56, h * 0.88);
   }
 
   // 4. 窗光柔射地板（严格对齐每扇 window）
@@ -742,7 +720,7 @@ function drawCompanyLogo(parts, ctx, D, cx, cy, scale = 1) {
       }
       parts.push(`<rect x="${wf.x}" y="-84" width="${wf.w}" height="1.5" fill="${D ? "#4C4752" : "#EFE0C5"}" opacity="0.7"/>`);
     } else if (wf.kind === "logo") {
-      drawCompanyLogo(parts, ctx, D, wf.x, wf.y, wf.scale ?? 1);
+      drawBrandPlaque(wf.x, wf.y, 188, 46);
     } else if (wf.kind === "screen") {
       parts.push(`<rect x="${wf.x}" y="-76" width="${wf.w}" height="32" rx="2" fill="${D ? "#0F131D" : "#28303D"}"/>`);
       parts.push(`<rect x="${wf.x + 2.5}" y="-73.5" width="${wf.w - 5}" height="27" rx="1" fill="${D ? "#131C30" : "#1D263B"}"/>`);
@@ -805,12 +783,30 @@ function drawCompanyLogo(parts, ctx, D, cx, cy, scale = 1) {
   return { svg, room, vbW, vbH, outW, outH };
 }
 
+function computeBrandSign(spec) {
+  if (spec.zones?.logoWall) {
+    const lw = spec.zones.logoWall;
+    return {
+      cx: f((lw.c + lw.w / 2) * PROJ.cx),
+      cy: f(lw.i * PROJ.iy + lw.h / 2),
+      w: f(lw.w * PROJ.cx),
+      h: f(lw.h),
+    };
+  }
+  const logoWf = spec.wallFeatures?.find((wf) => wf.kind === "logo");
+  if (logoWf) {
+    return { cx: f(logoWf.x), cy: f(logoWf.y), w: 188, h: 46 };
+  }
+  return null;
+}
+
 function buildOne(spec) {
   const light = renderOrthoRoom(spec, "light");
   const dark = renderOrthoRoom(spec, "dark");
   const room = light.room;
   const view = [room[0] + 6, room[1] + 6, room[2] - 6, room[3] - 10];
   const keep = computeKeep(spec.desks, spec.help.spots, spec.lounge.stand, spec.lounge.seats, [spec.help.sign, spec.lounge.sign], view);
+  const brandSign = computeBrandSign(spec);
   const data = {
     T,
     H,
@@ -823,6 +819,7 @@ function buildOne(spec) {
     help: spec.help,
     lounge: spec.lounge,
     decor: spec.decor.map(({ s, c, i, z, key }) => ({ s, c, i, z, key })),
+    ...(brandSign ? { brandSign } : {}),
     room,
     view,
     keep,
@@ -839,7 +836,7 @@ function buildOne(spec) {
   writeFileSync(join(ROOT, `mods/studio-office/art/light/${spec.roomSprite}.svg`), light.svg, "utf8");
   writeFileSync(join(ROOT, `mods/studio-office/art/dark/${spec.roomSprite}.svg`), dark.svg, "utf8");
   const ratio = spec.roomSprite === "room-portrait" ? `H/W=${(light.vbH / light.vbW).toFixed(3)}` : `W/H=${(light.vbW / light.vbH).toFixed(3)}`;
-  console.log(`BAKED ${spec.roomSprite}: ${spec.cols}x${spec.rows} tiles | viewBox="${room[0]} ${room[1]} ${light.vbW} ${light.vbH}" (${light.outW}x${light.outH}, ${ratio}) | keep=${JSON.stringify(keep)}`);
+  console.log(`BAKED ${spec.roomSprite}: ${spec.cols}x${spec.rows} tiles | viewBox="${room[0]} ${room[1]} ${light.vbW} ${light.vbH}" (${light.outW}x${light.outH}, ${ratio}) | keep=${JSON.stringify(keep)} | brandSign=${JSON.stringify(brandSign)}`);
 }
 
 mkdirSync(join(ROOT, "mods/studio-office/art/light"), { recursive: true });
