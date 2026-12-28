@@ -2,7 +2,7 @@
 
 A modern 3D studio layout and theme suite for [Herdr](https://herdr.dev) that pairs a collapsible two-level `Spaces & Sessions` rail (with spacious 52px cards and 34px 3D avatars) with a 3-mode adaptive 0° orthographic studio inhabited by 24 unique 3D blind-box colleagues, independent scene Day/Night switching, and live 5-agent integration.
 
-![Studio 3D](preview.png)
+![Studio 3D — Dark Theme & Night Studio](preview.png)
 
 ## What you see
 

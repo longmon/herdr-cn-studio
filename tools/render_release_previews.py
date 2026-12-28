@@ -1853,7 +1853,14 @@ def render_right_dock_scene(tone: str, out_paths: list[Path]) -> None:
 def render_bottom_wide_scene(tone: str, out_path: Path) -> None:
     p = load_palette(tone)
     canvas = Image.new("RGBA", (W_OUT, H_OUT), p["chrome"])
-    render_topbar(canvas, p, tone, dock_active="bottom", orient_label="Ultra-Wide", daynight_label="Auto")
+    render_topbar(
+        canvas,
+        p,
+        tone,
+        dock_active="bottom",
+        orient_label="Ultra-Wide",
+        daynight_label="Night" if tone == "dark" else "Auto",
+    )
 
     pad_x, pad_y, gap = 8, 6, 8
     body_top = 40 + pad_y
@@ -1868,7 +1875,11 @@ def render_bottom_wide_scene(tone: str, out_path: Path) -> None:
     render_terminal_pane(canvas, term_box, p, tone, compact=True)
 
     scene = _load_scene_module("scene-wide.js")
-    dock_chips = [("#2563EB", "Working 4"), ("#EF4444", "Needs you 2"), ("#10B981", "Done 3")]
+    dock_chips = [
+        ("#2563EB" if tone == "light" else "#38BDF8", "Working 4"),
+        ("#EF4444" if tone == "light" else "#FB7185", "Needs you 2"),
+        ("#10B981" if tone == "light" else "#34D399", "Done 3"),
+    ]
     stage = _draw_office_stage(
         scene=scene,
         tone=tone,
@@ -1885,17 +1896,22 @@ def render_bottom_wide_scene(tone: str, out_path: Path) -> None:
 
 
 def main() -> int:
-    render_right_dock_scene(
-        "light",
-        [REPO_ROOT / "preview.png", REPO_ROOT / "layouts" / "studio-3d.png"],
-    )
+    # 优先使用 Dark 模式作为主预览图与默认视觉展示
     render_right_dock_scene(
         "dark",
-        [REPO_ROOT / "assets" / "preview-dark.png"],
+        [
+            REPO_ROOT / "preview.png",
+            REPO_ROOT / "layouts" / "studio-3d.png",
+            REPO_ROOT / "assets" / "preview-dark.png",
+        ],
     )
     render_bottom_wide_scene(
-        "light",
+        "dark",
         REPO_ROOT / "assets" / "preview-bottom.png",
+    )
+    render_right_dock_scene(
+        "light",
+        [REPO_ROOT / "assets" / "preview-light.png"],
     )
 
     for fp in (
@@ -1903,8 +1919,10 @@ def main() -> int:
         REPO_ROOT / "layouts" / "studio-3d.png",
         REPO_ROOT / "assets" / "preview-dark.png",
         REPO_ROOT / "assets" / "preview-bottom.png",
+        REPO_ROOT / "assets" / "preview-light.png",
     ):
         with Image.open(fp) as im:
+            im.load()
             sz_kb = fp.stat().st_size / 1024.0
             print(f"{fp.relative_to(REPO_ROOT)}: {im.size} {im.mode} {sz_kb:.1f} KB")
     return 0

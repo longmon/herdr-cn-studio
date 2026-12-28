@@ -7,7 +7,7 @@
 ![Scene](https://img.shields.io/badge/Scene-Day%2FNight_Auto-38BDF8?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-64748B?style=flat-square)
 
-![Studio 3D](preview.png)
+![Studio 3D — Dark Theme & Night Studio](preview.png)
 
 ## Highlights
 
@@ -19,9 +19,13 @@
 
 ## Previews
 
-| Dark Theme & Night Studio (`studio-3d-dark`) | Bottom 4:1 Ultra-Wide Panorama (`office-bottom`) |
-| :---: | :---: |
-| ![Dark theme and night studio preview](assets/preview-dark.png) | ![Bottom ultra-wide panorama preview](assets/preview-bottom.png) |
+### Bottom 4:1 Ultra-Wide Panorama (Dark)
+
+![Studio 3D bottom ultra-wide dark panorama](assets/preview-bottom.png)
+
+### Light Theme & Day Studio
+
+![Studio 3D light theme and day studio](assets/preview-light.png)
 
 ## Install
 
@@ -165,9 +169,10 @@ herdr-studio-3d/
 │   ├── test_slice_work_frames.py      # 2×2 typing frame registration tests
 │   └── test_slice_walk_frames.py      # 3×2 4-way walk slicer & mirror tests
 ├── assets/
-│   ├── preview-dark.png               # Dark theme & night studio screenshot
-│   └── preview-bottom.png             # Bottom 4:1 ultra-wide panorama screenshot
-├── preview.png                        # Hero light-mode screenshot
+│   ├── preview-bottom.png             # Bottom 4:1 ultra-wide dark panorama screenshot
+│   ├── preview-light.png              # Light theme & day studio screenshot
+│   └── preview-dark.png               # Dark theme & night studio copy (for external links)
+├── preview.png                        # Hero dark-mode screenshot (Dark Theme & Night Studio)
 ├── RECIPE.md                          # Official Herdr Gallery / AI agent install blueprint
 ├── install.sh                         # Optional local/remote installer & uninstaller
 ├── uninstall.sh                       # Optional safe uninstaller
