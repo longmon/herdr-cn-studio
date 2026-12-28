@@ -5,7 +5,7 @@
 //   四态停靠协调、PiP 浮窗生命周期、全局快捷键响应与最近终端焦点历史。
 // - "popup"：280×340 轻量账号切换与额度弹窗（读取 mods/studio-bar/cca --porcelain）。
 
-import { View, div, image } from "gpui-kit";
+import { View, div, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import {
   spaces,
@@ -47,6 +47,16 @@ export const FILTER_KEY = "studio-cn.filter";
 export const NOTICE_KEY = "studio-cn.notice";
 export const NOTICE_ACT_KEY = "studio-cn.notice-act";
 export const ACCOUNT_UPDATED_KEY = "studio-cn.account-updated";
+export const DAYNIGHT_KEY = "studio-cn.daynight";
+export const DAYNIGHT_MODES = ["auto", "light", "dark"];
+export const DAY_START_HOUR = 6;
+export const NIGHT_START_HOUR = 19;
+export const THEME_LIGHT = "studio-cn-light";
+export const THEME_DARK = "studio-cn-dark";
+
+const DAYNIGHT_MODE_SET = new Set(DAYNIGHT_MODES);
+const DAYNIGHT_LABELS = { auto: "自动", light: "白天", dark: "黑夜" };
+const DAYNIGHT_CHECK_MS = 60_000;
 
 const DOCK_MODES = new Set(["right", "bottom", "pip", "hidden"]);
 const DOCK_CYCLE = ["right", "bottom", "pip"];
@@ -211,10 +221,42 @@ function readDockLast() {
   return readPref(DOCK_LAST_KEY, DOCK_CYCLE_SET, "right");
 }
 
-function readOrientMode() {
+export function readOrientMode() {
   const fromShared = shared(ORIENT_KEY);
   if (typeof fromShared === "string" && ORIENT_MODES.has(fromShared)) return fromShared;
   return readPref(ORIENT_KEY, ORIENT_MODES, "auto");
+}
+
+export function readDayNightMode() {
+  const fromShared = shared(DAYNIGHT_KEY);
+  if (typeof fromShared === "string" && DAYNIGHT_MODE_SET.has(fromShared)) return fromShared;
+  try {
+    const stored = localStorage.getItem(DAYNIGHT_KEY);
+    if (typeof stored === "string" && DAYNIGHT_MODE_SET.has(stored)) return stored;
+  } catch {}
+  return "auto";
+}
+
+export function writeDayNightMode(mode) {
+  const next = DAYNIGHT_MODE_SET.has(mode) ? mode : "auto";
+  setShared(DAYNIGHT_KEY, next);
+  try {
+    localStorage.setItem(DAYNIGHT_KEY, next);
+  } catch {}
+  return next;
+}
+
+export function resolveDayNightTone(mode, now = new Date()) {
+  if (mode === "light") return "light";
+  if (mode === "dark") return "dark";
+  const date = now instanceof Date ? now : new Date(now);
+  const hour = Number.isFinite(date.getHours()) ? date.getHours() : 12;
+  return hour >= DAY_START_HOUR && hour < NIGHT_START_HOUR ? "light" : "dark";
+}
+
+export function nextDayNightMode(mode) {
+  const idx = DAYNIGHT_MODES.indexOf(DAYNIGHT_MODE_SET.has(mode) ? mode : "auto");
+  return DAYNIGHT_MODES[(idx + 1) % DAYNIGHT_MODES.length];
 }
 
 function savePref(key, value) {
@@ -1227,6 +1269,51 @@ function orientIcon(mode, color) {
       .child(div().size(3).rounded(1.5).bg(color)));
 }
 
+function dayNightIcon(mode, activeTone, color, accentColor = color) {
+  const paint = globalThis.window?.paint_path;
+  const box = div().relative().size(12).flex_none().flex().items_center().justify_center();
+  if (typeof paint === "function") {
+    const path = activeTone === "dark"
+      ? PathBuilder.fill()
+        .move_to(8.4, 1.7)
+        .arc_to(4.6, 4.6, 0, true, false, 8.4, 10.3)
+        .arc_to(4.6, 4.6, 0, false, true, 8.4, 1.7)
+        .close()
+        .build()
+      : PathBuilder.stroke(1.3)
+        .move_to(6, 3.5)
+        .arc_to(2.5, 2.5, 0, false, true, 6, 8.5)
+        .arc_to(2.5, 2.5, 0, false, true, 6, 3.5)
+        .move_to(6, 0.8)
+        .line_to(6, 2.2)
+        .move_to(6, 9.8)
+        .line_to(6, 11.2)
+        .move_to(0.8, 6)
+        .line_to(2.2, 6)
+        .move_to(9.8, 6)
+        .line_to(11.2, 6)
+        .build();
+    box.child(paint(path, color).absolute().left(0).top(0).size_full());
+  } else {
+    box.child(
+      div()
+        .size(activeTone === "dark" ? 8 : 6)
+        .rounded_full()
+        .border(1.5)
+        .border_color(color),
+    );
+  }
+  return box.when(mode === "auto", (el) => el.child(
+    div()
+      .absolute()
+      .right(-0.5)
+      .top(-0.5)
+      .size(3.5)
+      .rounded_full()
+      .bg(accentColor),
+  ));
+}
+
 function settingsIcon(color) {
   const row = (dotLeft) => div().relative().w(12).h(3).flex().items_center()
     .child(div().w_full().h(1.5).rounded(1).bg(color).opacity(0.65))
@@ -1315,6 +1402,7 @@ export default class StudioBar extends View {
 
     this.appliedDock = initialDock;
     this.appliedSpacesRail = initialSpacesRail;
+    this.lastAppliedDayNight = null;
     this.pipOverlayId = null;
     this.pipOpenedAt = 0;
 
@@ -1322,6 +1410,7 @@ export default class StudioBar extends View {
     savePref(DOCK_LAST_KEY, initialDock === "hidden" ? initialLast : initialDock);
     savePref(ORIENT_KEY, initialOrient);
     saveSpacesRail(initialSpacesRail);
+    writeDayNightMode(readDayNightMode());
     // 启动时把持久化自定义名称同步至 shared()，供 studio-office / studio-pane 实时读取
     persistAliases(readAliases());
     setShared(PIP_FLAG_KEY, initialDock === "pip");
@@ -1353,10 +1442,11 @@ export default class StudioBar extends View {
     };
     this.readingAccounts = false;
 
-    if (this.isCheck) return;
+    if (this.isCheck || checking()) return;
 
     this.applyDockLayout(initialDock);
     this.applySpacesRailLayout(initialSpacesRail);
+    this.applyDayNight(readDayNightMode(), false);
 
     cx.spawn(async (later) => {
       for (;;) {
@@ -1368,6 +1458,13 @@ export default class StudioBar extends View {
     cx.timer.every(POLL_MS, (later) => this.pollScan(later));
     cx.timer.every(TICK_MS, (later) => this.tick(later));
     cx.timer.every(ACCOUNT_POLL_MS, (later) => this.pollAccounts(later));
+    cx.timer.every(DAYNIGHT_CHECK_MS, (later) => {
+      if (appWindow()?.visible === false) return;
+      if (readDayNightMode() === "auto") {
+        this.applyDayNight("auto", false);
+        later.notify();
+      }
+    });
     cx.timer.every(PULSE_MS, (later) => {
       if (!this.hasPulseTarget) return;
       this.pulseOn = !this.pulseOn;
@@ -1621,6 +1718,33 @@ export default class StudioBar extends View {
     cx?.notify?.();
   }
 
+  applyDayNight(mode = readDayNightMode(), force = false) {
+    if (this.isCheck || checking()) return;
+    if (!force) {
+      const curLayout = shared("layout");
+      if (typeof curLayout === "string" && curLayout && curLayout !== "studio-cn") return;
+    }
+    const targetTone = resolveDayNightTone(mode, new Date());
+    const currentTone = isDarkHex(theme()?.background) ? "dark" : "light";
+    const now = Date.now();
+    const recentSame = this.lastAppliedDayNight
+      && this.lastAppliedDayNight.tone === targetTone
+      && now - this.lastAppliedDayNight.at < 3000;
+    if (!force && (targetTone === currentTone || recentSame)) return;
+    this.lastAppliedDayNight = { tone: targetTone, at: now };
+    run("app.theme", { name: targetTone === "dark" ? THEME_DARK : THEME_LIGHT });
+  }
+
+  setDayNightMode(mode, cx) {
+    const saved = writeDayNightMode(mode);
+    this.applyDayNight(saved, true);
+    cx?.notify?.();
+  }
+
+  cycleDayNight(cx) {
+    this.setDayNightMode(nextDayNightMode(readDayNightMode()), cx);
+  }
+
   applySpacesRailLayout(open) {
     if (this.isCheck) return;
     run(open ? "layout.show" : "layout.hide", { id: "studio-spaces" });
@@ -1672,6 +1796,22 @@ export default class StudioBar extends View {
     }
     if (cmd === "orient_next") {
       this.cycleOrient(cx);
+      return;
+    }
+    if (cmd === "theme_next") {
+      this.cycleDayNight(cx);
+      return;
+    }
+    if (cmd === "theme_auto") {
+      this.setDayNightMode("auto", cx);
+      return;
+    }
+    if (cmd === "theme_light") {
+      this.setDayNightMode("light", cx);
+      return;
+    }
+    if (cmd === "theme_dark") {
+      this.setDayNightMode("dark", cx);
       return;
     }
     if (cmd === "font_in" || cmd === "font_out" || cmd === "font_reset") {
@@ -2275,6 +2415,34 @@ export default class StudioBar extends View {
       .child(orientIcon(orientMode, t.accent))
       .child(div().whitespace_nowrap().text_size(11).font_weight(600).text_color(t.text).child(orientWord));
 
+    // 白天 / 黑夜 / 自动外观切换胶囊
+    const dayNightMode = readDayNightMode();
+    const activeTone = t.dark ? "dark" : "light";
+    const dayNightWord = DAYNIGHT_LABELS[dayNightMode] ?? DAYNIGHT_LABELS.auto;
+    const activeToneWord = activeTone === "dark" ? "黑夜" : "白天";
+    const themeBtn = h_flex()
+      .id("sb-theme-btn")
+      .h(26)
+      .px(8)
+      .gap(5)
+      .flex_none()
+      .items_center()
+      .rounded(8)
+      .cursor_pointer()
+      .bg(t.surface)
+      .border(1)
+      .border_color(t.border)
+      .hover((h) => h.bg(t.hoverSoft))
+      .role("button")
+      .accessibility_label(`切换外观模式：当前${dayNightWord}`)
+      .tooltip(dayNightMode === "auto"
+        ? `外观模式：自动（06:00–19:00 白天 / 19:00–06:00 黑夜）· 当前：${activeToneWord} · 点击切换 自动 / 白天 / 黑夜`
+        : `外观模式：${dayNightWord} · 当前：${activeToneWord} · 点击切换 自动 / 白天 / 黑夜`)
+      .on_mouse_down("left", stopDrag)
+      .on_click((_e, cx) => this.cycleDayNight(cx))
+      .child(dayNightIcon(dayNightMode, activeTone, t.muted, t.accent))
+      .child(div().whitespace_nowrap().text_size(11).font_weight(600).text_color(t.text).child(dayNightWord));
+
     // 极简账号额度胶囊
     const pillInfo = this.activeAccountSummary();
     const dotCol = quotaColor(pillInfo.pct, t);
@@ -2347,6 +2515,7 @@ export default class StudioBar extends View {
       .gap(6)
       .child(dockSwitch)
       .child(orientBtn)
+      .child(themeBtn)
       .child(acctBtn)
       .child(settingsBtn);
   }
@@ -2566,6 +2735,7 @@ export default class StudioBar extends View {
     return groups.map((group) => {
       const isCollapsed = collapsed.has(group.id);
       const hasAlert = group.alertCount > 0;
+      const hasWorking = !hasAlert && group.workingCount > 0;
       const groupDot = hasAlert
         ? (t.dark ? t.warn : t.blocked)
         : group.workingCount > 0
@@ -2658,7 +2828,22 @@ export default class StudioBar extends View {
             }),
           ))
           .when(hasAlert, (el2) => el2.child(
-            div().size(6).flex_none().rounded_full().bg(groupDot),
+            div()
+              .id(`${prefix}-grp-dot-${group.id}`)
+              .size(6)
+              .flex_none()
+              .rounded_full()
+              .bg(groupDot)
+              .loop("opacity", { from: 1, to: 0.28, period: 950, easing: "ease-in-out" }),
+          ))
+          .when(hasWorking, (el2) => el2.child(
+            div()
+              .id(`${prefix}-grp-wdot-${group.id}`)
+              .size(6)
+              .flex_none()
+              .rounded_full()
+              .bg(t.working)
+              .loop("opacity", { from: 1, to: 0.28, period: 1150, easing: "ease-in-out" }),
           ))
           .child(
             div()
@@ -2669,14 +2854,15 @@ export default class StudioBar extends View {
               .text_size(9)
               .font_family(MONO)
               .font_weight(600)
-              .text_color(hasAlert ? groupDot : t.muted)
+              .text_color(hasAlert ? groupDot : hasWorking ? t.working : t.muted)
               .child(String(group.sessions.length)),
           ));
 
       const sessionRows = group.sessions.map((s) => {
         const dotColor = stateDotColor(s.state);
         const isAlert = s.state === "needs" || s.state === "approve";
-        const showBadge = Boolean(s.badge && s.badge !== "终端");
+        const isWorking = s.state === "working";
+        const showBadge = Boolean(s.badge && s.badge !== "终端" && !isWorking);
         const sessHoverId = `session:${group.id}:${s.key}`;
         const editingSession = this.renaming?.kind === "session" && this.renaming.id === `${group.id}:${s.key}`;
         const isHighlighted = Boolean(s.active || editingSession);
@@ -2734,6 +2920,7 @@ export default class StudioBar extends View {
               )
               .child(
                 div()
+                  .id(`${prefix}-s-dot-${group.id}-${s.key}`)
                   .absolute()
                   .right(-1.5)
                   .bottom(-1.5)
@@ -2741,7 +2928,13 @@ export default class StudioBar extends View {
                   .rounded_full()
                   .border(1.5)
                   .border_color(isHighlighted ? t.selectedBg : (mode === "popup" ? t.raised : t.surface))
-                  .bg(dotColor),
+                  .bg(dotColor)
+                  .when(isWorking || isAlert, (el) => el.loop("opacity", {
+                    from: 1,
+                    to: isAlert ? 0.25 : 0.3,
+                    period: isAlert ? 950 : 1150,
+                    easing: "ease-in-out",
+                  })),
               ),
           )
           .when(editingSession, (el) => el.child(inlineEditor(`${prefix}-edit-s-${group.id}-${s.key}`, this.renaming, 24)))
@@ -2752,7 +2945,7 @@ export default class StudioBar extends View {
                 .min_w(0)
                 .truncate()
                 .text_size(11.5)
-                .font_weight(isHighlighted ? 700 : isAlert ? 600 : 400)
+                .font_weight(isHighlighted ? 700 : isAlert ? 600 : isWorking ? 500 : 400)
                 .text_color(isAlert ? dotColor : isHighlighted ? t.selectedText : t.text)
                 .child(s.title),
             )
@@ -2773,6 +2966,36 @@ export default class StudioBar extends View {
                   placeholder: "输入会话名，留空恢复默认",
                 }, later);
               }),
+            ))
+            .when(isWorking, (el2) => el2.child(
+              h_flex()
+                .id(`${prefix}-s-work-${group.id}-${s.key}`)
+                .flex_none()
+                .h(17)
+                .px(5)
+                .gap(3.5)
+                .items_center()
+                .rounded_full()
+                .bg(isHighlighted ? t.surface : `${t.working}1A`)
+                .border(1)
+                .border_color(isHighlighted ? t.selectedBorder : `${t.working}44`)
+                .child(
+                  div()
+                    .id(`${prefix}-s-wdot-${group.id}-${s.key}`)
+                    .size(4.5)
+                    .flex_none()
+                    .rounded_full()
+                    .bg(t.working)
+                    .loop("opacity", { from: 1, to: 0.25, period: 1000, easing: "ease-in-out" }),
+                )
+                .child(
+                  div()
+                    .whitespace_nowrap()
+                    .text_size(9)
+                    .font_weight(600)
+                    .text_color(t.working)
+                    .child("工作中"),
+                ),
             ))
             .when(showBadge, (el2) => el2.child(
               div()

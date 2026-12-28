@@ -102,11 +102,11 @@ mock.module("gpui-kit", () => ({
   svg: (src) => makeEl("svg", src),
   PathBuilder: {
     fill: () => {
-      const b = { move_to: () => b, line_to: () => b, close: () => b, build: () => ({}) };
+      const b = { move_to: () => b, line_to: () => b, curve_to: () => b, cubic_bezier_to: () => b, arc_to: () => b, close: () => b, build: () => ({}) };
       return b;
     },
     stroke: () => {
-      const b = { move_to: () => b, line_to: () => b, close: () => b, build: () => ({}) };
+      const b = { move_to: () => b, line_to: () => b, curve_to: () => b, cubic_bezier_to: () => b, arc_to: () => b, close: () => b, build: () => ({}) };
       return b;
     },
   },
@@ -145,6 +145,11 @@ const {
   faceIndex,
   buildSpaceSessionTree,
   readSpacesRail,
+  DAYNIGHT_KEY,
+  readDayNightMode,
+  writeDayNightMode,
+  resolveDayNightTone,
+  nextDayNightMode,
 } = await import("../mods/studio-bar/main.js");
 import { LOOK, zoomRange, zoomAt, panBy, panStep, lookCamera } from "../mods/studio-office/zoom.js";
 const {
@@ -816,6 +821,76 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     const focusedGroups = buildSpaceSessionTree(spaceList, [], termList, paneList, [], {}, { focusedTerminal: "ta2-2" });
     const focusedActiveKeys = focusedGroups.flatMap((g) => g.sessions).filter((s) => s.active).map((s) => s.key);
     expect(focusedActiveKeys).toEqual(["ta2-2"]);
+  });
+
+  test("工作中会话与空间分组呼吸提示及 .loop 唯一 ID 校验", () => {
+    const barSrc = readText("mods/studio-bar/main.js");
+    expect(barSrc).toContain("-s-work-");
+    expect(barSrc).toContain("-s-wdot-");
+    expect(barSrc).toContain('"工作中"');
+    expect(barSrc).toContain("-s-dot-");
+    expect(barSrc).toContain("-grp-dot-");
+    expect(barSrc).toContain("-grp-wdot-");
+    expect(barSrc).toContain("s.badge && s.badge !== \"终端\" && !isWorking");
+
+    // 确认每处 .loop("opacity" 所在的链式元素均包含唯一 .id(...)
+    const loopMatches = [...barSrc.matchAll(/\.loop\("opacity"/g)];
+    expect(loopMatches.length).toBeGreaterThanOrEqual(4);
+    for (const m of loopMatches) {
+      const divStart = barSrc.lastIndexOf("div()", m.index);
+      const before = barSrc.slice(divStart >= 0 ? divStart : Math.max(0, m.index - 640), m.index);
+      expect(before).toContain(".id(");
+    }
+  });
+
+  test("白天/黑夜自动与手动切换逻辑及源码契约", () => {
+    const at = (h, m) => {
+      const d = new Date(2026, 11, 28, h, m, 0, 0);
+      return d;
+    };
+    expect(resolveDayNightTone("auto", at(5, 59))).toBe("dark");
+    expect(resolveDayNightTone("auto", at(6, 0))).toBe("light");
+    expect(resolveDayNightTone("auto", at(12, 30))).toBe("light");
+    expect(resolveDayNightTone("auto", at(18, 59))).toBe("light");
+    expect(resolveDayNightTone("auto", at(19, 0))).toBe("dark");
+    expect(resolveDayNightTone("auto", at(23, 30))).toBe("dark");
+
+    expect(resolveDayNightTone("light", at(2, 0))).toBe("light");
+    expect(resolveDayNightTone("dark", at(12, 0))).toBe("dark");
+
+    expect(nextDayNightMode("auto")).toBe("light");
+    expect(nextDayNightMode("light")).toBe("dark");
+    expect(nextDayNightMode("dark")).toBe("auto");
+
+    sharedStore.delete(DAYNIGHT_KEY);
+    localStore.delete(DAYNIGHT_KEY);
+    expect(readDayNightMode()).toBe("auto");
+
+    writeDayNightMode("dark");
+    expect(readDayNightMode()).toBe("dark");
+    expect(sharedStore.get(DAYNIGHT_KEY)).toBe("dark");
+    expect(localStore.get(DAYNIGHT_KEY)).toBe("dark");
+
+    sharedStore.delete(DAYNIGHT_KEY);
+    expect(readDayNightMode()).toBe("dark");
+
+    sharedStore.set(DAYNIGHT_KEY, "invalid-mode");
+    localStore.set(DAYNIGHT_KEY, "invalid-mode");
+    expect(readDayNightMode()).toBe("auto");
+
+    sharedStore.delete(DAYNIGHT_KEY);
+    localStore.delete(DAYNIGHT_KEY);
+
+    const barSrc = readText("mods/studio-bar/main.js");
+    expect(barSrc).toContain("sb-theme-btn");
+    expect(barSrc).toContain('run("app.theme"');
+    expect(barSrc).toContain("studio-cn-light");
+    expect(barSrc).toContain("studio-cn-dark");
+    expect(barSrc).toContain("theme_next");
+    expect(barSrc).toContain("theme_auto");
+    expect(barSrc).toContain("theme_light");
+    expect(barSrc).toContain("theme_dark");
+    expect(barSrc).toContain("if (this.isCheck || checking()) return;");
   });
 
   test("studio-office/main.js 移除 strip 与 scan.sh 轮询并对接共享总线", () => {
