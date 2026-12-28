@@ -265,7 +265,27 @@ export function orthoBackdrop(t, horizonY, H, k, glide = MOVE) {
     .children(seams);
 }
 
-export function appearance() {
+export const DAYNIGHT_KEY = "studio-cn.daynight";
+export const SCENE_TONE_KEY = "studio-cn.scene-tone";
+export const DAY_START_HOUR = 6;
+export const NIGHT_START_HOUR = 19;
+
+/** 仅控制 3D 现代研发室场景的白天/黑夜，不干扰终端与侧栏主题；未设置时回退到 Herdr 全局 theme() 亮度。 */
+export function appearance(now = new Date()) {
+  const mode = shared(DAYNIGHT_KEY);
+  if (mode === "light") return "light";
+  if (mode === "dark") return "dark";
+  if (mode === "auto") {
+    const sharedTone = shared(SCENE_TONE_KEY);
+    if (arguments.length === 0 && (sharedTone === "light" || sharedTone === "dark")) {
+      return sharedTone;
+    }
+    const d = now instanceof Date ? now : new Date(now);
+    const h = d.getHours();
+    return h >= DAY_START_HOUR && h < NIGHT_START_HOUR ? "light" : "dark";
+  }
+  const sharedTone = shared(SCENE_TONE_KEY);
+  if (sharedTone === "light" || sharedTone === "dark") return sharedTone;
   const bg = String(theme()?.background ?? "#ffffff").replace("#", "");
   if (bg.length < 6) return "light";
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(bg.slice(i, i + 2), 16) / 255);

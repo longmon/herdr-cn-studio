@@ -146,6 +146,7 @@ const {
   buildSpaceSessionTree,
   readSpacesRail,
   DAYNIGHT_KEY,
+  SCENE_TONE_KEY,
   readDayNightMode,
   writeDayNightMode,
   resolveDayNightTone,
@@ -171,6 +172,9 @@ const {
   focusAt,
   sayBoxes,
   officeView,
+  appearance,
+  DAYNIGHT_KEY: OFFICE_DAYNIGHT_KEY,
+  SCENE_TONE_KEY: OFFICE_SCENE_TONE_KEY,
   GAIT,
   WALK,
   walkDir,
@@ -881,16 +885,100 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     sharedStore.delete(DAYNIGHT_KEY);
     localStore.delete(DAYNIGHT_KEY);
 
+    expect(SCENE_TONE_KEY).toBe("studio-cn.scene-tone");
+    expect(OFFICE_DAYNIGHT_KEY).toBe("studio-cn.daynight");
+    expect(OFFICE_SCENE_TONE_KEY).toBe("studio-cn.scene-tone");
+
     const barSrc = readText("mods/studio-bar/main.js");
     expect(barSrc).toContain("sb-theme-btn");
-    expect(barSrc).toContain('run("app.theme"');
-    expect(barSrc).toContain("studio-cn-light");
-    expect(barSrc).toContain("studio-cn-dark");
+    expect(barSrc).toContain("SCENE_TONE_KEY");
+    expect(barSrc).toContain("setShared(SCENE_TONE_KEY");
+    expect(barSrc).not.toContain('run("app.theme"');
+    expect(barSrc).not.toContain("writeAppearanceSetting");
+    expect(barSrc).not.toContain("nextAppearanceSettings");
+    expect(barSrc).not.toContain("appearance");
+    expect(barSrc).not.toContain("PathBuilder");
+    expect(barSrc).not.toContain("arc_to");
     expect(barSrc).toContain("theme_next");
     expect(barSrc).toContain("theme_auto");
     expect(barSrc).toContain("theme_light");
     expect(barSrc).toContain("theme_dark");
     expect(barSrc).toContain("if (this.isCheck || checking()) return;");
+  });
+
+  test("场景独立昼夜：全局 theme() 保持暗色时仅切换 studio-office 资产与外观", () => {
+    const savedBg = mockThemeBg;
+    const savedMode = sharedStore.get(OFFICE_DAYNIGHT_KEY);
+    const savedTone = sharedStore.get(OFFICE_SCENE_TONE_KEY);
+    const collectImages = (el, out = []) => {
+      const rec = el?.__rec;
+      if (!rec) return out;
+      if (rec.tag === "image" && typeof rec.src === "string") out.push(rec.src);
+      for (const child of rec.children) collectImages(child, out);
+      return out;
+    };
+    const view = {
+      demo: true,
+      stage: { w: 380, h: 780 },
+      sel: null,
+      camFocus: false,
+      dockMode: () => "right",
+      orientMode: () => "portrait",
+      bandParts: () => ({ pageCount: 0, query: "", searching: false }),
+      timeText: () => "1分",
+      emptyMessage: () => "空",
+    };
+    const items = [
+      { sessionId: "dn-1", group: "working", raw: { cwd: "/demo/a" }, title: "编码", lastSentence: "开发中", viewed: false },
+    ];
+    try {
+      // 全局主题始终为深色（终端与侧栏保持暗色不变）
+      mockThemeBg = "#131720";
+
+      // 1. 强制白天模式
+      sharedStore.set(OFFICE_DAYNIGHT_KEY, "light");
+      sharedStore.set(OFFICE_SCENE_TONE_KEY, "dark");
+      expect(appearance()).toBe("light");
+      const lightImgs = collectImages(officeView(view, items, 10000, { dock: true, scenes: SCENES, orientMode: "portrait" }));
+      expect(lightImgs.some((s) => s.includes("art/light/room-portrait.svg"))).toBe(true);
+      expect(lightImgs.some((s) => s.includes("art/light/people-3d-v2/"))).toBe(true);
+      expect(lightImgs.some((s) => s.includes("art/dark/room-portrait.svg"))).toBe(false);
+
+      // 2. 强制黑夜模式
+      sharedStore.set(OFFICE_DAYNIGHT_KEY, "dark");
+      sharedStore.set(OFFICE_SCENE_TONE_KEY, "light");
+      expect(appearance()).toBe("dark");
+      const darkImgs = collectImages(officeView(view, items, 10000, { dock: true, scenes: SCENES, orientMode: "portrait" }));
+      expect(darkImgs.some((s) => s.includes("art/dark/room-portrait.svg"))).toBe(true);
+      expect(darkImgs.some((s) => s.includes("art/dark/people-3d-v2/"))).toBe(true);
+      expect(darkImgs.some((s) => s.includes("art/light/room-portrait.svg"))).toBe(false);
+
+      // 3. 自动模式：显式时间按 06:00~19:00 切换，无参优先跟随 studio-cn.scene-tone
+      sharedStore.set(OFFICE_DAYNIGHT_KEY, "auto");
+      const at = (h, m) => new Date(2026, 11, 28, h, m, 0, 0);
+      expect(appearance(at(5, 59))).toBe("dark");
+      expect(appearance(at(6, 0))).toBe("light");
+      expect(appearance(at(18, 59))).toBe("light");
+      expect(appearance(at(19, 0))).toBe("dark");
+      sharedStore.set(OFFICE_SCENE_TONE_KEY, "light");
+      expect(appearance()).toBe("light");
+      sharedStore.set(OFFICE_SCENE_TONE_KEY, "dark");
+      expect(appearance()).toBe("dark");
+
+      // 4. 清除两个 key 后回退到 Herdr 全局 theme().background 亮度计算
+      sharedStore.delete(OFFICE_DAYNIGHT_KEY);
+      sharedStore.delete(OFFICE_SCENE_TONE_KEY);
+      mockThemeBg = "#131720";
+      expect(appearance()).toBe("dark");
+      mockThemeBg = "#F7F8FA";
+      expect(appearance()).toBe("light");
+    } finally {
+      mockThemeBg = savedBg;
+      if (savedMode === undefined) sharedStore.delete(OFFICE_DAYNIGHT_KEY);
+      else sharedStore.set(OFFICE_DAYNIGHT_KEY, savedMode);
+      if (savedTone === undefined) sharedStore.delete(OFFICE_SCENE_TONE_KEY);
+      else sharedStore.set(OFFICE_SCENE_TONE_KEY, savedTone);
+    }
   });
 
   test("studio-office/main.js 移除 strip 与 scan.sh 轮询并对接共享总线", () => {

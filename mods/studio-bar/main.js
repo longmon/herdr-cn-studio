@@ -5,7 +5,7 @@
 //   四态停靠协调、PiP 浮窗生命周期、全局快捷键响应与最近终端焦点历史。
 // - "popup"：280×340 轻量账号切换与额度弹窗（读取 mods/studio-bar/cca --porcelain）。
 
-import { View, div, image, PathBuilder } from "gpui-kit";
+import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import {
   spaces,
@@ -48,11 +48,10 @@ export const NOTICE_KEY = "studio-cn.notice";
 export const NOTICE_ACT_KEY = "studio-cn.notice-act";
 export const ACCOUNT_UPDATED_KEY = "studio-cn.account-updated";
 export const DAYNIGHT_KEY = "studio-cn.daynight";
+export const SCENE_TONE_KEY = "studio-cn.scene-tone";
 export const DAYNIGHT_MODES = ["auto", "light", "dark"];
 export const DAY_START_HOUR = 6;
 export const NIGHT_START_HOUR = 19;
-export const THEME_LIGHT = "studio-cn-light";
-export const THEME_DARK = "studio-cn-dark";
 
 const DAYNIGHT_MODE_SET = new Set(DAYNIGHT_MODES);
 const DAYNIGHT_LABELS = { auto: "自动", light: "白天", dark: "黑夜" };
@@ -1269,45 +1268,27 @@ function orientIcon(mode, color) {
       .child(div().size(3).rounded(1.5).bg(color)));
 }
 
-function dayNightIcon(mode, activeTone, color, accentColor = color) {
-  const paint = globalThis.window?.paint_path;
-  const box = div().relative().size(12).flex_none().flex().items_center().justify_center();
-  if (typeof paint === "function") {
-    const path = activeTone === "dark"
-      ? PathBuilder.fill()
-        .move_to(8.4, 1.7)
-        .arc_to(4.6, 4.6, 0, true, false, 8.4, 10.3)
-        .arc_to(4.6, 4.6, 0, false, true, 8.4, 1.7)
-        .close()
-        .build()
-      : PathBuilder.stroke(1.3)
-        .move_to(6, 3.5)
-        .arc_to(2.5, 2.5, 0, false, true, 6, 8.5)
-        .arc_to(2.5, 2.5, 0, false, true, 6, 3.5)
-        .move_to(6, 0.8)
-        .line_to(6, 2.2)
-        .move_to(6, 9.8)
-        .line_to(6, 11.2)
-        .move_to(0.8, 6)
-        .line_to(2.2, 6)
-        .move_to(9.8, 6)
-        .line_to(11.2, 6)
-        .build();
-    box.child(paint(path, color).absolute().left(0).top(0).size_full());
+function dayNightIcon(mode, activeTone, color, surfaceBg, accentColor = color) {
+  const box = div().relative().size(12).flex_none();
+  if (activeTone === "dark") {
+    // 纯 GPUI 双圆遮罩弯月，无外部图形依赖
+    box
+      .child(div().absolute().left(1.5).top(1.5).size(9).rounded_full().bg(color))
+      .child(div().absolute().left(4.5).top(0.5).size(7).rounded_full().bg(surfaceBg));
   } else {
-    box.child(
-      div()
-        .size(activeTone === "dark" ? 8 : 6)
-        .rounded_full()
-        .border(1.5)
-        .border_color(color),
-    );
+    // 纯 GPUI 太阳：中心 5×5 圆 + 四向短光芒
+    box
+      .child(div().absolute().left(3.5).top(3.5).size(5).rounded_full().bg(color))
+      .child(div().absolute().left(5.3).top(0.4).w(1.4).h(2.2).rounded_full().bg(color))
+      .child(div().absolute().left(5.3).top(9.4).w(1.4).h(2.2).rounded_full().bg(color))
+      .child(div().absolute().left(0.4).top(5.3).w(2.2).h(1.4).rounded_full().bg(color))
+      .child(div().absolute().left(9.4).top(5.3).w(2.2).h(1.4).rounded_full().bg(color));
   }
   return box.when(mode === "auto", (el) => el.child(
     div()
       .absolute()
-      .right(-0.5)
-      .top(-0.5)
+      .right(-1)
+      .bottom(-1)
       .size(3.5)
       .rounded_full()
       .bg(accentColor),
@@ -1402,7 +1383,6 @@ export default class StudioBar extends View {
 
     this.appliedDock = initialDock;
     this.appliedSpacesRail = initialSpacesRail;
-    this.lastAppliedDayNight = null;
     this.pipOverlayId = null;
     this.pipOpenedAt = 0;
 
@@ -1446,7 +1426,7 @@ export default class StudioBar extends View {
 
     this.applyDockLayout(initialDock);
     this.applySpacesRailLayout(initialSpacesRail);
-    this.applyDayNight(readDayNightMode(), false);
+    this.applyDayNight(readDayNightMode());
 
     cx.spawn(async (later) => {
       for (;;) {
@@ -1461,7 +1441,7 @@ export default class StudioBar extends View {
     cx.timer.every(DAYNIGHT_CHECK_MS, (later) => {
       if (appWindow()?.visible === false) return;
       if (readDayNightMode() === "auto") {
-        this.applyDayNight("auto", false);
+        this.applyDayNight("auto");
         later.notify();
       }
     });
@@ -1718,26 +1698,17 @@ export default class StudioBar extends View {
     cx?.notify?.();
   }
 
-  applyDayNight(mode = readDayNightMode(), force = false) {
+  applyDayNight(mode = readDayNightMode()) {
     if (this.isCheck || checking()) return;
-    if (!force) {
-      const curLayout = shared("layout");
-      if (typeof curLayout === "string" && curLayout && curLayout !== "studio-cn") return;
-    }
-    const targetTone = resolveDayNightTone(mode, new Date());
-    const currentTone = isDarkHex(theme()?.background) ? "dark" : "light";
-    const now = Date.now();
-    const recentSame = this.lastAppliedDayNight
-      && this.lastAppliedDayNight.tone === targetTone
-      && now - this.lastAppliedDayNight.at < 3000;
-    if (!force && (targetTone === currentTone || recentSame)) return;
-    this.lastAppliedDayNight = { tone: targetTone, at: now };
-    run("app.theme", { name: targetTone === "dark" ? THEME_DARK : THEME_LIGHT });
+    const nextMode = DAYNIGHT_MODE_SET.has(mode) ? mode : "auto";
+    const targetTone = resolveDayNightTone(nextMode, new Date());
+    if (shared(DAYNIGHT_KEY) !== nextMode) setShared(DAYNIGHT_KEY, nextMode);
+    if (shared(SCENE_TONE_KEY) !== targetTone) setShared(SCENE_TONE_KEY, targetTone);
   }
 
   setDayNightMode(mode, cx) {
     const saved = writeDayNightMode(mode);
-    this.applyDayNight(saved, true);
+    this.applyDayNight(saved);
     cx?.notify?.();
   }
 
@@ -2415,11 +2386,14 @@ export default class StudioBar extends View {
       .child(orientIcon(orientMode, t.accent))
       .child(div().whitespace_nowrap().text_size(11).font_weight(600).text_color(t.text).child(orientWord));
 
-    // 白天 / 黑夜 / 自动外观切换胶囊
+    // 3D 办公室场景白天 / 黑夜 / 自动切换胶囊（不影响终端与全局主题）
     const dayNightMode = readDayNightMode();
-    const activeTone = t.dark ? "dark" : "light";
+    const rawSceneTone = shared(SCENE_TONE_KEY);
+    const activeTone = rawSceneTone === "dark" || rawSceneTone === "light"
+      ? rawSceneTone
+      : resolveDayNightTone(dayNightMode);
     const dayNightWord = DAYNIGHT_LABELS[dayNightMode] ?? DAYNIGHT_LABELS.auto;
-    const activeToneWord = activeTone === "dark" ? "黑夜" : "白天";
+    const toneWord = activeTone === "dark" ? "黑夜" : "白天";
     const themeBtn = h_flex()
       .id("sb-theme-btn")
       .h(26)
@@ -2434,13 +2408,11 @@ export default class StudioBar extends View {
       .border_color(t.border)
       .hover((h) => h.bg(t.hoverSoft))
       .role("button")
-      .accessibility_label(`切换外观模式：当前${dayNightWord}`)
-      .tooltip(dayNightMode === "auto"
-        ? `外观模式：自动（06:00–19:00 白天 / 19:00–06:00 黑夜）· 当前：${activeToneWord} · 点击切换 自动 / 白天 / 黑夜`
-        : `外观模式：${dayNightWord} · 当前：${activeToneWord} · 点击切换 自动 / 白天 / 黑夜`)
+      .accessibility_label(`切换研发室场景明暗：当前${dayNightWord}`)
+      .tooltip(`研发室场景：${dayNightWord}（06:00–19:00 白天 / 19:00–06:00 黑夜）· 当前：${toneWord}（仅切换 3D 办公室，不改终端主题）· 点击切换`)
       .on_mouse_down("left", stopDrag)
       .on_click((_e, cx) => this.cycleDayNight(cx))
-      .child(dayNightIcon(dayNightMode, activeTone, t.muted, t.accent))
+      .child(dayNightIcon(dayNightMode, activeTone, t.muted, t.surface, t.accent))
       .child(div().whitespace_nowrap().text_size(11).font_weight(600).text_color(t.text).child(dayNightWord));
 
     // 极简账号额度胶囊
