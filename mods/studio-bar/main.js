@@ -351,15 +351,6 @@ export function faceIndex(key, count = 24) {
   return (h >>> 0) % count;
 }
 
-const SESSION_STATE_RANK = {
-  needs: 0,
-  approve: 1,
-  working: 2,
-  done: 3,
-  idle: 4,
-  shell: 5,
-};
-
 const SESSION_STATE_WORD = {
   needs: "等你回",
   approve: "待确认",
@@ -486,9 +477,13 @@ export function buildSpaceSessionTree(
   };
 
   const tabInfo = new Map();
+  const tabOrderById = new Map();
   for (const space of sList) {
+    let tabIdx = 0;
     for (const tab of space.tabs ?? []) {
       tabInfo.set(tab.id, { space, tab });
+      if (!tabOrderById.has(tab.id)) tabOrderById.set(tab.id, tabIdx);
+      tabIdx += 1;
     }
   }
 
@@ -496,11 +491,16 @@ export function buildSpaceSessionTree(
   const liveTerms = tList.filter((t) => t?.state === "live" && !String(t.address ?? "").includes("/"));
   const agentByAddr = new Map(aList.filter((a) => a?.address).map((a) => [a.address, a]));
   const paneById = new Map(pList.filter((p) => p?.pane).map((p) => [p.pane, p]));
+  const paneOrderById = new Map();
+  const paneOrderByTerm = new Map();
   const paneByTerm = new Map();
   const termLocation = new Map();
 
-  for (const pane of pList) {
+  for (let i = 0; i < pList.length; i += 1) {
+    const pane = pList[i];
+    if (pane?.pane && !paneOrderById.has(pane.pane)) paneOrderById.set(pane.pane, i);
     if (!pane?.terminal) continue;
+    if (!paneOrderByTerm.has(pane.terminal)) paneOrderByTerm.set(pane.terminal, i);
     if (!paneByTerm.has(pane.terminal)) paneByTerm.set(pane.terminal, pane);
     const info = tabInfo.get(pane.tab);
     if (info && !termLocation.has(pane.terminal)) {
@@ -620,6 +620,7 @@ export function buildSpaceSessionTree(
       custom: Boolean(customTitle),
       badge: detectBadge(raw, agent, term, pane),
       elapsed: since ? formatElapsed(now - since) : "",
+      startedAt: Number.isFinite(raw.startedAt) ? raw.startedAt : Number.MAX_SAFE_INTEGER,
       updatedAt,
       active: isActive,
       jumpTarget: {
@@ -774,14 +775,34 @@ export function buildSpaceSessionTree(
   }
 
   const finalGroups = otherGroup.sessions.length > 0 ? [...groups, otherGroup] : groups;
+  const tabOrderOf = (s) => {
+    const tid = s.jumpTarget?.tabId;
+    return tid && tabOrderById.has(tid) ? tabOrderById.get(tid) : Number.MAX_SAFE_INTEGER;
+  };
+  const paneOrderOf = (s) => {
+    const pid = s.jumpTarget?.paneId;
+    if (pid && paneOrderById.has(pid)) return paneOrderById.get(pid);
+    const addr = s.jumpTarget?.terminalAddress;
+    if (addr && paneOrderByTerm.has(addr)) return paneOrderByTerm.get(addr);
+    return Number.MAX_SAFE_INTEGER;
+  };
+  const startedAtOf = (s) => (Number.isFinite(s.startedAt) ? s.startedAt : Number.MAX_SAFE_INTEGER);
+
   for (const grp of finalGroups) {
     grp.sessions.sort((a, b) => {
-      const ra = SESSION_STATE_RANK[a.state] ?? 9;
-      const rb = SESSION_STATE_RANK[b.state] ?? 9;
-      if (ra !== rb) return ra - rb;
-      if (a.active !== b.active) return a.active ? -1 : 1;
-      if (b.updatedAt !== a.updatedAt) return b.updatedAt - a.updatedAt;
-      return String(a.title).localeCompare(String(b.title));
+      const ta = tabOrderOf(a);
+      const tb = tabOrderOf(b);
+      if (ta !== tb) return ta - tb;
+      if (ta !== Number.MAX_SAFE_INTEGER) {
+        const pa = paneOrderOf(a);
+        const pb = paneOrderOf(b);
+        if (pa !== pb) return pa - pb;
+        return String(a.key).localeCompare(String(b.key));
+      }
+      const sa = startedAtOf(a);
+      const sb = startedAtOf(b);
+      if (sa !== sb) return sa - sb;
+      return String(a.key).localeCompare(String(b.key));
     });
     grp.alertCount = grp.sessions.filter((s) => s.state === "needs" || s.state === "approve").length;
     grp.workingCount = grp.sessions.filter((s) => s.state === "working").length;

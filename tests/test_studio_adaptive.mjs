@@ -611,7 +611,7 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     expect(readSpacesRail()).toBe(true);
   });
 
-  test("buildSpaceSessionTree 完整分组五路 Agent 与普通终端并按严重度排序", () => {
+  test("buildSpaceSessionTree 完整分组五路 Agent 与普通终端并保持 Tab/Pane 稳定顺序", () => {
     const now = Date.now();
     const spaceList = [
       {
@@ -664,29 +664,101 @@ describe("layouts/studio-cn.json、keys.json 与模块源码契约", () => {
     const groups = buildSpaceSessionTree(spaceList, agentList, termList, paneList, scanSessions, places, { now, focusedTerminal: "t1" });
     expect(groups.length).toBe(3);
 
-    // Space 1：needs (Kimi) -> working (Claude) -> shell (日志监控)
+    // Space 1：严格按 tabOrder -> paneOrder -> key 排列（tb1: p1 Claude -> p2 Kimi；tb2: p3 终端）
     expect(groups[0].id).toBe("sp1");
     expect(groups[0].alertCount).toBe(1);
     expect(groups[0].sessions.map((s) => `${s.badge}:${s.state}`)).toEqual([
-      "Kimi:needs",
       "Claude:working",
+      "Kimi:needs",
       "终端:shell",
     ]);
-    expect(groups[0].sessions[0].avatar).toBe(`mods/studio-bar/faces-3d-v2/${lookIndex("t2", S_LANDSCAPE)}.png`);
-    expect(groups[0].sessions[1].active).toBe(true);
-    expect(groups[0].sessions[1].jumpTarget).toEqual({ spaceId: "sp1", tabId: "tb1", paneId: "p1", terminalAddress: "t1" });
+    expect(groups[0].sessions[0].active).toBe(true);
+    expect(groups[0].sessions[0].jumpTarget).toEqual({ spaceId: "sp1", tabId: "tb1", paneId: "p1", terminalAddress: "t1" });
+    expect(groups[0].sessions[1].avatar).toBe(`mods/studio-bar/faces-3d-v2/${lookIndex("t2", S_LANDSCAPE)}.png`);
     expect(groups[0].sessions[2].title).toBe("日志监控");
 
-    // Space 2：按 cwd 前缀归入的 Codex + Gemini（tab tb3 显式 named: true，标题优先取「页面」）
+    // Space 2：按 cwd 前缀归入的 Codex + Gemini（有 Tab 的 Gemini 在前，无 Tab 游离的 Codex 在后）
     expect(groups[1].id).toBe("sp2");
     expect(groups[1].sessions.length).toBe(2);
-    expect(groups[1].sessions.map((s) => s.badge).sort()).toEqual(["Codex", "Gemini"]);
+    expect(groups[1].sessions.map((s) => s.badge)).toEqual(["Gemini", "Codex"]);
     expect(groups[1].sessions.find((s) => s.badge === "Gemini")?.title).toBe("页面");
 
     // 游离会话不丢数据，落入「其他会话」
     expect(groups[2].other).toBe(true);
     expect(groups[2].name).toBe("其他会话");
     expect(groups[2].sessions[0].state).toBe("approve");
+  });
+
+  test("buildSpaceSessionTree 顺序稳定：状态翻转/焦点切换/时间戳更新/改名均不改变顺序", () => {
+    const baseNow = 1735300000000;
+    const spaceList = [
+      {
+        id: "sp-stable",
+        index: 1,
+        name: "稳定测试",
+        folder: "/repo/stable",
+        active: true,
+        status: "working",
+        tabs: [
+          { id: "tb-1", index: 1, name: "一号", named: true, active: true, status: "working" },
+          { id: "tb-2", index: 2, name: "二号", named: true, active: false, status: "idle" },
+          { id: "tb-3", index: 3, name: "三号", named: true, active: false, status: "done" },
+        ],
+      },
+    ];
+    const paneList = [
+      { pane: "p-1a", tab: "tb-1", terminal: "t-1a", title: "claude", focused: true, program: { key: "claude", name: "Claude Code", agent: true } },
+      { pane: "p-1b", tab: "tb-1", terminal: "t-1b", title: "kimi", focused: false, program: { key: "kimi", name: "Kimi", agent: true } },
+      { pane: "p-2", tab: "tb-2", terminal: "t-2", title: "codex", focused: false, program: { key: "codex", name: "Codex", agent: true } },
+      { pane: "p-3", tab: "tb-3", terminal: "t-3", title: "zsh", focused: false, program: { key: "shell", name: "zsh", shell: true } },
+    ];
+    const termList = [
+      { address: "t-1a", state: "live", cwd: "/repo/stable", foreground: { pid: 11, cwd: "/repo/stable" }, program: { key: "claude", name: "Claude Code" } },
+      { address: "t-1b", state: "live", cwd: "/repo/stable", foreground: { pid: 12, cwd: "/repo/stable" }, program: { key: "kimi", name: "Kimi" } },
+      { address: "t-2", state: "live", cwd: "/repo/stable", foreground: { pid: 13, cwd: "/repo/stable" }, program: { key: "codex", name: "Codex" } },
+      { address: "t-3", state: "live", cwd: "/repo/stable", foreground: { pid: 14, cwd: "/repo/stable" }, program: { key: "shell", name: "zsh" } },
+    ];
+
+    const runCase = ({ statuses, updatedAts, focusedTerminal, aliases, titles }) => {
+      const scanSessions = [
+        { sessionId: "sc-1a", pid: 11, agent: "claude", status: statuses["t-1a"], cwd: "/repo/stable", customTitle: titles["t-1a"], startedAt: baseNow - 500000, statusUpdatedAt: updatedAts["t-1a"] },
+        { sessionId: "sc-1b", pid: 12, agent: "kimi", status: statuses["t-1b"], cwd: "/repo/stable", customTitle: titles["t-1b"], startedAt: baseNow - 400000, statusUpdatedAt: updatedAts["t-1b"] },
+        { sessionId: "sc-2", pid: 13, agent: "codex", status: statuses["t-2"], cwd: "/repo/stable", customTitle: titles["t-2"], startedAt: baseNow - 300000, statusUpdatedAt: updatedAts["t-2"] },
+        // 无对应 Herdr Tab 的游离外部会话（按 startedAt 固定排在有 Tab 会话之后）
+        { sessionId: "ext-late", pid: 901, agent: "codex", status: statuses["ext-late"], cwd: "/repo/stable/sub", customTitle: titles["ext-late"], startedAt: baseNow - 100000, statusUpdatedAt: updatedAts["ext-late"] },
+        { sessionId: "ext-early", pid: 902, agent: "gemini", status: statuses["ext-early"], cwd: "/repo/stable/sub", customTitle: titles["ext-early"], startedAt: baseNow - 200000, statusUpdatedAt: updatedAts["ext-early"] },
+      ];
+      return buildSpaceSessionTree(spaceList, [], termList, paneList, scanSessions, {}, { now: baseNow, focusedTerminal, aliases })[0];
+    };
+
+    const baseline = runCase({
+      statuses: { "t-1a": "busy", "t-1b": "idle", "t-2": "idle", "ext-late": "busy", "ext-early": "idle" },
+      updatedAts: { "t-1a": baseNow - 1000, "t-1b": baseNow - 2000, "t-2": baseNow - 3000, "ext-late": baseNow - 500, "ext-early": baseNow - 4000 },
+      focusedTerminal: "t-1a",
+      aliases: { spaces: {}, sessions: {} },
+      titles: { "t-1a": "甲", "t-1b": "乙", "t-2": "丙", "ext-late": "外晚", "ext-early": "外早" },
+    });
+    const expectedKeys = ["t-1a", "t-1b", "t-2", "t-3", "ext-early", "ext-late"];
+    expect(baseline.sessions.map((s) => s.key)).toEqual(expectedKeys);
+    expect(baseline.alertCount).toBe(0);
+    expect(baseline.workingCount).toBe(2);
+    expect(baseline.doneCount).toBe(3);
+
+    // 翻转状态 + 切换焦点 + 更新时间戳 + 改名（含自定义别名）
+    const flipped = runCase({
+      statuses: { "t-1a": "idle", "t-1b": "waiting", "t-2": "approve", "ext-late": "idle", "ext-early": "waiting" },
+      updatedAts: { "t-1a": baseNow - 90000, "t-1b": baseNow - 10, "t-2": baseNow - 5, "ext-late": baseNow - 80000, "ext-early": baseNow - 1 },
+      focusedTerminal: "t-2",
+      aliases: { spaces: {}, sessions: { "t-1a": "Z自定义", "t-2": "A置顶名" } },
+      titles: { "t-1a": "zzz", "t-1b": "aaa", "t-2": "000", "ext-late": "000晚", "ext-early": "zzz早" },
+    });
+    expect(flipped.sessions.map((s) => s.key)).toEqual(expectedKeys);
+    expect(flipped.alertCount).toBe(3);
+    expect(flipped.workingCount).toBe(0);
+    expect(flipped.doneCount).toBe(2);
+    expect(flipped.sessions.find((s) => s.key === "t-2")?.active).toBe(true);
+    expect(flipped.sessions.find((s) => s.key === "t-1a")?.title).toBe("Z自定义");
+    expect(flipped.sessions.find((s) => s.key === "t-2")?.title).toBe("A置顶名");
   });
 
   test("studio-office/main.js 移除 strip 与 scan.sh 轮询并对接共享总线", () => {
