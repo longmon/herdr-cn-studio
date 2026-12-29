@@ -15,6 +15,8 @@ let mockSpaces = [];
 let mockTerminals = [];
 let mockPanes = [];
 let mockProps = {};
+let mockChecking = true;
+const mockRunCalls = [];
 
 globalThis.localStorage = {
   getItem: (k) => (localStore.has(k) ? localStore.get(k) : null),
@@ -85,10 +87,10 @@ mock.module("herdr", () => ({
   terminals: () => mockTerminals,
   panes: () => mockPanes,
   focused: () => null,
-  run: () => null,
+  run: (cmd, args) => { mockRunCalls.push({ cmd, args }); return null; },
   exec: async () => ({ code: 0, stdout: "", stderr: "" }),
   appHome: () => "/tmp",
-  checking: () => true,
+  checking: () => mockChecking,
   readTextFile: async () => null,
   writeTextFile: async () => null,
   openOverlay: () => "ov-test",
@@ -151,6 +153,12 @@ const {
   detectModelLabel,
   buildSpaceSessionTree,
   readSpacesRail,
+  PINNED_KEY,
+  RENAME_REQ_KEY,
+  readPinnedSessions,
+  isSessionPinned,
+  toggleSessionPin,
+  closeCommandForSession,
   DAYNIGHT_KEY,
   SCENE_TONE_KEY,
   readDayNightMode,
@@ -2359,5 +2367,154 @@ describe("Momentide 墙面招牌与国际版品牌资产", () => {
       if (savedTone === undefined) sharedStore.delete(OFFICE_SCENE_TONE_KEY);
       else sharedStore.set(OFFICE_SCENE_TONE_KEY, savedTone);
     }
+  });
+});
+
+describe("会话右键菜单：重命名 / 置顶 / 删除 (session-menu)", () => {
+  test("readPinnedSessions / toggleSessionPin 读写去重、取消置顶与同步 terminal.pin", () => {
+    const prevChecking = mockChecking;
+    try {
+      sharedStore.delete(PINNED_KEY);
+      localStore.delete(PINNED_KEY);
+      mockRunCalls.length = 0;
+
+      // 初始空数组与非法值回退
+      expect(PINNED_KEY).toBe("studio-cn.pinned");
+      expect(readPinnedSessions()).toEqual([]);
+      sharedStore.set(PINNED_KEY, "bad-value");
+      localStore.set(PINNED_KEY, "{not-json");
+      expect(readPinnedSessions()).toEqual([]);
+      sharedStore.delete(PINNED_KEY);
+      localStore.delete(PINNED_KEY);
+
+      // 非 check 模式下置顶并去重，同时调用 terminal.pin
+      mockChecking = false;
+      const r1 = toggleSessionPin(["t1", "sess-1", "t1", " "], true, "t1");
+      expect(r1.pinned).toBe(true);
+      expect(r1.list).toEqual(["t1", "sess-1"]);
+      expect(sharedStore.get(PINNED_KEY)).toEqual(["t1", "sess-1"]);
+      expect(JSON.parse(localStore.get(PINNED_KEY))).toEqual(["t1", "sess-1"]);
+      expect(mockRunCalls).toEqual([{ cmd: "terminal.pin", args: { terminal: "t1", pinned: true } }]);
+
+      // shared 缺失时从 localStorage 回退恢复
+      sharedStore.delete(PINNED_KEY);
+      expect(readPinnedSessions()).toEqual(["t1", "sess-1"]);
+
+      // nextPinned=null 自动取反取消置顶，并清除全部关联 key
+      mockRunCalls.length = 0;
+      const r2 = toggleSessionPin(["sess-1", "t1"], null, "t1");
+      expect(r2.pinned).toBe(false);
+      expect(r2.list).toEqual([]);
+      expect(readPinnedSessions()).toEqual([]);
+      expect(mockRunCalls).toEqual([{ cmd: "terminal.pin", args: { terminal: "t1", pinned: false } }]);
+
+      // 保留其他会话的置顶记录
+      toggleSessionPin(["t2"], true, null);
+      toggleSessionPin(["t3"], true, null);
+      toggleSessionPin(["t2"], false, null);
+      expect(readPinnedSessions()).toEqual(["t3"]);
+
+      // checking() === true 时绝不触发 run("terminal.pin")
+      mockChecking = true;
+      mockRunCalls.length = 0;
+      toggleSessionPin(["t4"], true, "t4");
+      expect(mockRunCalls).toEqual([]);
+    } finally {
+      mockChecking = prevChecking;
+      mockRunCalls.length = 0;
+      sharedStore.delete(PINNED_KEY);
+      localStore.delete(PINNED_KEY);
+    }
+  });
+
+  test("buildSpaceSessionTree 置顶优先且组内保持稳定 Tab/Pane 顺序（含原生 agent.pinned）", () => {
+    const baseNow = 1735300000000;
+    const spaceList = [
+      {
+        id: "sp-pin",
+        index: 1,
+        name: "Pin Space",
+        folder: "/repo/pin",
+        active: true,
+        tabs: [
+          { id: "tb-1", index: 1, name: "Tab 1", named: true, active: true },
+          { id: "tb-2", index: 2, name: "Tab 2", named: true, active: false },
+          { id: "tb-3", index: 3, name: "Tab 3", named: true, active: false },
+          { id: "tb-4", index: 4, name: "Tab 4", named: true, active: false },
+        ],
+      },
+    ];
+    const paneList = [
+      { pane: "p1", tab: "tb-1", terminal: "t1", title: "claude", focused: true, program: { key: "claude", name: "Claude Code", agent: true } },
+      { pane: "p2", tab: "tb-2", terminal: "t2", title: "kimi", focused: false, program: { key: "kimi", name: "Kimi", agent: true } },
+      { pane: "p3", tab: "tb-3", terminal: "t3", title: "codex", focused: false, program: { key: "codex", name: "Codex", agent: true } },
+      { pane: "p4", tab: "tb-4", terminal: "t4", title: "zsh", focused: false, program: { key: "shell", name: "zsh", shell: true } },
+    ];
+    const termList = [
+      { address: "t1", state: "live", cwd: "/repo/pin", foreground: { pid: 1, cwd: "/repo/pin" } },
+      { address: "t2", state: "live", cwd: "/repo/pin", foreground: { pid: 2, cwd: "/repo/pin" } },
+      { address: "t3", state: "live", cwd: "/repo/pin", foreground: { pid: 3, cwd: "/repo/pin" } },
+      { address: "t4", state: "live", cwd: "/repo/pin", foreground: { pid: 4, cwd: "/repo/pin" } },
+    ];
+    // t2 通过原生 agent.pinned 置顶，t4 通过本地 studio-cn.pinned 置顶；t1/t3 未置顶
+    const agentList = [
+      { address: "t1", pane: "p1", space: "sp-pin", tab: "tb-1", status: "blocked", pinned: false },
+      { address: "t2", pane: "p2", space: "sp-pin", tab: "tb-2", status: "done", pinned: true },
+      { address: "t3", pane: "p3", space: "sp-pin", tab: "tb-3", status: "working", pinned: false },
+    ];
+    const groups = buildSpaceSessionTree(spaceList, agentList, termList, paneList, [], {}, {
+      now: baseNow,
+      pinned: ["t4"],
+    });
+    const sessions = groups[0].sessions;
+    // 置顶组 [t2, t4] 在前并维持 Tab 顺序，非置顶组 [t1, t3] 在后并维持 Tab 顺序（不被 blocked/working 扰乱）
+    expect(sessions.map((s) => s.key)).toEqual(["t2", "t4", "t1", "t3"]);
+    expect(sessions.map((s) => s.pinned)).toEqual([true, true, false, false]);
+    expect(isSessionPinned(["t2"], [], { pinned: true })).toBe(true);
+    expect(isSessionPinned(["t2"], [], { pinned: false })).toBe(false);
+  });
+
+  test("closeCommandForSession 完整覆盖 5 种路由分支", () => {
+    const splitPanes = [
+      { pane: "p1", tab: "tb-split", terminal: "t1" },
+      { pane: "p2", tab: "tb-split", terminal: "t2" },
+      { pane: "p3", tab: "tb-single", terminal: "t3" },
+    ];
+    // 1. 分屏多窗格 -> pane.close
+    expect(closeCommandForSession({ tabId: "tb-split", paneId: "p2", terminalAddress: "t2" }, splitPanes))
+      .toEqual({ command: "pane.close", args: { pane: "p2" } });
+    // 2. 单窗格 Tab -> tab.close
+    expect(closeCommandForSession({ tabId: "tb-single", paneId: "p3", terminalAddress: "t3" }, splitPanes))
+      .toEqual({ command: "tab.close", args: { id: "tb-single" } });
+    // 3. 无 Tab 但有 Pane -> pane.close
+    expect(closeCommandForSession({ tabId: null, paneId: "p9", terminalAddress: "t9" }, splitPanes))
+      .toEqual({ command: "pane.close", args: { pane: "p9" } });
+    // 4. 纯后台终端 -> terminal.kill
+    expect(closeCommandForSession({ tabId: null, paneId: null, terminalAddress: "t-bg" }, splitPanes))
+      .toEqual({ command: "terminal.kill", args: { terminal: "t-bg" } });
+    // 5. 无任何目标 -> null
+    expect(closeCommandForSession({ tabId: null, paneId: null, terminalAddress: null }, splitPanes))
+      .toBeNull();
+    expect(closeCommandForSession(null, splitPanes)).toBeNull();
+  });
+
+  test("studio-bar/main.js 源码契约包含右键触发、session-menu 三项、图钉微标与 RENAME_REQ_KEY", () => {
+    const barSrc = readText("mods/studio-bar/main.js");
+    expect(RENAME_REQ_KEY).toBe("studio-cn.rename-req");
+    expect(barSrc).toContain('PINNED_KEY = "studio-cn.pinned"');
+    expect(barSrc).toContain('RENAME_REQ_KEY = "studio-cn.rename-req"');
+    expect(barSrc).toContain('.on_mouse_down("right"');
+    expect(barSrc).toContain("this.openSessionMenu(group, s, allPanes, mode)");
+    expect(barSrc).toContain('role: "session-menu"');
+    expect(barSrc).toContain('if (this.role === "session-menu") return this.renderSessionMenu();');
+    expect(barSrc).toContain("sb-smenu-rename");
+    expect(barSrc).toContain("sb-smenu-pin");
+    expect(barSrc).toContain("sb-smenu-delete");
+    expect(barSrc).toContain("-s-pin-");
+    expect(barSrc).toContain("consumeRenameRequest");
+    expect(barSrc).toContain("Pin to top");
+    expect(barSrc).toContain("Unpin");
+    expect(barSrc).toContain('"menu_item"');
+    expect(barSrc).not.toContain('"menuitem"');
   });
 });

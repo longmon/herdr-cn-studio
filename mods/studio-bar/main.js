@@ -38,6 +38,8 @@ export const ORIENT_KEY = "studio-cn.orient";
 export const SPACES_RAIL_KEY = "studio-cn.spaces-rail-v2";
 export const PLACES_KEY = "studio-cn.places";
 export const ALIASES_KEY = "studio-cn.aliases";
+export const PINNED_KEY = "studio-cn.pinned";
+export const RENAME_REQ_KEY = "studio-cn.rename-req";
 export const PIP_FLAG_KEY = "studio-cn.pip";
 export const PIP_PLACE_KEY = "studio-cn.pip-place";
 export const PIP_SIZE_KEY = "studio-cn.pip-size";
@@ -392,6 +394,84 @@ export function saveSessionAlias(keys, name, tabId = null) {
   return saved;
 }
 
+function normalizePinnedList(raw) {
+  if (!Array.isArray(raw)) return [];
+  return uniqueKeys(raw);
+}
+
+export function readPinnedSessions() {
+  const fromShared = shared(PINNED_KEY);
+  if (Array.isArray(fromShared)) return normalizePinnedList(fromShared);
+  try {
+    const stored = localStorage.getItem(PINNED_KEY);
+    if (stored) return normalizePinnedList(JSON.parse(stored));
+  } catch {}
+  return [];
+}
+
+function persistPinnedSessions(list) {
+  const clean = normalizePinnedList(list);
+  setShared(PINNED_KEY, clean);
+  try {
+    localStorage.setItem(PINNED_KEY, JSON.stringify(clean));
+  } catch {}
+  return clean;
+}
+
+export function isSessionPinned(keys, pinnedList, agent = null) {
+  if (agent?.pinned === true) return true;
+  const list = Array.isArray(pinnedList) ? pinnedList : [];
+  if (!list.length) return false;
+  const pinnedSet = new Set(list);
+  for (const k of uniqueKeys(keys)) {
+    if (pinnedSet.has(k)) return true;
+  }
+  return false;
+}
+
+export function toggleSessionPin(keys, nextPinned = null, terminalAddress = null) {
+  const normKeys = uniqueKeys(keys);
+  const currentList = readPinnedSessions();
+  const curPinned = isSessionPinned(normKeys, currentList);
+  const finalPinned = nextPinned === null || nextPinned === undefined ? !curPinned : Boolean(nextPinned);
+  let nextList;
+  if (finalPinned) {
+    nextList = uniqueKeys([...currentList, ...normKeys]);
+  } else {
+    const removeSet = new Set(normKeys);
+    nextList = currentList.filter((k) => !removeSet.has(k));
+  }
+  const list = persistPinnedSessions(nextList);
+  const addr = typeof terminalAddress === "string" ? terminalAddress.trim() : "";
+  if (addr && !checking()) {
+    try {
+      run("terminal.pin", { terminal: addr, pinned: finalPinned });
+    } catch {}
+  }
+  return { pinned: finalPinned, list };
+}
+
+export function closeCommandForSession(jumpTarget, allPanes = []) {
+  const paneId = jumpTarget?.paneId ?? null;
+  const tabId = jumpTarget?.tabId ?? null;
+  const terminalAddress = jumpTarget?.terminalAddress ?? null;
+  const pList = Array.isArray(allPanes) ? allPanes : [];
+  const tabPaneCount = tabId ? pList.filter((p) => p?.tab === tabId).length : 0;
+  if (paneId && tabId && tabPaneCount > 1) {
+    return { command: "pane.close", args: { pane: paneId } };
+  }
+  if (tabId) {
+    return { command: "tab.close", args: { id: tabId } };
+  }
+  if (paneId) {
+    return { command: "pane.close", args: { pane: paneId } };
+  }
+  if (terminalAddress) {
+    return { command: "terminal.kill", args: { terminal: terminalAddress } };
+  }
+  return null;
+}
+
 export function faceIndex(key, count = 24) {
   let h = 2166136261;
   for (const ch of String(key ?? "")) {
@@ -563,6 +643,7 @@ export function buildSpaceSessionTree(
   const now = Number.isFinite(options.now) ? options.now : Date.now();
   const focusedTerm = options.focusedTerminal ?? null;
   const aliases = options.aliases ? normalizeAliases(options.aliases) : readAliases();
+  const pinnedList = Array.isArray(options.pinned) ? normalizePinnedList(options.pinned) : readPinnedSessions();
 
   const groups = sList.map((space) => {
     const rawName = spaceDisplayName(space);
@@ -742,6 +823,7 @@ export function buildSpaceSessionTree(
       startedAt: Number.isFinite(raw.startedAt) ? raw.startedAt : Number.MAX_SAFE_INTEGER,
       updatedAt,
       active: isActive,
+      pinned: isSessionPinned(aliasKeys, pinnedList, agent),
       jumpTarget: {
         spaceId: space?.id ?? null,
         tabId: tab?.id ?? pane?.tab ?? null,
@@ -802,6 +884,7 @@ export function buildSpaceSessionTree(
       elapsed: since ? formatElapsed(now - since) : "",
       updatedAt: since ?? 0,
       active: isActive,
+      pinned: isSessionPinned(aliasKeys, pinnedList, agent),
       jumpTarget: {
         spaceId: space?.id ?? null,
         tabId: tab?.id ?? agent.tab ?? null,
@@ -855,6 +938,7 @@ export function buildSpaceSessionTree(
           elapsed: "",
           updatedAt: 0,
           active: isActive,
+          pinned: isSessionPinned(aliasKeys, pinnedList, null),
           jumpTarget: {
             spaceId: space.id,
             tabId: tab.id,
@@ -885,6 +969,7 @@ export function buildSpaceSessionTree(
           elapsed: "",
           updatedAt: 0,
           active: Boolean(space.active && tab.active && !focusedTerm),
+          pinned: isSessionPinned(aliasKeys, pinnedList, null),
           jumpTarget: {
             spaceId: space.id,
             tabId: tab.id,
@@ -912,6 +997,7 @@ export function buildSpaceSessionTree(
 
   for (const grp of finalGroups) {
     grp.sessions.sort((a, b) => {
+      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
       const ta = tabOrderOf(a);
       const tb = tabOrderOf(b);
       if (ta !== tb) return ta - tb;
@@ -1394,6 +1480,31 @@ function refreshIcon(color) {
     .child(div().absolute().right(-1).top(-1).size(3).rounded(1.5).bg(color));
 }
 
+function pinIcon(color, size = 11) {
+  const s = size / 11;
+  return div().relative().size(size).flex_none()
+    .child(div().absolute().left(2 * s).top(1.2 * s).w(7 * s).h(2 * s).rounded(1 * s).bg(color))
+    .child(div().absolute().left(3.5 * s).top(3 * s).w(4 * s).h(3.2 * s).rounded(0.8 * s).bg(color))
+    .child(div().absolute().left(1.6 * s).top(5.8 * s).w(7.8 * s).h(1.6 * s).rounded(0.8 * s).bg(color))
+    .child(div().absolute().left(4.8 * s).top(7.2 * s).w(1.4 * s).h(3.2 * s).rounded(0.7 * s).bg(color));
+}
+
+function renameIcon(color) {
+  return div().relative().size(12).flex_none()
+    .child(div().absolute().left(1.2).top(1.8).w(8.5).h(6.8).rounded(1.5).border(1.2).border_color(color))
+    .child(div().absolute().left(3).top(4.6).w(4.2).h(1.3).rounded(0.6).bg(color))
+    .child(div().absolute().left(1.5).top(9.6).w(9).h(1.2).rounded(0.6).bg(color));
+}
+
+function trashIcon(color) {
+  return div().relative().size(12).flex_none()
+    .child(div().absolute().left(4).top(1.1).w(4).h(1.3).rounded(0.6).bg(color))
+    .child(div().absolute().left(1.6).top(2.5).w(8.8).h(1.3).rounded(0.6).bg(color))
+    .child(div().absolute().left(2.6).top(3.8).w(6.8).h(6.8).rounded_b(1.5).border(1.2).border_color(color))
+    .child(div().absolute().left(4.8).top(5.6).w(1).h(3.2).rounded(0.5).bg(color))
+    .child(div().absolute().left(6.2).top(5.6).w(1).h(3.2).rounded(0.5).bg(color));
+}
+
 function accountAvatar(label, bg, fg, size = 18) {
   const first = [...String(label ?? "?")][0]?.toUpperCase() ?? "?";
   return div().size(size).flex_none().rounded_full().bg(bg)
@@ -1410,7 +1521,9 @@ export default class StudioBar extends View {
   init(_props, cx) {
     const p = props() ?? {};
     const role = p.role;
-    this.role = role === "popup" || role === "spaces-popup" || role === "spaces-rail" ? role : "bar";
+    this.role = role === "popup" || role === "spaces-popup" || role === "spaces-rail" || role === "session-menu"
+      ? role
+      : "bar";
     this.isCheck = Boolean(checking());
     this.seenSpaceNames = new Map();
     this.seenTabNames = new Map();
@@ -1427,14 +1540,27 @@ export default class StudioBar extends View {
       this.initSpacesRail();
       return;
     }
+    if (this.role === "session-menu") {
+      this.initSessionMenu(p, cx);
+      return;
+    }
 
     this.initBar(cx);
+  }
+
+  initSessionMenu(p, cx) {
+    this.menuProps = p && typeof p === "object" ? p : {};
+    this.menuActive = 0;
+    this.menuHandle = cx.focus_handle();
+    if (this.isCheck) return;
+    this.menuHandle.focus();
   }
 
   initSpacesPopup(cx) {
     this.collapsedSpaces = new Set();
     this.hoverKey = null;
     this.renaming = null;
+    this.lastRenameReqToken = null;
     this.spacesPopupHandle = cx.focus_handle();
     if (this.isCheck) return;
     this.spacesPopupHandle.focus();
@@ -1445,6 +1571,7 @@ export default class StudioBar extends View {
     this.collapsedSpaces = new Set();
     this.hoverKey = null;
     this.renaming = null;
+    this.lastRenameReqToken = null;
   }
 
   initBar(cx) {
@@ -1463,8 +1590,9 @@ export default class StudioBar extends View {
     savePref(ORIENT_KEY, initialOrient);
     saveSpacesRail(initialSpacesRail);
     writeDayNightMode(readDayNightMode());
-    // 启动时把持久化自定义名称同步至 shared()，供 studio-office / studio-pane 实时读取
+    // 启动时把持久化自定义名称与置顶列表同步至 shared()，供相关视图实时读取
     persistAliases(readAliases());
+    persistPinnedSessions(readPinnedSessions());
     setShared(PIP_FLAG_KEY, initialDock === "pip");
 
     const existingScan = shared(SCAN_SHARED_KEY);
@@ -1672,6 +1800,223 @@ export default class StudioBar extends View {
     this.releaseRenameInput();
     if (this.role === "spaces-popup") this.spacesPopupHandle?.focus?.();
     cx?.notify?.();
+  }
+
+  consumeRenameRequest(mode, cx) {
+    if (this.isCheck) return;
+    const req = shared(RENAME_REQ_KEY);
+    if (!req || typeof req !== "object" || !req.token) return;
+    if (req.token === this.lastRenameReqToken || req.targetMode !== mode || !req.spec) return;
+    this.lastRenameReqToken = req.token;
+    if (cx?.timer?.after) {
+      cx.timer.after(0, (later) => {
+        const latest = shared(RENAME_REQ_KEY);
+        if (latest?.token === req.token) setShared(RENAME_REQ_KEY, null);
+        this.startRename(req.spec, later);
+      });
+    }
+  }
+
+  openSessionMenu(group, session, allPanes, sourceMode) {
+    if (this.isCheck) return;
+    const targetTabId = session.jumpTarget?.tabId ?? null;
+    const pList = Array.isArray(allPanes) ? allPanes : [];
+    const tabTermCount = targetTabId
+      ? pList.filter((p) => p?.tab === targetTabId && p?.terminal).length
+      : 0;
+    const syncTabId = targetTabId && tabTermCount <= 1 ? targetTabId : null;
+    const closeAction = closeCommandForSession(session.jumpTarget, pList);
+    openOverlay({
+      mod: "studio-bar",
+      kind: "popup",
+      width: 176,
+      height: 118,
+      props: {
+        role: "session-menu",
+        sourceMode,
+        groupId: group.id,
+        sessionKey: session.key,
+        aliasKeys: session.aliasKeys ?? [session.key],
+        tabId: syncTabId,
+        title: session.title,
+        rawTitle: session.rawTitle,
+        pinned: Boolean(session.pinned),
+        terminalAddress: session.jumpTarget?.terminalAddress ?? null,
+        closeAction,
+      },
+    });
+  }
+
+  renderSessionMenu() {
+    const t = tokens();
+    const p = this.menuProps ?? props() ?? {};
+    const overlayId = props()?.overlay ?? p.overlay ?? null;
+    const closeSelf = () => {
+      if (overlayId) {
+        try {
+          closeOverlay(overlayId);
+        } catch {}
+      }
+    };
+    const sourceMode = p.sourceMode === "popup" ? "popup" : "rail";
+    const groupId = p.groupId ?? "";
+    const sessionKey = p.sessionKey ?? "";
+    const aliasKeys = Array.isArray(p.aliasKeys) && p.aliasKeys.length ? p.aliasKeys : [sessionKey];
+    const tabId = p.tabId ?? null;
+    const title = p.title ?? "";
+    const rawTitle = p.rawTitle ?? title;
+    const isPinned = Boolean(p.pinned);
+    const terminalAddress = p.terminalAddress ?? null;
+    const closeAction = p.closeAction && typeof p.closeAction.command === "string"
+      ? p.closeAction
+      : null;
+
+    const actions = [
+      {
+        id: "sb-smenu-rename",
+        label: "Rename",
+        danger: false,
+        disabled: false,
+        icon: (color) => renameIcon(color),
+        run: () => {
+          closeSelf();
+          setShared(RENAME_REQ_KEY, {
+            token: `${Date.now()}-${Math.random()}`,
+            targetMode: sourceMode,
+            spec: {
+              kind: "session",
+              id: `${groupId}:${sessionKey}`,
+              keys: aliasKeys,
+              tabId,
+              currentName: title,
+              rawName: rawTitle,
+              placeholder: "Session name (empty to reset)",
+            },
+          });
+        },
+      },
+      {
+        id: "sb-smenu-pin",
+        label: isPinned ? "Unpin" : "Pin to top",
+        danger: false,
+        disabled: false,
+        icon: (color) => pinIcon(color, 11),
+        run: () => {
+          toggleSessionPin(aliasKeys, !isPinned, terminalAddress);
+          closeSelf();
+        },
+      },
+      {
+        id: "sb-smenu-delete",
+        label: "Delete",
+        danger: true,
+        disabled: !closeAction,
+        icon: (color) => trashIcon(color),
+        run: () => {
+          if (!closeAction) return;
+          closeSelf();
+          if (!this.isCheck) run(closeAction.command, closeAction.args ?? {});
+        },
+      },
+    ];
+
+    const moveActive = (delta, cx) => {
+      const n = actions.length;
+      let idx = this.menuActive ?? 0;
+      for (let i = 0; i < n; i += 1) {
+        idx = (idx + delta + n) % n;
+        if (!actions[idx].disabled) {
+          this.menuActive = idx;
+          cx?.notify?.();
+          return;
+        }
+      }
+    };
+
+    const renderItem = (item, idx) => {
+      const active = this.menuActive === idx && !item.disabled;
+      const dangerBg = t.dark ? "#3B1D27" : "#FEF2F2";
+      const fg = item.disabled
+        ? t.dim
+        : item.danger
+          ? t.blocked
+          : t.text;
+      const iconCol = item.disabled
+        ? t.dim
+        : item.danger
+          ? t.blocked
+          : active
+            ? t.accent
+            : t.muted;
+
+      return h_flex()
+        .id(item.id)
+        .w_full()
+        .h(30)
+        .px(9)
+        .gap(8)
+        .flex_none()
+        .items_center()
+        .rounded(7)
+        .role("menu_item")
+        .bg(active ? (item.danger ? dangerBg : t.hoverSoft) : CLEAR)
+        .opacity(item.disabled ? 0.45 : 1)
+        .when(!item.disabled, (el) => el
+          .cursor_pointer()
+          .hover((h) => h.bg(item.danger ? dangerBg : t.hoverSoft))
+          .on_hover((hovered, cx) => {
+            if (hovered && this.menuActive !== idx) {
+              this.menuActive = idx;
+              cx.notify();
+            }
+          })
+          .on_click(() => item.run()))
+        .child(item.icon(iconCol))
+        .child(
+          div()
+            .flex_1()
+            .min_w(0)
+            .truncate()
+            .text_size(12)
+            .font_weight(500)
+            .text_color(fg)
+            .child(item.label),
+        );
+    };
+
+    return v_flex()
+      .id("studio-session-menu")
+      .size_full()
+      .p(5)
+      .gap(2)
+      .bg(t.raised)
+      .border(1)
+      .border_color(t.border)
+      .rounded(10)
+      .overflow_hidden()
+      .role("menu")
+      .track_focus(this.menuHandle)
+      .tab_index(0)
+      .on_key_down((e, cx) => {
+        if (e.key === "escape") {
+          cx.stop_propagation();
+          closeSelf();
+        } else if (e.key === "down" || e.key === "ArrowDown") {
+          cx.stop_propagation();
+          moveActive(1, cx);
+        } else if (e.key === "up" || e.key === "ArrowUp") {
+          cx.stop_propagation();
+          moveActive(-1, cx);
+        } else if (e.key === "enter" || e.key === "Enter") {
+          cx.stop_propagation();
+          const cur = actions[this.menuActive ?? 0];
+          if (cur && !cur.disabled) cur.run();
+        }
+      })
+      .child(renderItem(actions[0], 0))
+      .child(renderItem(actions[1], 1))
+      .child(div().w_full().h(1).my(3).flex_none().bg(t.border))
+      .child(renderItem(actions[2], 2));
   }
 
   close() {
@@ -3037,7 +3382,12 @@ export default class StudioBar extends View {
           .border_color(isHighlighted ? t.selectedBorder : t.border)
           .when(!isHighlighted, (el) => el.hover((h) => h.bg(t.hoverSoft)))
           .on_hover((hovered, cx) => setHover(sessHoverId, hovered, cx))
-          .when(!editingSession, (el) => el.on_click(() => jumpToSession(s.jumpTarget, closeSelf)))
+          .when(!editingSession, (el) => el
+            .on_click(() => jumpToSession(s.jumpTarget, closeSelf))
+            .on_mouse_down("right", (_e, cx) => {
+              cx.stop_propagation();
+              if (!this.isCheck) this.openSessionMenu(group, s, allPanes, mode);
+            }))
           .when(isHighlighted, (el) => el.child(
             div()
               .id(`${prefix}-s-bar-${group.id}-${s.key}`)
@@ -3105,6 +3455,17 @@ export default class StudioBar extends View {
                         .text_color(isAlert ? dotColor : isHighlighted ? t.selectedText : t.text)
                         .child(s.title),
                     )
+                    .when(Boolean(s.pinned), (el2) => el2.child(
+                      div()
+                        .id(`${prefix}-s-pin-${group.id}-${s.key}`)
+                        .size(14)
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .tooltip("Pinned")
+                        .child(pinIcon(t.accent, 10)),
+                    ))
                     .when(showSessPen, (el2) => el2.child(
                       renamePenBtn(`${prefix}-ren-s-${group.id}-${s.key}`, "Rename session", (later) => {
                         const targetTabId = s.jumpTarget?.tabId ?? null;
@@ -3716,13 +4077,20 @@ export default class StudioBar extends View {
       );
   }
 
-  render() {
-    if (!this.isCheck && this.role !== "popup") {
+  render(cx) {
+    if (!this.isCheck && this.role !== "popup" && this.role !== "session-menu") {
       this.reconcileNativeRenames(spaces(), panes());
     }
+    if (this.role === "session-menu") return this.renderSessionMenu();
     if (this.role === "popup") return this.renderPopup();
-    if (this.role === "spaces-popup") return this.renderSpacesPopup();
-    if (this.role === "spaces-rail") return this.renderSpacesRail();
+    if (this.role === "spaces-popup") {
+      this.consumeRenameRequest("popup", cx);
+      return this.renderSpacesPopup();
+    }
+    if (this.role === "spaces-rail") {
+      this.consumeRenameRequest("rail", cx);
+      return this.renderSpacesRail();
+    }
     return this.renderBar();
   }
 }
