@@ -70,6 +70,7 @@ The root container is a `column` with `titlebar: "none"`, `traffic_lights: [14, 
 
 | Key | Command | Action |
 | --- | --- | --- |
+| `cmd-shift-n` / `ctrl-alt-n` | `studio-bar.new_session` | Open quick new session menu |
 | `ctrl-alt-s` | `studio-bar.spaces_toggle` | Toggle left `Spaces & Sessions` sidebar |
 | `ctrl-alt-p` | `studio-bar.toggle` | Show / hide the 3D studio |
 | `ctrl-alt-d` | `studio-bar.dock_next` | Cycle dock mode (Right / Bottom / Floating PiP) |

@@ -2165,6 +2165,10 @@ export default class StudioBar extends View {
   async handleCommand(raw, cx) {
     const cmd = normalizeCommand(raw);
     if (!cmd) return;
+    if (cmd === "new_session") {
+      this.openNewMenu();
+      return;
+    }
     if (cmd === "spaces_toggle") {
       this.toggleSpacesRail(cx);
       return;
@@ -2522,6 +2526,11 @@ export default class StudioBar extends View {
     } catch {
       run("space.new");
     }
+  }
+
+  openNewSessionInSpace(spaceId) {
+    if (spaceId) run("space.select", { id: spaceId });
+    this.openNewMenu();
   }
 
   // ---- 状态统计与会话跳转（配合办公室全员常显，不再写入 studio-cn.filter） ----
@@ -2986,8 +2995,41 @@ export default class StudioBar extends View {
       .on_click((_e, cx) => this.toggleSpacesRail(cx))
       .child(sidebarIcon(railOpen ? t.accent : t.muted));
 
+    // 顶栏常驻快速开始新会话按钮（紧挨空间侧栏开关右侧）
+    const newSessionBtn = h_flex()
+      .id("sb-new-session-btn")
+      .h(24)
+      .px(8)
+      .gap(4)
+      .flex_none()
+      .items_center()
+      .rounded(7)
+      .cursor_pointer()
+      .bg(t.selectedBg)
+      .border(1)
+      .border_color(t.selectedBorder)
+      .hover((h) => h.bg(t.selected))
+      .role("button")
+      .accessibility_label("New session")
+      .tooltip("New session (Cmd+Shift+N / Ctrl+Option+N) · Right-click for quick tab")
+      .on_mouse_down("left", stopDrag)
+      .on_click(() => this.openNewMenu())
+      .on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation();
+        run("tab.new");
+      })
+      .child(plusIcon(t.selectedText))
+      .child(
+        div()
+          .whitespace_nowrap()
+          .text_size(11)
+          .font_weight(600)
+          .text_color(t.selectedText)
+          .child("New"),
+      );
+
     // 精简顶栏：移除重复的空间胶囊条与原 sb-spaces-all-btn 入口按钮（空间与会话统一由左侧分组树管理）；
-    // 仅保留侧栏开关、多标签时的极简标签胶囊、居中状态摘要（拖拽留白）与右侧控制集群。
+    // 仅保留侧栏开关、快速新建按钮、多标签时的极简标签胶囊、居中状态摘要（拖拽留白）与右侧控制集群。
     const hasMultiTabs = Boolean(activeSpace && activeSpace.tabs?.length > 1);
 
     return h_flex()
@@ -3002,6 +3044,7 @@ export default class StudioBar extends View {
       .border_b(1)
       .border_color(t.border)
       .child(railBtn)
+      .child(newSessionBtn)
       .when(hasMultiTabs, (el) => el.child(
         h_flex()
           .id("sb-tabs-wrap")
@@ -3205,17 +3248,44 @@ export default class StudioBar extends View {
               .text_color(group.active ? t.accent : t.text)
               .child(group.name),
           )
-          .when(showGroupPen, (el2) => el2.child(
-            renamePenBtn(`${prefix}-ren-sp-${group.id}`, "Rename space", (later) => {
-              this.startRename({
-                kind: "space",
-                id: group.id,
-                currentName: group.name,
-                rawName: group.rawName,
-                placeholder: "Space name (empty to reset)",
-              }, later);
-            }),
-          ))
+          .when(showGroupPen, (el2) => el2
+            .child(
+              h_flex()
+                .id(`${prefix}-add-sp-${group.id}`)
+                .size(16)
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .rounded(4)
+                .cursor_pointer()
+                .role("button")
+                .accessibility_label(`New session in ${group.name}`)
+                .tooltip(`New session in ${group.name} (right-click for quick tab)`)
+                .hover((h) => h.bg(t.hover))
+                .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+                .on_click((_e, cx) => {
+                  cx.stop_propagation();
+                  this.openNewSessionInSpace(group.id);
+                  if (closeSelf) closeSelf();
+                })
+                .on_mouse_down("right", (_e, cx) => {
+                  cx.stop_propagation();
+                  run("tab.new", { space: group.id });
+                  if (closeSelf) closeSelf();
+                })
+                .child(plusIcon(t.muted)),
+            )
+            .child(
+              renamePenBtn(`${prefix}-ren-sp-${group.id}`, "Rename space", (later) => {
+                this.startRename({
+                  kind: "space",
+                  id: group.id,
+                  currentName: group.name,
+                  rawName: group.rawName,
+                  placeholder: "Space name (empty to reset)",
+                }, later);
+              }),
+            ))
           .when(hasAlert, (el2) => el2.child(
             div()
               .id(`${prefix}-grp-dot-${group.id}`)
@@ -3722,11 +3792,13 @@ export default class StudioBar extends View {
           .border_color(t.border)
           .child(
             h_flex()
+              .min_w(0)
               .items_center()
               .gap(5)
-              .child(div().text_size(12).font_weight(700).text_color(t.text).child("Spaces & Sessions"))
+              .child(div().min_w(0).truncate().text_size(12).font_weight(700).text_color(t.text).child("Spaces & Sessions"))
               .child(
                 div()
+                  .flex_none()
                   .px(5)
                   .py(1)
                   .rounded(4)
@@ -3740,27 +3812,40 @@ export default class StudioBar extends View {
           )
           .child(
             h_flex()
+              .flex_none()
               .items_center()
               .gap(2)
               .child(
                 h_flex()
                   .id("sb-rail-add")
-                  .size(22)
+                  .h(22)
+                  .px(7)
+                  .gap(3.5)
                   .flex_none()
                   .items_center()
-                  .justify_center()
                   .rounded(6)
                   .cursor_pointer()
+                  .bg(t.selectedBg)
+                  .border(1)
+                  .border_color(t.selectedBorder)
+                  .hover((h) => h.bg(t.selected))
                   .role("button")
-                  .accessibility_label("New space")
-                  .tooltip("New space or tab (right-click for new space)")
-                  .hover((h) => h.bg(t.hoverSoft))
+                  .accessibility_label("New session")
+                  .tooltip("New session (Cmd+Shift+N / Ctrl+Option+N) · Right-click for new space")
                   .on_click(() => this.openNewMenu())
                   .on_mouse_down("right", (_e, cx) => {
                     cx.stop_propagation();
                     run("space.new");
                   })
-                  .child(plusIcon(t.muted)),
+                  .child(plusIcon(t.selectedText))
+                  .child(
+                    div()
+                      .whitespace_nowrap()
+                      .text_size(10)
+                      .font_weight(600)
+                      .text_color(t.selectedText)
+                      .child("New"),
+                  ),
               )
               .child(
                 h_flex()

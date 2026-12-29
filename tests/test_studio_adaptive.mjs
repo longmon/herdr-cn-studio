@@ -592,6 +592,8 @@ describe("layouts/studio-3d.json、keys.json 与模块源码契约", () => {
   test("keys.json 绑定 layout:studio-3d 核心快捷键", () => {
     const map = KEYS["layout:studio-3d"];
     expect(map).toBeDefined();
+    expect(map["cmd-shift-n"]).toBe("studio-bar.new_session");
+    expect(map["ctrl-alt-n"]).toBe("studio-bar.new_session");
     expect(map["ctrl-alt-s"]).toBe("studio-bar.spaces_toggle");
     expect(map["ctrl-alt-p"]).toBe("studio-bar.toggle");
     expect(map["ctrl-alt-d"]).toBe("studio-bar.dock_next");
@@ -608,6 +610,10 @@ describe("layouts/studio-3d.json、keys.json 与模块源码契约", () => {
     const barSrc = readText("mods/studio-bar/main.js");
     expect(barSrc).not.toContain("max_w(460)");
     expect(barSrc).toContain("sb-spaces-rail-btn");
+    expect(barSrc).toContain("sb-new-session-btn");
+    expect(barSrc).toContain("new_session");
+    expect(barSrc).toContain("-add-sp-");
+    expect(barSrc).toContain("openNewSessionInSpace");
     expect(barSrc).toContain("sb-spaces-all-btn");
     expect(barSrc).toContain("spaces-popup");
     expect(barSrc).toContain("spaces-rail");

@@ -1,5 +1,7 @@
 {
   "layout:studio-3d": {
+    "cmd-shift-n": "studio-bar.new_session",
+    "ctrl-alt-n": "studio-bar.new_session",
     "ctrl-alt-s": "studio-bar.spaces_toggle",
     "ctrl-alt-p": "studio-bar.toggle",
     "ctrl-alt-d": "studio-bar.dock_next",

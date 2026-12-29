@@ -74,6 +74,8 @@ Merge the `"layout:studio-3d"` section from [keys.json](./keys.json) into `$TARG
 
 ```json
 "layout:studio-3d": {
+  "cmd-shift-n": "studio-bar.new_session",
+  "ctrl-alt-n": "studio-bar.new_session",
   "ctrl-alt-s": "studio-bar.spaces_toggle",
   "ctrl-alt-p": "studio-bar.toggle",
   "ctrl-alt-d": "studio-bar.dock_next",
@@ -124,6 +126,7 @@ Bindings in `keys.json` under `"layout:studio-3d"`:
 
 | Shortcut | Command | Action |
 | --- | --- | --- |
+| `Cmd+Shift+N` / `Ctrl+Option+N` | `studio-bar.new_session` | Open quick new session menu |
 | `Ctrl+Option+S` | `studio-bar.spaces_toggle` | Toggle left `Spaces & Sessions` sidebar |
 | `Ctrl+Option+P` | `studio-bar.toggle` | Show / hide the 3D studio |
 | `Ctrl+Option+D` | `studio-bar.dock_next` | Cycle studio dock: Right / Bottom / Floating PiP |
