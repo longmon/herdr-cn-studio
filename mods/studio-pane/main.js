@@ -46,6 +46,54 @@ const TOKENS = {
   },
 };
 
+const AGENT_TITLE_PREFIX_SOURCE = [
+  "Antigravity(?:\\s+CLI)?",
+  "Claude(?:\\s+Code)?",
+  "Codex(?:\\s+CLI)?",
+  "Gemini(?:\\s+CLI)?",
+  "Kimi(?:\\s+CLI)?",
+  "OpenCode",
+  "Cursor(?:\\s+Agent)?",
+  "Aider",
+  "Windsurf",
+  "Copilot(?:\\s+CLI)?",
+  "Amp",
+  "Pi",
+  "GPT-[A-Za-z0-9._-]+",
+  "(?:Claude\\s+)?(?:Opus|Sonnet|Haiku)(?:\\s+[0-9][0-9.]*)?",
+].join("|");
+const AGENT_TITLE_PREFIX_RE = new RegExp(`^(${AGENT_TITLE_PREFIX_SOURCE})(?:\\s*[·•|—–:]\\s*|\\s+-\\s+)(.+)$`, "i");
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** 将前置 AI Agent/模型名标题重排为「任务简要 · 模型」，普通标题与无分隔符文本保持原样。 */
+export function formatTaskFirstTitle(raw, programName = "") {
+  const text = typeof raw === "string" ? raw.trim() : "";
+  if (!text) return "";
+  let model = "";
+  let task = "";
+  const prog = typeof programName === "string" ? programName.trim() : "";
+  if (prog.length >= 2) {
+    const progRe = new RegExp(`^(${escapeRegExp(prog)})(?:\\s*[·•|—–:]\\s*|\\s+-\\s+)(.+)$`, "i");
+    const pm = text.match(progRe);
+    if (pm) {
+      model = pm[1].trim();
+      task = pm[2].trim();
+    }
+  }
+  if (!model) {
+    const m = text.match(AGENT_TITLE_PREFIX_RE);
+    if (m) {
+      model = m[1].trim();
+      task = m[2].trim();
+    }
+  }
+  if (!model || !task || task.toLowerCase() === model.toLowerCase()) return text;
+  return `${task} · ${model}`;
+}
+
 export function explicitTabName(tab) {
   if (!tab?.named || typeof tab.name !== "string") return null;
   const name = tab.name.trim();
@@ -197,12 +245,14 @@ export default class StudioPane extends View {
   titleOf(p, place, tab = null) {
     const manual = typeof p.name === "string" ? p.name.trim() : "";
     if (manual) return manual;
+    const prog = p?.program?.name ?? "";
     const tabName = explicitTabName(tab);
-    if (tabName) return tabName;
+    if (tabName) return formatTaskFirstTitle(tabName, prog);
     const topic = typeof place?.topic === "string" ? place.topic.trim() : "";
-    if (topic) return topic;
+    if (topic) return formatTaskFirstTitle(topic, prog);
     if ((p.program?.agent || p.program?.shell) && p.program?.name) return p.program.name;
-    return (typeof p.title === "string" && p.title.trim()) || p.program?.name || "Shell";
+    const rawTitle = (typeof p.title === "string" && p.title.trim()) || p.program?.name || "Shell";
+    return formatTaskFirstTitle(rawTitle, prog);
   }
 
   actionButton(t, id, kind, tip, active, danger, onClick) {

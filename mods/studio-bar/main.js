@@ -503,6 +503,48 @@ function cleanSnippet(value, limit = 44) {
   return text.length > limit ? `${text.slice(0, limit)}…` : text;
 }
 
+const KNOWN_AGENT_PREFIX_SRC = [
+  "Antigravity(?:\\s+CLI)?",
+  "Claude(?:\\s+Code)?(?:\\s+(?:Opus|Sonnet|Haiku)(?:\\s+[0-9][0-9.]*)?)?",
+  "(?:Opus|Sonnet|Haiku)(?:\\s+[0-9][0-9.]*)?",
+  "Codex(?:\\s+CLI)?",
+  "Gemini(?:\\s+CLI)?",
+  "Kimi(?:\\s+CLI)?",
+  "OpenCode",
+  "Cursor(?:\\s+Agent)?",
+  "Aider",
+  "Windsurf",
+  "Copilot(?:\\s+CLI)?",
+  "Amp",
+  "Pi",
+  "GPT-[A-Za-z0-9._-]+",
+].join("|");
+const TASK_FIRST_RE = new RegExp(`^(${KNOWN_AGENT_PREFIX_SRC})(?:\\s*[·•|—–:/]\\s*|\\s+-\\s+)(.+)$`, "i");
+
+function escapeRegExp(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function formatTaskFirstTitle(raw, programName = "") {
+  const text = String(raw ?? "").trim();
+  if (!text) return "";
+
+  let match = text.match(TASK_FIRST_RE);
+  if (!match) {
+    const prog = String(programName ?? "").trim();
+    if (prog.length >= 2) {
+      const progRe = new RegExp(`^(${escapeRegExp(prog)})\\s*(?:[·•|—–:]|\\s-\\s)\\s*(.+)$`, "i");
+      match = text.match(progRe);
+    }
+  }
+  if (!match) return text;
+
+  const model = String(match[1] ?? "").trim();
+  const task = String(match[2] ?? "").trim();
+  if (!task || !model || task.toLowerCase() === model.toLowerCase()) return text;
+  return `${task} · ${model}`;
+}
+
 function cleanLiveTitle(raw, programName = "") {
   const text = String(raw ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
   if (!text || /^[~/]/.test(text) || text.includes("@") || text === programName) return "";
@@ -786,17 +828,20 @@ export function buildSpaceSessionTree(
     const face = faceIndex(key);
     const placeTopic = addr ? placeMap[addr]?.topic : null;
     const rawTitle = cleanSnippet(
-      explicitTabName(tab, agent)
-        || placeTopic
-        || raw.customTitle
-        || (hasChecklist ? deadhd.title : "")
-        || raw.identity?.firstPrompt
-        || cleanLiveTitle(agent?.title, agent?.program?.name)
-        || pane?.name
-        || raw.agentName
-        || raw.name
-        || term?.program?.name
-        || "Session",
+      formatTaskFirstTitle(
+        explicitTabName(tab, agent)
+          || placeTopic
+          || raw.customTitle
+          || (hasChecklist ? deadhd.title : "")
+          || raw.identity?.firstPrompt
+          || cleanLiveTitle(agent?.title, agent?.program?.name)
+          || pane?.name
+          || raw.agentName
+          || raw.name
+          || term?.program?.name
+          || "Session",
+        agent?.program?.name || pane?.program?.name || term?.program?.name || "",
+      ),
       40,
     ) || "Session";
     const customTitle = resolveSessionAlias(aliasKeys, aliases);
@@ -853,13 +898,16 @@ export function buildSpaceSessionTree(
     const aliasKeys = uniqueKeys([key]);
     const face = faceIndex(key);
     const rawTitle = cleanSnippet(
-      explicitTabName(tab, agent)
-        || placeMap[key]?.topic
-        || cleanLiveTitle(agent.title, agent.program?.name)
-        || pane?.name
-        || agent.pane_name
-        || agent.program?.name
-        || "Agent",
+      formatTaskFirstTitle(
+        explicitTabName(tab, agent)
+          || placeMap[key]?.topic
+          || cleanLiveTitle(agent.title, agent.program?.name)
+          || pane?.name
+          || agent.pane_name
+          || agent.program?.name
+          || "Agent",
+        agent.program?.name || pane?.program?.name || term?.program?.name || "",
+      ),
       40,
     ) || "Agent";
     const customTitle = resolveSessionAlias(aliasKeys, aliases);
@@ -909,13 +957,16 @@ export function buildSpaceSessionTree(
         const face = faceIndex(key);
         const liveTitle = cleanLiveTitle(pane.title || term?.title, pane.program?.name || term?.program?.name);
         const rawTitle = cleanSnippet(
-          explicitTabName(tab, null)
-            || placeMap[key]?.topic
-            || pane.name
-            || liveTitle
-            || pane.program?.name
-            || term?.program?.name
-            || "Shell",
+          formatTaskFirstTitle(
+            explicitTabName(tab, null)
+              || placeMap[key]?.topic
+              || pane.name
+              || liveTitle
+              || pane.program?.name
+              || term?.program?.name
+              || "Shell",
+            pane.program?.name || term?.program?.name || "",
+          ),
           40,
         ) || "Shell";
         const customTitle = resolveSessionAlias(aliasKeys, aliases);
@@ -951,7 +1002,10 @@ export function buildSpaceSessionTree(
         const key = tab.id;
         const aliasKeys = uniqueKeys([key]);
         const face = faceIndex(key);
-        const rawTitle = cleanSnippet(tabDisplayName(tab, pList, space) || "Shell", 40) || "Shell";
+        const rawTitle = cleanSnippet(
+          formatTaskFirstTitle(tabDisplayName(tab, pList, space) || "Shell"),
+          40,
+        ) || "Shell";
         const customTitle = resolveSessionAlias(aliasKeys, aliases);
         const title = customTitle || rawTitle;
         pushSession(space.id, {
@@ -1385,10 +1439,11 @@ function tabDisplayName(tab, paneList, space) {
     ?? paneList.find((p) => p.tab === tab.id);
   const live = String(lead?.title ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
   const telling = live && !/^[~/]/.test(live) && !live.includes("@") && live !== lead?.program?.name;
-  if (tab.named && !/^tb\d+$/.test(tab.name)) return tab.name;
-  if (telling) return live;
-  if (tab.named) return lead?.program?.name || `Tab ${tab.index ?? ""}`.trim();
-  return spaceDisplayName(space) || `Tab ${tab.index ?? ""}`.trim();
+  const progName = lead?.program?.name ?? "";
+  if (tab.named && !/^tb\d+$/.test(tab.name)) return formatTaskFirstTitle(tab.name, progName);
+  if (telling) return formatTaskFirstTitle(live, progName);
+  if (tab.named) return formatTaskFirstTitle(lead?.program?.name || `Tab ${tab.index ?? ""}`.trim(), progName);
+  return formatTaskFirstTitle(spaceDisplayName(space) || `Tab ${tab.index ?? ""}`.trim(), progName);
 }
 
 function pipDefaultPlace(viewport, size, z) {

@@ -205,10 +205,15 @@ const {
   aliasForSpace,
   aliasForSession,
   explicitTabName,
+  formatTaskFirstTitle,
   placesOf,
   topicOf,
 } = await import("../mods/studio-office/main.js");
-const { default: StudioPane, explicitTabName: paneExplicitTabName } = await import("../mods/studio-pane/main.js");
+const {
+  default: StudioPane,
+  explicitTabName: paneExplicitTabName,
+  formatTaskFirstTitle: paneFormatTaskFirstTitle,
+} = await import("../mods/studio-pane/main.js");
 
 const SCENES = { landscape: S_LANDSCAPE, portrait: S_PORTRAIT, wide: S_WIDE };
 const LAYOUT = readJson("layouts/studio-3d.json");
@@ -2372,6 +2377,118 @@ describe("Momentide 墙面招牌与国际版品牌资产", () => {
       else sharedStore.set(OFFICE_DAYNIGHT_KEY, savedMode);
       if (savedTone === undefined) sharedStore.delete(OFFICE_SCENE_TONE_KEY);
       else sharedStore.set(OFFICE_SCENE_TONE_KEY, savedTone);
+    }
+  });
+});
+
+describe("会话标题任务优先重排 (formatTaskFirstTitle 跨三端同步)", () => {
+  test("formatTaskFirstTitle 在 studio-office 与 studio-pane 均精准重排且不误伤普通标题", () => {
+    const cases = [
+      ["Antigravity CLI · Create 3D Chinese office layout theme", "Create 3D Chinese office layout theme · Antigravity CLI"],
+      ["Antigravity CLI · pocketAqurium", "pocketAqurium · Antigravity CLI"],
+      ["Claude Code - Fix login bug", "Fix login bug · Claude Code"],
+      ["Gemini CLI: Refactor API", "Refactor API · Gemini CLI"],
+      ["Kimi CLI · 账单索引重构", "账单索引重构 · Kimi CLI"],
+      ["Claude Opus 4.6 · Optimize SQL", "Optimize SQL · Claude Opus 4.6"],
+      ["GPT-5.3 · Build UI", "Build UI · GPT-5.3"],
+      ["Cloud Billing · Ledger Index", "Cloud Billing · Ledger Index"],
+      ["HerdrLayout", "HerdrLayout"],
+      ["Antigravity CLI · Antigravity CLI", "Antigravity CLI · Antigravity CLI"],
+    ];
+    for (const [input, expected] of cases) {
+      expect(formatTaskFirstTitle(input)).toBe(expected);
+      expect(paneFormatTaskFirstTitle(input)).toBe(expected);
+    }
+    // 传入 programName（长度 >= 2）时精确匹配前置程序名，但不误拆无分隔符或含短连字符的名字
+    expect(formatTaskFirstTitle("MyAgent | Ship release", "MyAgent")).toBe("Ship release · MyAgent");
+    expect(paneFormatTaskFirstTitle("claude-code · Fix parser", "claude-code")).toBe("Fix parser · claude-code");
+    expect(formatTaskFirstTitle("X · Keep", "X")).toBe("X · Keep");
+  });
+
+  test("studio-bar / studio-office / studio-pane 端到端显示任务在前模型在后，且保留用户手动别名", () => {
+    const savedSpaces = mockSpaces;
+    const savedAgents = mockAgents;
+    const savedTerminals = mockTerminals;
+    const savedPanes = mockPanes;
+    const savedProps = mockProps;
+    const savedPlaces = sharedStore.get("studio-cn.places");
+    const savedAliases = sharedStore.get(ALIASES_KEY);
+    const rawTabTitle = "Antigravity CLI · pocketAqurium";
+    const expected = "pocketAqurium · Antigravity CLI";
+    try {
+      sharedStore.delete(ALIASES_KEY);
+      localStore.clear();
+      mockSpaces = [
+        {
+          id: "sp-tf",
+          name: "Studio",
+          active: true,
+          tabs: [{ id: "tb-tf", index: 1, name: rawTabTitle, named: true, active: true }],
+        },
+      ];
+      mockTerminals = [
+        { address: "t-tf-ag", state: "live", cwd: "/repo/pa" },
+        { address: "t-tf-sc", state: "live", cwd: "/repo/pa", foreground: { pid: 9101, cwd: "/repo/pa" } },
+      ];
+      mockAgents = [
+        { address: "t-tf-ag", pane: "p-tf-ag", space: "sp-tf", space_name: "Studio", tab: "tb-tf", status: "working", seq: 1, app: "antigravity", title: rawTabTitle, program: { name: "Antigravity CLI", agent: true } },
+        { address: "t-tf-sc", pane: "p-tf-sc", space: "sp-tf", space_name: "Studio", tab: "tb-tf", status: "working", seq: 2, app: "claude-code", title: rawTabTitle, program: { name: "Claude Code", agent: true } },
+      ];
+      mockPanes = [
+        { pane: "p-tf-ag", terminal: "t-tf-ag", tab: "tb-tf", title: rawTabTitle, name: null, status: "working", focused: true, zoomed: false, program: { name: "Antigravity CLI", agent: true } },
+      ];
+
+      // 1. studio-office agentItems 与 buildModel（含 placesOf）
+      const office = new StudioOffice();
+      office.demo = false;
+      office.since = {};
+      office.viewed = [];
+      office.seen = [];
+      office.snoozed = {};
+      office.meta = {};
+      office.sessions = [
+        { sessionId: "s-tf-sc", pid: 9101, status: "busy", customTitle: rawTabTitle, cwd: "/repo/pa", startedAt: 1000, statusUpdatedAt: 2000 },
+      ];
+      const model = office.buildModel(5000);
+      const all = [...model.attention, ...model.working, ...model.done];
+      expect(all.find((it) => it.sessionId === "agent:t-tf-ag")?.title).toBe(expected);
+      expect(all.find((it) => it.sessionId === "agent:t-tf-ag")?.topic).toBe(expected);
+      expect(all.find((it) => it.sessionId === "s-tf-sc")?.title).toBe(expected);
+      expect(all.find((it) => it.sessionId === "s-tf-sc")?.topic).toBe(expected);
+      const published = placesOf(all, { spaces: {}, sessions: {} });
+      expect(published["t-tf-ag"]?.topic).toBe(expected);
+      expect(published["t-tf-sc"]?.topic).toBe(expected);
+
+      // 2. studio-pane
+      mockProps = { pane: "p-tf-ag" };
+      sharedStore.set("studio-cn.places", published);
+      const pane = new StudioPane();
+      pane.init();
+      expect(collectText(pane.render())).toContain(expected);
+
+      // 3. studio-bar buildSpaceSessionTree
+      const groups = buildSpaceSessionTree(mockSpaces, mockAgents, mockTerminals, mockPanes, office.sessions, published, { now: 5000, focusedTerminal: "t-tf-ag" });
+      expect(groups[0]?.sessions.find((s) => s.jumpTarget?.terminalAddress === "t-tf-ag")?.title).toBe(expected);
+
+      // 4. 用户手动别名保持原样不重排
+      const manualAlias = "Antigravity CLI · My Manual Name";
+      sharedStore.set(ALIASES_KEY, { spaces: {}, sessions: { "t-tf-ag": manualAlias } });
+      const modelAliased = office.buildModel(5000);
+      const allAliased = [...modelAliased.attention, ...modelAliased.working, ...modelAliased.done];
+      expect(allAliased.find((it) => it.sessionId === "agent:t-tf-ag")?.title).toBe(manualAlias);
+      expect(collectText(pane.render())).toContain(manualAlias);
+      const groupsAliased = buildSpaceSessionTree(mockSpaces, mockAgents, mockTerminals, mockPanes, office.sessions, published, { now: 5000, focusedTerminal: "t-tf-ag", aliases: { spaces: {}, sessions: { "t-tf-ag": manualAlias } } });
+      expect(groupsAliased[0]?.sessions.find((s) => s.jumpTarget?.terminalAddress === "t-tf-ag")?.title).toBe(manualAlias);
+    } finally {
+      mockSpaces = savedSpaces;
+      mockAgents = savedAgents;
+      mockTerminals = savedTerminals;
+      mockPanes = savedPanes;
+      mockProps = savedProps;
+      if (savedPlaces === undefined) sharedStore.delete("studio-cn.places");
+      else sharedStore.set("studio-cn.places", savedPlaces);
+      if (savedAliases === undefined) sharedStore.delete(ALIASES_KEY);
+      else sharedStore.set(ALIASES_KEY, savedAliases);
     }
   });
 });

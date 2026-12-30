@@ -776,13 +776,65 @@ function buildTabIndex(spaceList = spaces()) {
   return map;
 }
 
-// 优先取 Herdr 原生 tab.rename 显式命名，其次终端标题（剥离前导符号），最后 tab_name 或程序名。
+const AGENT_TITLE_PREFIX_SOURCE = [
+  "Antigravity(?:\\s+CLI)?",
+  "Claude(?:\\s+Code)?",
+  "Codex(?:\\s+CLI)?",
+  "Gemini(?:\\s+CLI)?",
+  "Kimi(?:\\s+CLI)?",
+  "OpenCode",
+  "Cursor(?:\\s+Agent)?",
+  "Aider",
+  "Windsurf",
+  "Copilot(?:\\s+CLI)?",
+  "Amp",
+  "Pi",
+  "GPT-[A-Za-z0-9._-]+",
+  "(?:Claude\\s+)?(?:Opus|Sonnet|Haiku)(?:\\s+[0-9][0-9.]*)?",
+].join("|");
+const AGENT_TITLE_PREFIX_RE = new RegExp(`^(${AGENT_TITLE_PREFIX_SOURCE})(?:\\s*[·•|—–:]\\s*|\\s+-\\s+)(.+)$`, "i");
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** 将前置 AI Agent/模型名标题重排为「任务简要 · 模型」，普通标题与无分隔符文本保持原样。 */
+export function formatTaskFirstTitle(raw, programName = "") {
+  const text = typeof raw === "string" ? raw.trim() : "";
+  if (!text) return "";
+  let model = "";
+  let task = "";
+  const prog = typeof programName === "string" ? programName.trim() : "";
+  if (prog.length >= 2) {
+    const progRe = new RegExp(`^(${escapeRegExp(prog)})(?:\\s*[·•|—–:]\\s*|\\s+-\\s+)(.+)$`, "i");
+    const pm = text.match(progRe);
+    if (pm) {
+      model = pm[1].trim();
+      task = pm[2].trim();
+    }
+  }
+  if (!model) {
+    const m = text.match(AGENT_TITLE_PREFIX_RE);
+    if (m) {
+      model = m[1].trim();
+      task = m[2].trim();
+    }
+  }
+  if (!model || !task || task.toLowerCase() === model.toLowerCase()) return text;
+  return `${task} · ${model}`;
+}
+
+// 优先取 Herdr 原生 tab.rename 显式命名，其次终端标题（剥离前导符号），最后 tab_name 或程序名；均执行任务优先重排。
 function agentName(a, tab = null) {
+  const prog = a?.program?.name ?? a?.app ?? "";
   const tabName = explicitTabName(tab, a);
-  if (tabName) return tabName;
+  if (tabName) return formatTaskFirstTitle(tabName, prog);
   const live = String(a.title ?? "").replace(/^[^\p{L}\p{N}]+/u, "").trim();
-  if (live && !/^[~/]/.test(live) && !live.includes("@") && live !== a.program?.name) return live;
-  return a.tab_name && !/^\d+$/.test(a.tab_name) ? a.tab_name : a.program?.name ?? a.address;
+  if (live && !/^[~/]/.test(live) && !live.includes("@") && live !== a.program?.name) {
+    return formatTaskFirstTitle(live, prog);
+  }
+  const fallback = a.tab_name && !/^\d+$/.test(a.tab_name) ? a.tab_name : a.program?.name ?? a.address;
+  return formatTaskFirstTitle(fallback, prog);
 }
 
 const ATTACH_GRACE_MS = 15000;
@@ -1331,7 +1383,7 @@ export default class StudioOffice extends View {
         sortDate: since,
         place: effectiveSpaceName,
         spot: { key: null, rest: null, repo: spaceAlias ?? null, label: effectiveSpaceName, slack: false },
-        topic: sessionAlias ?? tabName ?? null,
+        topic: sessionAlias ?? (tabName ? formatTaskFirstTitle(tabName, programName ?? "") : null),
         round: null,
         lane: null,
         keyTag: null,
@@ -1424,17 +1476,19 @@ export default class StudioOffice extends View {
         raw.where?.tabId,
         raw.where?.terminalId,
       ], aliases);
+      const programName = clean(spoke?.program?.name) ?? clean(raw.agent) ?? clean(spoke?.app) ?? null;
       const tabId = spoke?.tab ?? raw.tabId ?? raw.where?.tabId ?? null;
       const tab = tabId ? (tabById.get(tabId) ?? null) : null;
       const tabName = explicitTabName(tab, spoke);
-      const defaultTitle = clip(firstNonEmpty(
+      const rawDefaultTitle = firstNonEmpty(
         tabName,
         hasChecklist ? deadhd.title : null,
         raw.customTitle,
         raw.agentName,
         raw.name,
         raw.lastPrompt ? clip(raw.lastPrompt, 60) : null,
-      ), 60) ?? "Untitled session";
+      );
+      const defaultTitle = clip(rawDefaultTitle ? formatTaskFirstTitle(rawDefaultTitle, programName ?? "") : null, 60) ?? "Untitled session";
       const title = clip(sessionAlias ?? defaultTitle, 60) ?? "Untitled session";
 
       const spaceId = spoke?.space ?? raw.spaceId ?? raw.space ?? null;
@@ -1450,13 +1504,13 @@ export default class StudioOffice extends View {
         spot.repo = spaceAlias;
       }
       if (!spot.key && !spot.slack && deadhd?.key) spot.key = String(deadhd.key).toUpperCase();
-      const topic = clip(firstNonEmpty(
-        sessionAlias,
+      const rawTopic = firstNonEmpty(
         tabName,
         chosenTitle(raw.customTitle),
         hasChecklist ? deadhd.title : null,
         topicOf(identity, spot.key, spot.key ? this.meta?.objectives?.[spot.key] : null, sessionAlias),
-      ), 120);
+      );
+      const topic = clip(sessionAlias ?? (rawTopic ? formatTaskFirstTitle(rawTopic, programName ?? "") : null), 120);
       const round = spot.key && Number.isFinite(identity?.round) ? identity.round : null;
       const lane = clean(identity?.thread?.lane);
 
@@ -1486,7 +1540,6 @@ export default class StudioOffice extends View {
       else if (currentAction) nowLine = currentAction;
       else if (lastSentence) nowLine = lastSentence;
 
-      const programName = clean(spoke?.program?.name) ?? clean(raw.agent) ?? clean(spoke?.app) ?? null;
       let answer;
       if (bucket === "stall") {
         const quiet = Math.max(1, minutesOf(now - (raw.lastMeaningfulAt ?? since ?? now)));
